@@ -119,3 +119,5 @@ updated: 2026-10-04
 - 2026-10-31 KST | save | PR #246(엘리트 상성 1막·동료 순환·시뮬레이션 판정 수정) 머지, 작업 브랜치 dulse-next7로 이동; 필터1 | `docs/game_design/elite_counter_design.md`
 - 2026-11-01 KST | save | 엘리트 상성 2·3막 36종 기믹·난이도 적용(평균 손실 2막 28%·3막 29%), 염라대왕 스킬 3장 반응, 인과응보 반사를 체력 배율로 나눔; 염라대왕·화신여래 과난도 남음; 미커밋; 필터1·3·4 | `docs/game_design/elite_counter_design.md`
 - 2026-11-01 KST | save | 엘리트 상성 2·3막 마무리: 염라대왕 공격 1.5배(손실 54%·승률 100%), 화신여래 공격 2배·되갚기 40%(45%); 회귀 8종 실패 0(단위 4262); 미커밋; 필터1·3 | `docs/game_design/elite_counter_design.md`
+- 2026-11-03 KST | save | PR #247(엘리트 상성 2·3막) 머지, 노션 기록 채택, 작업 브랜치 dulse-next8로 이동; 필터1 | `docs/game_design/elite_counter_design.md`
+- 2026-12-07 KST | save | v0.1.0-playtest 프리릴리즈 공개(macOS universal·Windows x86_64·arm64, 소스 db1abed); arm64 빌드에 ETC2/ASTC 설정 필요, Godot 내장 서명 앱이 실행 즉시 종료돼 Xcode codesign(codesign=3)으로 해결, mac 헤드리스 실행 확인·Windows 실기기 미확인; export_presets.cfg·project.godot 미커밋; 필터1·2·4 | https://github.com/l980l/stsl/releases/tag/v0.1.0-playtest
