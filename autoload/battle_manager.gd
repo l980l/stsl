@@ -8,6 +8,7 @@ const IntentRes = preload("res://resources/intent_resource.gd")
 const RelicRes = preload("res://resources/relic_resource.gd")
 const InteractionSys = preload("res://autoload/enemy_interaction_system.gd")
 const SignatureSys = preload("res://autoload/enemy_signature_system.gd")
+const EliteCounters = preload("res://resources/enemies/elite_counters.gd")
 
 # VFX 임팩트 지연 조회 — 각 VFX 스크립트의 IMPACT_DELAY 상수 참조 (단일 진실)
 const _VFX_LIGHTNING_BEAM = preload("res://scenes/vfx/lightning_beam_gpu.gd")
@@ -3420,6 +3421,8 @@ func _execute_intent_effects(enemy_index: int, intent: Resource, action_block: D
 					for _i in range(max(1, intent.value)):
 						var spawned: Resource = module.call(factory_name, null)
 						if spawned != null:
+							# 인원 보정을 받은 엘리트의 부하는 같은 비율로 줄여서 들인다.
+							EliteCounters.fit_summon(src, spawned)
 							_add_enemy_to_battle(spawned)
 		IntentRes.ActionType.MIMIC:
 			# T3-MIMIC: 이전 플레이어 턴 누적 데미지의 N% 반사 (intent.value = 퍼센트, 50 = 50%)

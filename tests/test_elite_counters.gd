@@ -79,6 +79,8 @@ func run_all() -> Dictionary:
 	_run_catalog()
 	_run_karma()
 	_run_karma_scaled()
+	_run_party_fit()
+	_run_summon_fit()
 	return {"passed": passed, "failed": failed}
 
 func _run_dispel() -> void:
@@ -175,3 +177,104 @@ func _run_karma_scaled() -> void:
 	var yama = load("res://resources/enemies/buddhist/buddhist_act3.gd").yama(null)
 	var converted = preload("res://resources/balance/enemy_small_numbers.gd").convert(yama)
 	_check(float(converted.get_meta("hp_mul", 0.0)) == 2.0, "hp_mul survives small-number conversion")
+
+func _attack_values(e: Resource) -> Array:
+	var values: Array = []
+	for it in e.intent_pattern:
+		if it.action_type == Intent.ActionType.ATTACK:
+			values.append(it.value)
+	return values
+
+func _run_party_fit() -> void:
+	# 엘리트 배율은 3인 기준이다. 살아 있는 영웅이 1·2명이면 체력·공격을 인원에 비례해 줄인다(사용자 결정 2026-12-14).
+	# 우시오니: 체력 1600 → 3200, 공격 150·130 → 525·455 (1막 2배·3.5배).
+	var Counters = preload("res://resources/enemies/elite_counters.gd")
+	var Act1 = preload("res://resources/enemies/japanese/japanese_act1.gd")
+	var trio = Act1.ushi_oni(null)
+	Counters.fit_party(trio, 3)
+	_check(trio.max_hp == 3200 and _attack_values(trio) == [525, 455] and trio.get_meta("hp_mul") == 2.0, "three heroes keep the act multipliers")
+	var unknown = Act1.ushi_oni(null)
+	Counters.fit_party(unknown, 0)
+	_check(unknown.max_hp == 3200 and _attack_values(unknown) == [525, 455], "unknown party size (0) changes nothing")
+	var solo = Act1.ushi_oni(null)
+	Counters.fit_party(solo, 1)
+	_check(solo.max_hp == 1067 and _attack_values(solo) == [175, 152], "a solo hero faces one third of the HP and attack")
+	_check(is_equal_approx(float(solo.get_meta("hp_mul")), 2.0 / 3.0), "solo hp_mul records the real HP multiplier for karma")
+	var duo = Act1.ushi_oni(null)
+	Counters.fit_party(duo, 2)
+	_check(duo.max_hp == 2133 and _attack_values(duo) == [350, 303], "two heroes face two thirds")
+	var normal = Enemy.new()
+	normal.max_hp = 500
+	Counters.fit_party(normal, 1)
+	_check(normal.max_hp == 500, "enemies without elite hardening are untouched")
+	# GameManager 가 엘리트를 만들 때 살아 있는 영웅 수를 쓴다(쓰러진 영웅은 빼고).
+	var gm := GameManagerClass.new()
+	gm.current_act = 1
+	gm.act_mythologies = ["japanese"]
+	var tm = TM.new()
+	gm._test_tm_override = tm
+	for hid in ["napoleon", "cleopatra", "musashi"]:
+		var hero = Hero.new()
+		hero.hero_id = hid
+		hero.max_hp = 1000
+		tm.add_hero(hero)
+		var expected: float = 2.0 * tm.heroes.size() / 3.0
+		_check(is_equal_approx(float(gm._make_elite_enemies()[0].get_meta("hp_mul")), expected), "elite room uses %d living heroes" % tm.heroes.size())
+	tm._hero_alive["musashi"] = false
+	_check(is_equal_approx(float(gm._make_elite_enemies()[0].get_meta("hp_mul")), 4.0 / 3.0), "a fallen hero does not count")
+	tm.free()
+	gm.free()
+
+func _run_summon_fit() -> void:
+	# 인원 보정을 받은 엘리트가 전투 중에 불러낸 부하도 같은 비율로 줄인다(사용자 결정 2026-12-14).
+	# 자칼 전사(1막) → 사막 들쥐: 체력 280, 공격 50·100.
+	var Counters = preload("res://resources/enemies/elite_counters.gd")
+	var Act1 = preload("res://resources/enemies/egyptian/egyptian_act1.gd")
+	var Normals = preload("res://resources/enemies/egyptian/egyptian_normals.gd")
+	var Small = preload("res://resources/balance/enemy_small_numbers.gd")
+	var expected := {1: [93, [17, 33]], 2: [187, [33, 67]], 3: [280, [50, 100]]}
+	for n in [1, 2, 3]:
+		var jackal = Act1.jackal_warrior(null)
+		Counters.fit_party(jackal, n)
+		var rat = Normals.sand_rat(null)
+		Counters.fit_summon(jackal, rat)
+		_check(rat.max_hp == expected[n][0] and _attack_values(rat) == expected[n][1], "a sand rat summoned against %d heroes follows its jackal warrior's scale" % n)
+	var untouched = Normals.sand_rat(null)
+	Counters.fit_summon(Enemy.new(), untouched)
+	_check(untouched.max_hp == 280 and _attack_values(untouched) == [50, 100], "summons from enemies without party fitting (normals, bosses) stay as authored")
+	# 실제 전투의 소환 경로: 보정받은 소환자가 소환 의도를 쓰면 부하가 같은 비율로 줄어 들어온다.
+	for n in [1, 2, 3]:
+		var bm = BM.new()
+		bm.team_mgr = TM.new()
+		bm.deck_mgr = DM.new()
+		bm._test_disable_crit = true
+		for hid in ["napoleon", "cleopatra", "musashi"].slice(0, n):
+			var hero = Hero.new()
+			hero.hero_id = hid
+			hero.max_hp = 1000
+			bm.team_mgr.add_hero(hero)
+		var caller = Enemy.new()
+		caller.max_hp = 600
+		caller.mythology = "egyptian"
+		caller.signatures_enabled = false
+		caller.intent_pattern = [Counters.summon("sand_rat", 2)]
+		caller.set_meta("hp_mul", 2.0)
+		Counters.fit_party(caller, n)
+		bm.setup_battle([caller])
+		bm._execute_intent(0, bm._enemies[0].intent_pattern[0])
+		var want = Normals.sand_rat(null)
+		Counters.fit_summon(caller, want)
+		if Small.is_converted(bm._enemies[0]):
+			want = Small.convert(want)
+		var ok: bool = bm._enemies.size() == 3
+		for i in [1, 2]:
+			ok = ok and bm._enemies[i].max_hp == want.max_hp and bm._enemy_hp[i] == want.max_hp and _attack_values(bm._enemies[i]) == _attack_values(want)
+		_check(ok, "both rats summoned in battle against %d heroes arrive scaled (HP %d)" % [n, want.max_hp])
+		var authored = Normals.sand_rat(null)
+		if Small.is_converted(bm._enemies[0]):
+			authored = Small.convert(authored)
+		if n < 3:
+			_check(want.max_hp < authored.max_hp, "a %d-hero battle rat is smaller than the authored one" % n)
+		else:
+			_check(want.max_hp == authored.max_hp, "a full party meets the authored rat")
+		_free(bm)
