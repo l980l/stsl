@@ -30,6 +30,7 @@ const BASE_CARD_SCALE := 1.4
 const FAN_PIVOT_Y_OFFSET := 1200.0
 const FAN_ANGLE_PER_CARD := 0.10
 const FAN_MAX_TOTAL_ANGLE := 0.9
+const HAND_MAX_GAP := 200.0  # 손패 카드 중심 간격 상한 — 카드 폭(140×1.4=196) + 여백. 적은 손패에서 제목이 겹치지 않게
 const HAND_BASE_Y := 960
 const MAX_ENEMY_COUNT := 6
 const TOKEN_COLS := 6
@@ -40,7 +41,7 @@ const TOKEN_ROWS := 1
 # 따라서 별도 SIDEBAR_LAYOUT 불필요. sidebar 좌표 = (SIDEBAR_X, SIDEBAR_Y + i*VSPACE) + (node.base - panel.base)
 const SIDEBAR_X := 1620.0
 const SIDEBAR_Y := 80.0    # turn_queue (y 18~52) 아래, 캐릭터 패널 위
-const SIDEBAR_SLOT_VSPACE := 90.0  # row 간 거리
+const SIDEBAR_SLOT_VSPACE := 100.0  # row 간 거리 — 인텐트 칩(이름 위 32px)이 윗줄 상태 아이콘과 겹치지 않게
 const SIDEBAR_SLOT_HSPACE := 230.0  # col 간 거리 (hp_bar 폭 211 + 19px gap)
 const SIDEBAR_SLOTS_PER_ROW := 3   # 위쪽/아래쪽 각 3 슬롯, 우측부터 채움
 var _enemy_sidebar_tween: Tween = null
@@ -632,7 +633,7 @@ func _make_enemy_slot(index: int, total: int) -> Dictionary:
 	var bar_w: float = 211.0
 	var bar_x: float = pos.x + (SLOT_W - bar_w) / 2.0
 
-	var intent_lbl := _make_label(Vector2(pos.x, pos.y + 4), Vector2(SLOT_W, 22), 18)
+	var intent_lbl := _make_label(Vector2(pos.x, pos.y - 4), Vector2(SLOT_W, 22), 18)
 	intent_lbl.theme_type_variation = "EyebrowLabel"
 	intent_lbl.modulate = Color(1.0, 0.8, 0.2)
 	intent_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -640,8 +641,9 @@ func _make_enemy_slot(index: int, total: int) -> Dictionary:
 	intent_lbl.mouse_filter = Control.MOUSE_FILTER_STOP  # tooltip hover
 
 	# 인텐트 아이콘 칩 행 (이모지 텍스트 대체). intent_lbl 과 같은 자리 — 상황에 따라 하나만 visible.
+	# 32px 칩이 이름(pos.y+24)을 가리지 않도록 이름 바로 위에서 끝낸다.
 	var intent_box := HBoxContainer.new()
-	intent_box.position = Vector2(pos.x, pos.y - 1)
+	intent_box.position = Vector2(pos.x, pos.y - 9)
 	intent_box.size = Vector2(SLOT_W, 32)
 	intent_box.custom_minimum_size = Vector2(SLOT_W, 32)
 	intent_box.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -2145,14 +2147,20 @@ func _refresh_hand(force_rebuild: bool = false) -> void:
 	var n_cards: int = hand.size()
 	var step: float = FAN_ANGLE_PER_CARD if n_cards <= 1 else \
 		minf(FAN_ANGLE_PER_CARD, FAN_MAX_TOTAL_ANGLE / float(n_cards - 1))
-	var fan_pivot := Vector2(WINDOW_W / 2.0, HAND_BASE_Y + FAN_PIVOT_Y_OFFSET)
+	# 카드가 적으면 기울기는 그대로 두고 반지름만 키워 간격을 넓힌다(옆 카드에 제목이 가리지 않게).
+	# 전체 폭은 손패가 많을 때의 부채꼴 폭(반지름 × 최대 각도)을 넘지 않는다. 10장 이상은 기존 배치와 같다.
+	var radius: float = FAN_PIVOT_Y_OFFSET
+	if n_cards > 1:
+		var gap: float = clampf(FAN_PIVOT_Y_OFFSET * FAN_MAX_TOTAL_ANGLE / float(n_cards - 1), FAN_PIVOT_Y_OFFSET * step, HAND_MAX_GAP)
+		radius = gap / step
+	var fan_pivot := Vector2(WINDOW_W / 2.0, HAND_BASE_Y + radius)
 	var half_card := Vector2(70, 100) * BASE_CARD_SCALE
 
 	for i in range(n_cards):
 		var card: Resource = hand[i]
 		var node: Control = _make_card()
 		var angle: float = (i - (n_cards - 1) / 2.0) * step
-		var arc_pos: Vector2 = fan_pivot + Vector2(sin(angle), -cos(angle)) * FAN_PIVOT_Y_OFFSET
+		var arc_pos: Vector2 = fan_pivot + Vector2(sin(angle), -cos(angle)) * radius
 		GameSettings.apply_card_transform(node, arc_pos - half_card, Vector2(70, 100), BASE_CARD_SCALE)
 		node.rotation = angle
 		node.z_index = 1500 + i  # 카드 — UI 와 같은 영역
@@ -2668,15 +2676,21 @@ func _play_hit_shake(node: Node2D, amount: int, direction: int = -1) -> void:
 	node.set_meta("_shake_tween", tw)
 
 
-const _POPUP_FONT := preload("res://assets/fonts/Cinzel-Bold.ttf")
+# 상태 이름·방어 popup 은 번역문이라 한글·한자·키릴 문자가 온다. Cinzel 에 없는 글자는 Noto 로 넘긴다.
+var _popup_font: Font = null
 var _popup_main_ls: Dictionary = {}  # font_size → 메인 LabelSettings
 # 글로우 halo — outline 크기별 캐시. "{size}_{outline}" → LabelSettings
 var _popup_halo_ls: Dictionary = {}
 
+func _get_popup_font() -> Font:
+	if _popup_font == null:
+		_popup_font = SacredTheme._make_font("Cinzel-Bold.ttf")
+	return _popup_font
+
 func _get_popup_main_ls(font_size: int) -> LabelSettings:
 	if not _popup_main_ls.has(font_size):
 		var ls := LabelSettings.new()
-		ls.font = _POPUP_FONT
+		ls.font = _get_popup_font()
 		ls.font_size = font_size
 		_popup_main_ls[font_size] = ls
 	return _popup_main_ls[font_size]
@@ -2686,7 +2700,7 @@ func _get_popup_halo_ls(font_size: int, outline_size: int, color: Color) -> Labe
 	var key := "%d_%d_%08x" % [font_size, outline_size, color.to_rgba32()]
 	if not _popup_halo_ls.has(key):
 		var ls := LabelSettings.new()
-		ls.font = _POPUP_FONT
+		ls.font = _get_popup_font()
 		ls.font_size = font_size
 		# font 자체는 거의 안 보이게 (alpha 0) — outline 만 표시
 		ls.font_color = Color(color.r, color.g, color.b, 0.0)
@@ -2719,32 +2733,32 @@ func _add_popup_halo(container: Node2D, text: String, font_size: int, color: Col
 		halo.reset_size()
 		halo.position = -halo.size / 2.0
 
-# 색은 VFX HTML 톤 — 채도 낮춤 + 밝기 ↑ (촌스러운 원색 회피)
+# [표시 이름 번역 키, 색(VFX HTML 톤 — 채도 낮춤 + 밝기 ↑), 글자 크기(선택)]
 const _STATUS_POPUP_INFO := {
-	"weak":          ["Weak",          Color(0.561, 0.702, 0.612)], # #8fb39c  약화 VFX 색 (병든 sage)
-	"vulnerable":    ["Vulnerable",    Color(0.851, 0.290, 0.314)], # #d94a50  취약 VFX 색 (핏빛 적)
-	"poison":        ["Poison",        Color(0.71, 1.00, 0.35)],   # rgba(180,255,90)  라임
-	"strength":      ["Strength",      Color(1.00, 0.92, 0.62)],   # rgba(255,235,160) 따뜻한 골드
-	"charm":         ["Charm",         Color(1.00, 0.60, 0.85)],   # rgba(255,153,217) 로즈핑크
-	"enthrall":      ["Enthralled",    Color(1.00, 0.30, 0.34)],   # rgba(255,77,87) 붉은 적색 — 매혹 폭주
-	"taunt":         ["Taunt",         Color(1.00, 0.62, 0.32)],   # rgba(255,158,82)  코랄
-	"morale":        ["Morale",        Color(1.00, 0.95, 0.65)],   # rgba(255,242,166) 옅은 골드
-	"counter_block": ["Counter Block", Color(0.60, 0.85, 1.00)],   # rgba(153,217,255) 부드러운 하늘
-	"speed_bonus":   ["Haste",         Color(0.55, 0.88, 1.00)],   # rgba(140,225,255) 부드러운 청록 (가속)
-	"speed_penalty": ["Slow",          Color(0.65, 0.72, 0.85)],   # rgba(166,184,217) 차분한 청회 (둔화)
-	"stun":          ["STUN!",         Color(1.00, 0.85, 0.45), 64],  # rgba(255,217,115) 부드러운 황금 — 강조 큰 폰트
-	"tokens":        ["Soldiers",      Color(0.85, 0.78, 1.00)],   # rgba(217,199,255) 부드러운 라일락 (소환)
-	"counter_pending": ["Counter Ready", Color(1.00, 0.85, 0.30)], # rgba(255,217,77)  황금 — 카운터 대기
-	"double_action": ["Double Action", Color(1.00, 0.82, 0.40)],   # rgba(255,209,102) 풍부한 골드 — 2회 행동
-	"heal_block":    ["Heal Block",    Color(1.00, 0.45, 0.55)],   # rgba(255,115,140) 강한 핑크 — 회복 차단
-	"silence":       ["Silence",       Color(0.65, 0.70, 0.90)],   # rgba(166,179,230) 차분한 보라 — 침묵
+	"weak":          ["status.weak.name",          Color(0.561, 0.702, 0.612)], # #8fb39c  약화 VFX 색 (병든 sage)
+	"vulnerable":    ["status.vulnerable.name",    Color(0.851, 0.290, 0.314)], # #d94a50  취약 VFX 색 (핏빛 적)
+	"poison":        ["status.poison.name",        Color(0.71, 1.00, 0.35)],   # rgba(180,255,90)  라임
+	"strength":      ["status.strength.name",      Color(1.00, 0.92, 0.62)],   # rgba(255,235,160) 따뜻한 골드
+	"charm":         ["status.charm.name",         Color(1.00, 0.60, 0.85)],   # rgba(255,153,217) 로즈핑크
+	"enthrall":      ["status.enthrall.name",    Color(1.00, 0.30, 0.34)],   # rgba(255,77,87) 붉은 적색 — 매혹 폭주
+	"taunt":         ["status.taunt.name",         Color(1.00, 0.62, 0.32)],   # rgba(255,158,82)  코랄
+	"morale":        ["status.morale.name",        Color(1.00, 0.95, 0.65)],   # rgba(255,242,166) 옅은 골드
+	"counter_block": ["status.counter_block.name", Color(0.60, 0.85, 1.00)],   # rgba(153,217,255) 부드러운 하늘
+	"speed_bonus":   ["status.speed_bonus.name",         Color(0.55, 0.88, 1.00)],   # rgba(140,225,255) 부드러운 청록 (가속)
+	"speed_penalty": ["status.speed_penalty.name",          Color(0.65, 0.72, 0.85)],   # rgba(166,184,217) 차분한 청회 (둔화)
+	"stun":          ["status.stun.name",         Color(1.00, 0.85, 0.45), 64],  # rgba(255,217,115) 부드러운 황금 — 강조 큰 폰트
+	"tokens":        ["status.tokens.name",      Color(0.85, 0.78, 1.00)],   # rgba(217,199,255) 부드러운 라일락 (소환)
+	"counter_pending": ["status.counter_pending.name", Color(1.00, 0.85, 0.30)], # rgba(255,217,77)  황금 — 카운터 대기
+	"double_action": ["status.double_action.name", Color(1.00, 0.82, 0.40)],   # rgba(255,209,102) 풍부한 골드 — 2회 행동
+	"heal_block":    ["status.heal_block.name",    Color(1.00, 0.45, 0.55)],   # rgba(255,115,140) 강한 핑크 — 회복 차단
+	"silence":       ["status.silence.name",       Color(0.65, 0.70, 0.90)],   # rgba(166,179,230) 차분한 보라 — 침묵
 }
 
-# 강력 CC — 부여 시점에 머리 위 큰 한글 popup (기절! / 반함! 등). stacks 증가 시만 발동.
+# 강력 CC — 부여 시점에 머리 위 큰 popup (상태 이름 + "!"). stacks 증가 시만 발동.
 const _STRONG_CC_LABELS := {
-	"taunt":      "도발!",
-	"silence":    "침묵!",
-	"heal_block": "회복 차단!",
+	"taunt":      "status.taunt.name",
+	"silence":    "status.silence.name",
+	"heal_block": "status.heal_block.name",
 }
 var _strong_cc_prev_stacks: Dictionary = {}  # key: "target:status", value: int
 
@@ -2784,7 +2798,7 @@ func _spawn_popup(base_pos: Vector2, text: String, color: Color, font_size: int,
 
 func _spawn_damage_popup(world_pos: Vector2, amount: int, fully_blocked: bool, stack_key: String) -> void:
 	if fully_blocked:
-		_spawn_popup(world_pos, "Block", Color(0.55, 0.78, 1.00), 36, stack_key)   # rgba(140,200,255)
+		_spawn_popup(world_pos, tr("keyword.block"), Color(0.55, 0.78, 1.00), 36, stack_key)   # rgba(140,200,255)
 		AudioManager.play_sfx("block_hit")  # 데미지 완전 차단 — 방패 막기 SFX (방어도 획득 SFX "block" 과 별개)
 	else:
 		_spawn_popup(world_pos, str(amount), Color(1.00, 0.31, 0.31), 36, stack_key)  # rgba(255,80,80)
@@ -2804,9 +2818,10 @@ func _spawn_status_popup(world_pos: Vector2, status_type: String, stack_key: Str
 	container.z_index = 1800  # popup — 호버 카드(1700) 위, 토스트(2000) 아래
 	add_child(container)
 	var fsize: int = int(info[2]) if info.size() >= 3 else 32
-	_add_popup_halo(container, info[0], fsize, status_color)
+	var text: String = tr(info[0]) + ("!" if status_type == "stun" else "")
+	_add_popup_halo(container, text, fsize, status_color)
 	var lbl := Label.new()
-	lbl.text = info[0]
+	lbl.text = text
 	lbl.modulate = tint * 1.4
 	lbl.label_settings = _get_popup_main_ls(fsize)
 	container.add_child(lbl)
@@ -4664,7 +4679,30 @@ func _cam_zoom_to_hero(hid: String) -> void:
 	var t: float = _cam_tween_time()
 	_cam_tween = create_tween().set_parallel(true)
 	_cam_tween.tween_property(_camera, "zoom", CAM_ZOOM_HERO, t).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	_cam_tween.tween_property(_camera, "position", node.global_position, t).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	_cam_tween.tween_property(_camera, "position", _hero_focus_cam_pos(node.global_position), t).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+
+# 영웅 줌인 시 카메라 위치. 영웅을 가운데 두되, 화면 오른쪽 끝에 반쯤 걸리는 적 칸이 있으면
+# 그 칸이 다 보이도록 카메라를 옮긴다. 그러면 영웅 칸이 화면 밖으로 밀릴 때는 대신 그 칸을 화면 밖으로 뺀다.
+func _hero_focus_cam_pos(hero_pos: Vector2) -> Vector2:
+	var half_w: float = WINDOW_W * 0.5 / CAM_ZOOM_HERO.x
+	var hero_left: float = hero_pos.x - SLOT_W / 2.0
+	var lefts: Array = []
+	for i in range(_enemy_nodes.size()):
+		var entry: Dictionary = _enemy_nodes[i]
+		if not entry.is_empty() and entry.has("base_positions") and BattleManager.is_enemy_alive(i):
+			lefts.append(float(entry["base_positions"]["panel"].x))
+	lefts.sort()
+	var cam_x: float = hero_pos.x
+	for left in lefts:
+		var right: float = left + SLOT_W
+		if left >= cam_x + half_w or right <= cam_x + half_w:
+			continue  # 화면 밖이거나 이미 다 보임
+		if right - 2.0 * half_w <= hero_left:
+			cam_x = right - half_w
+		else:
+			cam_x = left - half_w
+			break
+	return Vector2(cam_x, hero_pos.y)
 
 func _cam_zoom_out() -> void:
 	if _kill_cam_active or _camera == null:
@@ -4807,7 +4845,7 @@ func _start_enemy_sidebar_transition(target_t_global: float) -> void:
 		_enemy_sidebar_tween.kill()
 	var dur: float = _cam_tween_time()
 	_enemy_sidebar_tween = create_tween().set_parallel(true)
-	var hero_pos: Vector2 = _get_current_hero_world_pos()
+	var hero_pos: Vector2 = _hero_focus_cam_pos(_get_current_hero_world_pos())
 	var sidebar_slot_counter: int = 0  # 사이드바 가는 적 sequential 카운터 (빈칸 없이 우측 위→아래 순)
 	for i in range(_enemy_nodes.size()):
 		var entry: Dictionary = _enemy_nodes[i]
@@ -4831,7 +4869,7 @@ func _get_current_hero_world_pos() -> Vector2:
 	var node: Node2D = _hero_char_nodes[hid]
 	return node.global_position if is_instance_valid(node) else _KC_HOME_POS
 
-# 영웅 줌인 후 카메라 가정 (hero 위치 + zoom 1.3) 으로 적 panel 이 화면 안 fully visible
+# 영웅 줌인 후 카메라 가정 (_hero_focus_cam_pos + zoom 1.3) 으로 적 panel 이 화면 안 fully visible
 func _is_enemy_visible_after_zoom(entry: Dictionary, hero_pos: Vector2) -> bool:
 	var bp: Dictionary = entry["base_positions"]
 	var panel_base: Vector2 = bp.get("panel", Vector2.ZERO)
@@ -5668,6 +5706,8 @@ func _make_status_label(key: String, val: int, status: Dictionary) -> Control:
 			else:
 				lbl.text = "%d" % val
 			lbl.theme_type_variation = "EyebrowLabel"
+			# 하늘·달처럼 밝은 배경 위에서도 읽히게 체력 숫자와 같은 밝은 글자 + 어두운 외곽선
+			_outline_hud_label(lbl, SacredPalette.BONE_100)
 			lbl.add_theme_font_size_override("font_size", SacredTheme.FS_SMALL)
 			lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 			lbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -5686,6 +5726,7 @@ func _make_status_label(key: String, val: int, status: Dictionary) -> Control:
 	else:
 		fallback_lbl.text = "%s%d" % [STATUS_EMOJI.get(key, key), val]
 	fallback_lbl.theme_type_variation = "EyebrowLabel"
+	_outline_hud_label(fallback_lbl, SacredPalette.BONE_100)
 	SacredTheme.attach_tooltip(fallback_lbl, tooltip)
 	fallback_lbl.add_theme_font_size_override("font_size", SacredTheme.FS_SMALL)
 	fallback_lbl.custom_minimum_size = Vector2(0, 18)
@@ -5761,12 +5802,12 @@ func _refresh_status_icons_enemy(index: int) -> void:
 	var cur_weak: String = status.get("current_weakness", "")
 	if cur_weak != "":
 		var weak_lbl := Label.new()
-		weak_lbl.text = "약점: %s" % cur_weak
+		weak_lbl.text = _trf("battle.weakness.label", [_i18n_dtype(cur_weak)])
 		weak_lbl.add_theme_font_size_override("font_size", SacredTheme.FS_TEXT)
 		weak_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		weak_lbl.mouse_filter = Control.MOUSE_FILTER_STOP
 		weak_lbl.modulate = Color(1.0, 0.85, 0.3)  # 황금색 — 강조
-		SacredTheme.attach_tooltip(weak_lbl, "이번 턴 이 속성 공격만 정상 데미지, 나머지 80% 감소")
+		SacredTheme.attach_tooltip(weak_lbl, tr("battle.weakness.tooltip"))
 		box.add_child(weak_lbl)
 	# DEATH-RATTLE 보유 + 신화 시그니처 활성 표시 (살아있을 때만)
 	var enemy_res: Resource = BattleManager.get_enemy(index)
@@ -5932,7 +5973,7 @@ func _maybe_strong_cc_popup(target: String, status_type: String, stacks: int) ->
 	if _STATUS_POPUP_INFO.has(status_type):
 		color = _STATUS_POPUP_INFO[status_type][1]
 	_spawn_popup(char_node.global_position + Vector2(0.0, -110.0),
-		_STRONG_CC_LABELS[status_type], color, 64, "strong_cc:%s" % target)
+		tr(_STRONG_CC_LABELS[status_type]) + "!", color, 64, "strong_cc:%s" % target)
 
 func _spawn_stun_stars(pos: Vector2) -> void:
 	# 일회성 burst (skip turn 토스트 등에서 사용)

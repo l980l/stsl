@@ -199,7 +199,8 @@ func set_disabled(v: bool) -> void:
 		return
 	if _mode == Mode.HAND:
 		if _cost_label != null:
-			_cost_label.modulate = Color(1.0, 0.3, 0.3) if v else Color.WHITE
+			# 낼 수 없는 카드 — 어두운 비용 원(#070710) 위에서도 읽히는 밝은 산호색
+			_cost_label.modulate = Color(1.0, 0.55, 0.5) if v else Color.WHITE
 	else:
 		modulate = Color(0.5, 0.5, 0.5) if v else Color.WHITE
 
