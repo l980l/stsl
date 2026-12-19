@@ -32,7 +32,7 @@ func _build_ui() -> void:
 	SacredTheme.add_corner_brackets(root, P.LINE_2, 20, 42, 1)
 
 	# 상단 프레임 스탬프 (브랜드/기술 chrome — ASCII)
-	_stamp(root, "STSL · MAIN", Vector2(96, 40), HORIZONTAL_ALIGNMENT_LEFT, true)
+	_stamp(root, "OF MYTH AND MEMORY · MAIN", Vector2(96, 40), HORIZONTAL_ALIGNMENT_LEFT, true)
 	_stamp(root, "DECKBUILDING ROGUELIKE", Vector2(1224, 40), HORIZONTAL_ALIGNMENT_RIGHT, false)
 	# 하단 프레임 스탬프
 	_stamp(root, "V 0.1 · BUILD 2026.06", Vector2(96, 1012), HORIZONTAL_ALIGNMENT_LEFT, false)
