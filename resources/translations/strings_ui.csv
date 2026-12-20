@@ -35,6 +35,7 @@ ui.rest.title,휴식,Rest,Repos,Riposo,Descanso,休憩,Ανάπαυση,休息,�
 ui.rest.btn_heal,회복,Heal,Soigner,Cura,Curar,回復,Θεραπεία,恢复,恢复,Лечить,Curar,Lecz,Heilen
 ui.rest.btn_upgrade,카드 강화,Upgrade Cards,Améliorer cartes,Potenzia Carte,Mejorar cartas,カード強化,Αναβάθμιση Καρτών,强化卡牌,强化卡牌,Улучшить карты,Melhorar Cartas,Ulepsz Karty,Karten verbessern
 ui.rest.btn_leave,떠나기,Leave,Partir,Lascia,Irse,去る,Αναχώρηση,离开,离开,Уйти,Sair,Opuść,Verlassen
+ui.rest.btn_revive_format,%s 살리기,Revive %s,Ressusciter %s,Rianima %s,Revivir a %s,%sを復活,Αναβίωση: %s,复活%s,復活%s,Воскресить: %s,Reviver %s,Wskrześ: %s,%s wiederbeleben
 ui.rest.upgrade_prompt,강화할 카드를 선택하시오,Select a Card to Upgrade,Choisir une carte à améliorer,Seleziona carta da potenziare,Elige carta a mejorar,強化するカードを選択,Επίλεξε κάρτα για αναβάθμιση,选择要强化的卡牌,选择要强化的卡牌,Выберите карту для улучшения,Selecione carta para melhorar,Wybierz kartę do ulepszenia,Karte zum Verbessern wählen
 ui.card_pick.title,카드를 선택하세요 (%d/%d),Select Cards (%d/%d),Choisir des cartes (%d/%d),Seleziona Carte (%d/%d),Seleccionar cartas (%d/%d),カードを選択してください (%d/%d),Επιλογή Καρτών (%d/%d),请选择卡牌 (%d/%d),请选择卡牌 (%d/%d),Выберите карты (%d/%d),Selecionar Cartas (%d/%d),Wybierz Karty (%d/%d),Karten wählen (%d/%d)
 ui.card_pick.btn_skip,건너뛰기,Skip,Passer,Salta,Omitir,スキップ,Παράλειψη,跳过,跳过,Пропустить,Pular,Pomiń,Überspringen

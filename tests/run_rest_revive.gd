@@ -1,0 +1,129 @@
+extends SceneTree
+
+# 휴식처 '살리기' 선택지 — 실제 휴식처 장면과 자동 로드(TeamManager·GameManager)로 확인한다.
+# 휴식처 스크립트는 AudioManager 같은 자동 로드를 이름으로 쓰므로, 자동 로드가 붙기 전인
+# test_runner(_init 단계)에서는 컴파일되지 않는다. 그래서 따로, 자동 로드가 준비된 뒤에 돈다:
+#   bash tools/run_live_balance_checks.sh run_rest_revive
+# 같은 이유로 이 파일도 자동 로드 이름을 직접 쓰지 않고 root 에서 찾아 쓴다.
+
+var passed := 0
+var failed := 0
+
+func _init() -> void:
+	call_deferred("_run")
+
+func _check(cond: bool, msg: String) -> void:
+	if cond:
+		passed += 1
+		print("  PASS: " + msg)
+	else:
+		failed += 1
+		print("  FAIL: " + msg)
+
+func _run() -> void:
+	if not ProjectSettings.globalize_path("user://").get_base_dir().get_file().begins_with("STSL-"):
+		printerr("Use an isolated user directory (tools/run_live_balance_checks.sh).")
+		quit(2)
+		return
+	AudioServer.set_bus_mute(0, true)
+	var rest_script: GDScript = load("res://scenes/rest/rest_scene.gd")
+	var registry: GDScript = load("res://resources/heroes/hero_registry.gd")
+	var team: Node = root.get_node("TeamManager")
+	var game: Node = root.get_node("GameManager")
+	game.start_run("napoleon", 1)
+	team.add_hero(registry.make_hero("cleopatra"))
+	team.add_hero(registry.make_hero("yi_sun_sin"))
+
+	print("[RestRevive] 선택지 구성")
+	var rest: Node = rest_script.new()
+	var fmt: String = rest.tr("ui.rest.btn_revive_format")
+	_check(fmt.contains("%s"), "살리기 문구 번역이 있고 이름 자리가 있다 (got %s)" % fmt)
+	if not fmt.contains("%s"):
+		rest.free()
+		_finish()
+		return
+	_check(rest._rest_choices(team).size() == 3, "모두 살아 있으면 회복·강화·떠나기 3장")
+	team.take_damage("cleopatra", 9999)
+	var cleo_label: String = fmt % rest.tr(team.get_hero("cleopatra").hero_name)
+	var one: Array = rest._rest_choices(team)
+	_check(one.size() == 4 and one[2]["label"] == cleo_label and not one[2]["disabled"] and one[3]["leave"],
+		"1명 쓰러지면 살리기 1장이 강화 다음, 떠나기 앞에 (got %s)" % str(one.map(func(c): return c["label"])))
+	team.take_damage("yi_sun_sin", 9999)
+	var two: Array = rest._rest_choices(team)
+	_check(two.map(func(c): return c["roman"]) == ["I", "II", "III", "IV", "V"],
+		"2명 쓰러지면 살리기 2장, 모두 5장에 번호 I~V (got %s)" % str(two.map(func(c): return c["roman"])))
+	rest.free()
+
+	print("[RestRevive] 살리기 규칙")
+	var yi_max: int = team.get_hero("yi_sun_sin").max_hp
+	_check(rest_script._revive_hero(team, "yi_sun_sin") and team.get_current_hp("yi_sun_sin") == int(yi_max * 0.5),
+		"쓰러진 영웅은 최대 체력 50%%(%d)로 돌아온다 (got %d)" % [int(yi_max * 0.5), team.get_current_hp("yi_sun_sin")])
+	_check(not rest_script._revive_hero(team, "yi_sun_sin") and team.get_current_hp("yi_sun_sin") == int(yi_max * 0.5),
+		"이미 살아난 영웅은 다시 살리지 않는다")
+	_check(not rest_script._revive_hero(team, "musashi"), "파티에 없는 영웅은 무시한다")
+	_check(not rest_script._revive_hero(null, "cleopatra"), "팀이 없으면 무시한다")
+	var tiny: Node = load("res://autoload/team_manager.gd").new()
+	var weak: Resource = registry.make_hero("napoleon")
+	weak.max_hp = 1
+	tiny.add_hero(weak)
+	tiny.take_damage("napoleon", 9999)
+	rest_script._revive_hero(tiny, "napoleon")
+	_check(tiny.get_current_hp("napoleon") == 1, "최대 체력이 작아도 최소 1로 돌아온다 (got %d)" % tiny.get_current_hp("napoleon"))
+	tiny.free()
+
+	print("[RestRevive] 실제 장면에서 살리기 누르기")
+	team.take_damage("napoleon", 40)
+	var napoleon_hp: int = team.get_current_hp("napoleon")
+	var yi_hp: int = team.get_current_hp("yi_sun_sin")
+	var states: Dictionary = game.get_script().GameState
+	game.change_state(states.REST)
+	var scene: Node = load("res://scenes/rest/rest_scene.tscn").instantiate()
+	root.add_child(scene)
+	await process_frame
+	var button := _choice_button(scene, cleo_label)
+	_check(button != null, "화면에 '%s' 카드가 있고 누를 수 있다" % cleo_label)
+	if button != null:
+		button.pressed.emit()
+		var cleo_max: int = team.get_hero("cleopatra").max_hp
+		_check(team.is_alive("cleopatra") and team.get_current_hp("cleopatra") == int(cleo_max * 0.5),
+			"cleopatra가 최대 체력 50%%(%d)로 돌아온다 (got %d)" % [int(cleo_max * 0.5), team.get_current_hp("cleopatra")])
+		_check(team.get_current_hp("napoleon") == napoleon_hp and team.get_current_hp("yi_sun_sin") == yi_hp,
+			"살아 있던 영웅은 회복되지 않는다 (회복 대신 고르는 선택지)")
+		_check(game.current_state == states.MAP, "휴식처를 마치고 지도로 넘어간다")
+		# 지도 전환(페이드 아웃 → 장면 교체 → 페이드 인)이 끝난 뒤 끝내야 종료 때 남는 객체가 없다.
+		var transition: Node = root.get_node("SceneTransition")
+		var deadline := Time.get_ticks_msec() + 5000
+		while Time.get_ticks_msec() < deadline:
+			await process_frame
+			if current_scene != null and current_scene.scene_file_path == "res://scenes/map/map_scene.tscn" \
+					and transition._overlay.modulate.a <= 0.0:
+				break
+		_check(current_scene != null and current_scene.scene_file_path == "res://scenes/map/map_scene.tscn",
+			"지도 장면으로 바뀐다")
+	scene.queue_free()
+	_finish()
+
+# 선택지 카드 안의 제목 라벨로 그 카드의 버튼을 찾는다. 비활성 카드에는 버튼이 없다.
+func _choice_button(scene: Node, label: String) -> Button:
+	for lbl in scene.find_children("*", "Label", true, false):
+		if lbl.text != label:
+			continue
+		var node: Node = lbl
+		while node != null and not (node is Panel):
+			node = node.get_parent()
+		if node == null:
+			return null
+		for child in node.get_children():
+			if child is Button:
+				return child
+	return null
+
+func _finish() -> void:
+	print("Rest revive: %d passed, %d failed" % [passed, failed])
+	# 휴식처 음악·클릭음이 재생 중인 채로 끝나면 재생 객체가 종료 때 남는다.
+	# 멈춘 재생은 오디오 서버가 다음 믹싱 때 놓으므로, 한 프레임이 아니라 잠깐 기다린다.
+	for player in root.get_node("AudioManager").find_children("*", "AudioStreamPlayer", true, false):
+		player.stop()
+		player.stream = null
+	await create_timer(0.5).timeout
+	quit(1 if failed else 0)

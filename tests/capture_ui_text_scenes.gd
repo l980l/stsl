@@ -74,8 +74,27 @@ func _overlays(out: String, id: String) -> void:
 			await _settle(60)
 			await _shot(out, "rest_upgrade")
 			current_scene._hide_upgrade_panel()
+			await _rest_revive(out)
 		"card_upgrade":
 			await _upgrade_hover(out, "card_upgrade_hover")
+
+# 동료가 쓰러진 휴식처: 1명(카드 4장)과 2명(5장). 찍은 뒤 팀을 처음 상태로 되돌린다.
+func _rest_revive(out: String) -> void:
+	var team: Node = root.get_node("TeamManager")
+	var registry: GDScript = load("res://resources/heroes/hero_registry.gd")
+	var added: Array = []
+	for id in ["cleopatra", "yi_sun_sin"]:
+		var hero: Resource = registry.make_hero(id)
+		team.add_hero(hero)
+		added.append(hero)
+		team.take_damage(id, 9999)
+		change_scene_to_file("res://scenes/rest/rest_scene.tscn")
+		await _settle(90)
+		await _shot(out, "rest_revive_%d" % added.size())
+	for hero in added:
+		team.heroes.erase(hero)
+		team._hero_hp.erase(hero.hero_id)
+		team._hero_alive.erase(hero.hero_id)
 
 # 첫 카드에 마우스를 올린 상태(빛 효과 + 강화 전후 미리보기)를 찍는다.
 func _upgrade_hover(out: String, id: String) -> void:
