@@ -42,6 +42,7 @@ const _JapaneseAct1    = preload("res://resources/enemies/japanese/japanese_act1
 const _JapaneseAct2    = preload("res://resources/enemies/japanese/japanese_act2.gd")
 const _JapaneseAct3    = preload("res://resources/enemies/japanese/japanese_act3.gd")
 const _EnemyRes        = preload("res://resources/enemy_resource.gd")
+const _EliteCounters   = preload("res://resources/enemies/elite_counters.gd")
 
 enum GameState { MAP, BATTLE, CARD_PICK, EVENT, SHOP, REST, GAME_OVER, CARD_UPGRADE, HERO_RECRUIT }
 
@@ -947,6 +948,10 @@ func _make_elite_enemies() -> Array:
 	# 모든 정예 팩토리는 같은 경로로 전투에 들어온다. 여기서 등급을 확정해
 	# 기본 속도 폴백이 NORMAL 45가 아니라 ELITE 53을 사용하게 한다.
 	elite.grade = _EnemyRes.Grade.ELITE
+	# 엘리트 배율은 3인 기준이다. 혼자 싸우는 1막 첫 엘리트처럼 인원이 적으면 줄인다.
+	var tm := _get_tm()
+	if tm != null:
+		_EliteCounters.fit_party(elite, tm.get_living_heroes().size())
 	return [elite]
 
 func _make_boss_enemies() -> Array:

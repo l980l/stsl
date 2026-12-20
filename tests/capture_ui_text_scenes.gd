@@ -109,7 +109,10 @@ func _battle_extras(out: String) -> void:
 	bm._gain_block(hid, 12)
 	for s in [["poison", 4], ["vulnerable", 2], ["weak", 1]]:
 		bm._apply_status_to_enemy(0, s[0], s[1])
-	await _settle(60)
+	# 상태 이름 popup 은 1초 남짓 떠오르며 사라진다. 아직 선명할 때 한 장 더 찍는다.
+	await _settle(10)
+	await _shot(out, "battle_status_popup")
+	await _settle(50)
 	await _shot(out, "battle_status")
 	scene._show_deck_viewer_in_battle()
 	await _settle(30)

@@ -6,6 +6,9 @@ extends Node2D
 const CreditsOverlay := preload("res://scenes/ui/credits_overlay.gd")
 const CodexOverlayScene := preload("res://scenes/ui/codex_scene.tscn")
 const MONO_FONT := preload("res://assets/fonts/SpaceMono-Regular.ttf")
+# 메뉴 아래쪽 빌드 표시. 버전은 project.godot 의 application/config/version 에서 읽고,
+# 빌드 달은 릴리즈할 때 내보내기 설정(export_presets.cfg)의 버전과 함께 고친다.
+const BUILD_MONTH := "2026.12"
 
 func _ready() -> void:
 	AudioManager.play_bgm_dynamic("menu", "")
@@ -32,10 +35,11 @@ func _build_ui() -> void:
 	SacredTheme.add_corner_brackets(root, P.LINE_2, 20, 42, 1)
 
 	# 상단 프레임 스탬프 (브랜드/기술 chrome — ASCII)
-	_stamp(root, "STSL · MAIN", Vector2(96, 40), HORIZONTAL_ALIGNMENT_LEFT, true)
+	_stamp(root, "OF MYTH AND MEMORY · MAIN", Vector2(96, 40), HORIZONTAL_ALIGNMENT_LEFT, true)
 	_stamp(root, "DECKBUILDING ROGUELIKE", Vector2(1224, 40), HORIZONTAL_ALIGNMENT_RIGHT, false)
 	# 하단 프레임 스탬프
-	_stamp(root, "V 0.1 · BUILD 2026.06", Vector2(96, 1012), HORIZONTAL_ALIGNMENT_LEFT, false)
+	var version_text := "V %s · BUILD %s" % [ProjectSettings.get_setting("application/config/version", "0.0.0"), BUILD_MONTH]
+	_stamp(root, version_text, Vector2(96, 1012), HORIZONTAL_ALIGNMENT_LEFT, false)
 	_stamp(root, "STUDIO · UNSIGNED IMPRINT", Vector2(1224, 1012), HORIZONTAL_ALIGNMENT_RIGHT, false)
 
 	# ── 본문 2열 (좌: 워드마크 / 우: 메뉴) ──

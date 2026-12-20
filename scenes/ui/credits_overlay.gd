@@ -9,11 +9,11 @@ const PANEL_H := 824.0
 # 고유 명사 — 번역하지 않고 그대로 노출 (사이트/도구/작품명/엔진/폰트)
 const _SOUND_SOURCE := "Sound Effect Lab — soundeffect-lab.info"
 const _AI_BGM       := "ACE-Step 1.5"
-const _AI_ILLUST    := "Nano Banana"
+const _AI_ILLUST    := "Nano Banana · Z-Image Turbo · Qwen-Image"
 const _AI_IMGEDIT   := "Qwen Image Edit"
+const _AI_SFX       := "Stable Audio Open 1.0"
 const _AI_VFXUI     := "Claude"
 const _AI_TRANSLATE := "Claude & Gemini"
-const _ENGINE       := "Godot Engine 4.6.2"
 # 번들 폰트 — 모두 SIL Open Font License (Latin·KO·JA·ZH·EL, 변형 통합 표기)
 const _FONTS := "Cinzel, Cinzel Decorative, IM Fell English, Inter, Space Mono, Pretendard, Hahmlet, Gowun Batang, D2Coding, Noto Sans JP, Hina Mincho, Zen Old Mincho, HackGen, Noto Sans SC, Noto Sans TC, Source Han Serif, LXGW WenKai, Sarasa Mono, Cormorant Garamond, EB Garamond, JetBrains Mono — SIL OFL"
 # [작품명(고유명사·비번역), 영감받은 부분 i18n 키]
@@ -140,11 +140,13 @@ func _build() -> void:
 	_add_section(vbox, tr("ui.credits.section.ai"), [
 		"%s — %s" % [tr("ui.credits.ai.bgm"), _AI_BGM],
 		"%s — %s" % [tr("ui.credits.ai.illust"), _AI_ILLUST],
+		"%s — %s" % [tr("ui.credits.section.sound"), _AI_SFX],
 		"%s — %s" % [tr("ui.credits.ai.imgedit"), _AI_IMGEDIT],
 		"%s — %s" % [tr("ui.credits.ai.vfxui"), _AI_VFXUI],
 		"%s — %s" % [tr("ui.credits.ai.translation"), _AI_TRANSLATE],
 	])
-	_add_section(vbox, tr("ui.credits.section.engine"), [_ENGINE])
+	var v := Engine.get_version_info()
+	_add_section(vbox, tr("ui.credits.section.engine"), ["Godot Engine %d.%d.%d" % [v.major, v.minor, v.patch]])
 
 	# 하단 뒤로 버튼
 	var mono := load("res://assets/fonts/SpaceMono-Regular.ttf") as Font
