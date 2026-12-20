@@ -6,7 +6,11 @@ const CARD_SCENE := preload("res://scenes/card/card_scene_v2.tscn")
 const UPGRADE_CARD_SCALE := 0.975
 const UPGRADE_CARD_POS   := Vector2(-1.75, -5.0)
 
-const ROMAN      := ["I", "II", "III"]
+const ROMAN      := ["I", "II", "III", "IV", "V"]
+# 쓰러진 동료를 살릴 때 돌아오는 체력(최대 체력 대비). 회복·강화 대신 고르는 선택지라
+# 그 휴식처에서는 회복할 수 없다 — 동료를 잃은 대가는 남는다.
+# 30%는 1막 보스 짝 재생에서 1/30승이라 50%(7/30승)로 올렸다(2026-12-20 사용자 결정).
+const REVIVE_HP_RATIO := 0.5
 const FRAME_L    := 80.0
 const FRAME_T    := 80.0
 const FRAME_W    := 1920.0 - FRAME_L * 2.0
@@ -284,11 +288,16 @@ func _build_choices(frame: Panel) -> void:
 	row.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	area.add_child(row)
 
+	for ch in _rest_choices(_get_tm()):
+		_build_choice_card(row, ch)
+
+# 휴식처 선택지: 회복, 카드 강화, 쓰러진 영웅마다 살리기 하나, 떠나기.
+# 쓰러진 영웅은 파티 인원보다 적어(전원 쓰러지면 런이 끝난다) 많아야 다섯 장이다.
+func _rest_choices(tm: Object) -> Array:
 	var can_upgrade := _has_upgradeable_cards()
 
-	var choices := [
+	var choices: Array = [
 		{
-			"roman": "I",
 			"label": tr("ui.rest.btn_heal"),
 			"tags": [{"text": "+30% HP", "color": SacredPalette.BRASS_300}],
 			"disabled": false,
@@ -297,7 +306,6 @@ func _build_choices(frame: Panel) -> void:
 			"action": _on_heal_pressed,
 		},
 		{
-			"roman": "II",
 			"label": tr("ui.rest.btn_upgrade"),
 			"tags": [{"text": "카드 강화", "color": SacredPalette.BRASS_300 if can_upgrade else SacredPalette.BONE_400}],
 			"disabled": not can_upgrade,
@@ -305,19 +313,36 @@ func _build_choices(frame: Panel) -> void:
 			"close_anim": false,
 			"action": _on_upgrade_pressed,
 		},
-		{
-			"roman": "III",
-			"label": tr("ui.rest.btn_leave"),
-			"tags": [],
-			"disabled": false,
-			"leave": true,
-			"close_anim": true,
-			"action": _on_leave_pressed,
-		},
 	]
+	for hero in _fallen_heroes(tm):
+		choices.append({
+			"label": tr("ui.rest.btn_revive_format") % tr(hero.hero_name),
+			"tags": [{"text": "%d%% HP" % roundi(REVIVE_HP_RATIO * 100.0), "color": SacredPalette.BRASS_300}],
+			"disabled": false,
+			"leave": false,
+			"close_anim": true,
+			"action": _on_revive_pressed.bind(String(hero.hero_id)),
+		})
+	choices.append({
+		"label": tr("ui.rest.btn_leave"),
+		"tags": [],
+		"disabled": false,
+		"leave": true,
+		"close_anim": true,
+		"action": _on_leave_pressed,
+	})
+	for i in choices.size():
+		choices[i]["roman"] = ROMAN[i] if i < ROMAN.size() else str(i + 1)
+	return choices
 
-	for ch in choices:
-		_build_choice_card(row, ch)
+static func _fallen_heroes(tm: Object) -> Array:
+	var fallen: Array = []
+	if tm == null:
+		return fallen
+	for hero in tm.heroes:
+		if not tm.is_alive(hero.hero_id):
+			fallen.append(hero)
+	return fallen
 
 func _build_choice_card(row: HBoxContainer, ch: Dictionary) -> void:
 	var is_leave:    bool = ch["leave"]
@@ -507,6 +532,18 @@ func _on_heal_pressed() -> void:
 		for hero in tm.heroes:
 			tm.heal(hero.hero_id, int(hero.max_hp * 0.3))
 	GameManager.complete_rest()
+
+func _on_revive_pressed(hero_id: String) -> void:
+	_revive_hero(_get_tm(), hero_id)
+	GameManager.complete_rest()
+
+# 쓰러진 영웅을 최대 체력의 REVIVE_HP_RATIO로 일으킨다. 살아 있거나 없는 영웅이면 그대로 두고 false.
+# 카드·유물은 쓸 때마다 생존 여부를 보므로 따로 되돌릴 것이 없다.
+static func _revive_hero(tm: Object, hero_id: String) -> bool:
+	if tm == null or not tm.has_hero(hero_id) or tm.is_alive(hero_id):
+		return false
+	tm.revive(hero_id, maxi(1, int(tm.get_hero(hero_id).max_hp * REVIVE_HP_RATIO)))
+	return true
 
 func _on_upgrade_pressed() -> void:
 	_show_upgrade_panel()

@@ -776,8 +776,16 @@ func _reward_score(card: Resource) -> float:
 	return score / maxf(1.0, float(card.cost))
 
 func _choose_rest(scene: Node) -> void:
-	# Healing is the safer non-destructive policy.  It still goes through the
-	# exact scene handler and progression method used by a player click.
+	# A fallen hero comes back first: a second body (and its cards) outweighs
+	# 30% HP on the survivors, since bosses are not scaled to party size.
+	# Otherwise healing is the safer non-destructive policy.  Both go through
+	# the exact scene handler and progression method used by a player click.
+	if scene.has_method("_on_revive_pressed"):
+		for hero in TeamManager.heroes:
+			if not TeamManager.is_alive(hero.hero_id):
+				scene.call("_on_revive_pressed", hero.hero_id)
+				_act("rest_revive", {"hero": hero.hero_id})
+				return
 	if scene.has_method("_on_heal_pressed"):
 		scene.call("_on_heal_pressed")
 	else:
