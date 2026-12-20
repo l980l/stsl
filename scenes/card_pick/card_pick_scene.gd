@@ -126,7 +126,7 @@ func _build_tally(cx: float) -> void:
 	var total_w: float = box_w * 3.0 + gap * 2.0
 	var start_x: float = cx - total_w * 0.5
 
-	var mono_font := load("res://assets/fonts/SpaceMono-Regular.ttf") as Font
+	var mono_font := SacredTheme.font_for_file("SpaceMono-Regular.ttf")
 	var display_font := SacredTheme.theme.get_font("font", "TitleLabel") as Font
 
 	for i in tally_data.size():
@@ -275,7 +275,7 @@ func _build_card_grid(cx: float) -> void:
 	var scaled_w: float = 140.0 * card_scale  # 210
 	var scaled_h: float = 200.0 * card_scale  # 300
 
-	var mono_font := load("res://assets/fonts/SpaceMono-Regular.ttf") as Font
+	var mono_font := SacredTheme.font_for_file("SpaceMono-Regular.ttf")
 	var deck: Array = DeckManager.get_full_deck()
 
 	for i in range(count):
@@ -373,7 +373,7 @@ func _build_card_grid(cx: float) -> void:
 		card_node.card_clicked.connect(func(_c): _on_card_selected(cap_card, cap_cell, cap_cta, cap_card_node))
 
 func _build_skip(cx: float) -> void:
-	var mono_font := load("res://assets/fonts/SpaceMono-Regular.ttf") as Font
+	var mono_font := SacredTheme.font_for_file("SpaceMono-Regular.ttf")
 	var skip_btn := Button.new()
 	skip_btn.text = tr("ui.reward.btn_skip").to_upper()
 	skip_btn.theme_type_variation = "VowButton"

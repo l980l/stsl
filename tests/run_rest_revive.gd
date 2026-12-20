@@ -1,6 +1,7 @@
 extends SceneTree
 
 # 휴식처 '살리기' 선택지 — 실제 휴식처 장면과 자동 로드(TeamManager·GameManager)로 확인한다.
+# 영어로 띄운 휴식처 화면에 한국어 글자가 남지 않는지도 본다.
 # 휴식처 스크립트는 AudioManager 같은 자동 로드를 이름으로 쓰므로, 자동 로드가 붙기 전인
 # test_runner(_init 단계)에서는 컴파일되지 않는다. 그래서 따로, 자동 로드가 준비된 뒤에 돈다:
 #   bash tools/run_live_balance_checks.sh run_rest_revive
@@ -71,6 +72,25 @@ func _run() -> void:
 	_check(tiny.get_current_hp("napoleon") == 1, "최대 체력이 작아도 최소 1로 돌아온다 (got %d)" % tiny.get_current_hp("napoleon"))
 	tiny.free()
 
+	print("[RestRevive] 영어 화면에 한국어가 남지 않는다")
+	# 머리말("— 선택하라 —")과 강화 태그("카드 강화")가 코드에 한국어로 박혀 있던 적이 있다.
+	var prev_locale := TranslationServer.get_locale()
+	TranslationServer.set_locale("en")
+	var heal_en: String = TranslationServer.translate("ui.rest.btn_heal")
+	_check(heal_en != "ui.rest.btn_heal" and not _has_hangul(heal_en), "영어 번역이 붙어 있다 (회복 = %s)" % heal_en)
+	var en_scene: Node = load("res://scenes/rest/rest_scene.tscn").instantiate()
+	root.add_child(en_scene)
+	await process_frame
+	# 보이는 글자만 본다. 설정 창(.tscn)의 옛 "언어" 라벨은 스크립트가 늘 숨긴다.
+	var en_texts: Array = en_scene.find_children("*", "Label", true, false) \
+			.filter(func(l): return l.is_visible_in_tree()).map(func(l): return l.text)
+	_check(en_texts.has(heal_en), "휴식처 화면이 영어로 그려진다")
+	var korean: Array = en_texts.filter(func(t): return _has_hangul(t))
+	_check(korean.is_empty(), "영어 화면 글자에 한글이 없다 (got %s)" % str(korean))
+	en_scene.queue_free()
+	await process_frame
+	TranslationServer.set_locale(prev_locale)
+
 	print("[RestRevive] 실제 장면에서 살리기 누르기")
 	team.take_damage("napoleon", 40)
 	var napoleon_hp: int = team.get_current_hp("napoleon")
@@ -102,6 +122,14 @@ func _run() -> void:
 			"지도 장면으로 바뀐다")
 	scene.queue_free()
 	_finish()
+
+# 한글 음절(가~힣)이 들어 있는지.
+func _has_hangul(s: String) -> bool:
+	for i in s.length():
+		var c := s.unicode_at(i)
+		if c >= 0xAC00 and c <= 0xD7A3:
+			return true
+	return false
 
 # 선택지 카드 안의 제목 라벨로 그 카드의 버튼을 찾는다. 비활성 카드에는 버튼이 없다.
 func _choice_button(scene: Node, label: String) -> Button:

@@ -3,7 +3,8 @@
 # 넓은 장부형 목차: 번호 · 레슨명 · 한 줄 설명 · 메타. 좌하단 뒤로가기 아이콘.
 extends Node2D
 
-const MONO_FONT := preload("res://assets/fonts/SpaceMono-Regular.ttf")
+# 그리스어에서는 SacredTheme이 그리스어 고정폭 글꼴로 바꿔 준다(라틴 글꼴은 π만 가져 섞인다).
+var _mono_font: Font = SacredTheme.font_for_file("SpaceMono-Regular.ttf")
 var _opening_lesson: bool = false
 
 # 현재 완성된 세 레슨.
@@ -129,7 +130,7 @@ func _add_index_row(parent: VBoxContainer, data: Dictionary) -> void:
 	row.add_child(hb)
 
 	var num := Label.new()
-	num.add_theme_font_override("font", MONO_FONT)
+	num.add_theme_font_override("font", _mono_font)
 	num.add_theme_font_size_override("font_size", 15)
 	num.add_theme_color_override("font_color", P.BRASS_400 if not locked else P.FG_4)
 	num.text = data["num"]
@@ -159,7 +160,7 @@ func _add_index_row(parent: VBoxContainer, data: Dictionary) -> void:
 	hb.add_child(desc)
 
 	var meta := Label.new()
-	meta.add_theme_font_override("font", MONO_FONT)
+	meta.add_theme_font_override("font", _mono_font)
 	meta.add_theme_font_size_override("font_size", SacredTheme.FS_SMALL)
 	meta.add_theme_color_override("font_color", P.FG_4)
 	meta.text = (tr("tutorial.select.locked") if locked else tr(data["meta"]))
@@ -205,7 +206,7 @@ func _stamp(parent: Control, text: String, pos: Vector2, halign: int, dot: bool)
 		d.size = Vector2(4, 4)
 		parent.add_child(d)
 	var lbl := Label.new()
-	lbl.add_theme_font_override("font", MONO_FONT)
+	lbl.add_theme_font_override("font", _mono_font)
 	lbl.add_theme_font_size_override("font_size", SacredTheme.FS_SMALL)
 	lbl.add_theme_color_override("font_color", P.FG_4)
 	lbl.text = text

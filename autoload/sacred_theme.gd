@@ -32,6 +32,8 @@ const _LATIN_FONTS := {
 	"ui":      "Inter-Regular.ttf",
 	"mono":    "SpaceMono-Regular.ttf",
 	"italic":  "IMFellEnglish-Italic.ttf",
+	# serif: 테마에는 안 쓴다. 코드가 직접 고르는 바로 선 세리프(휴식처·이벤트 선택지 글자) — font_for_file()
+	"serif":   "IMFellEnglish-Regular.ttf",
 }
 
 # 로케일별 역할 폰트 — 파일이 없으면 _LATIN_FONTS로 자동 fallback
@@ -61,7 +63,10 @@ const _LOCALE_FONTS := {
 		"italic":  "zh_TC/LXGWWenKaiTC-Regular.ttf",
 	},
 	"el": {
-		"display": "el/CormorantGaramond-Bold.ttf",
+		# display·serif: GFS Didot — 그리스 글자 69자를 모두 가진 세리프(docs/fonts_multilang.md 계획대로).
+		# 전에 쓰던 Cormorant Garamond는 그리스 글자가 Δ·Ω·μ·π뿐이라 제목에서 이 글자만 섞였다(2026-12-21).
+		"display": "el/GFSDidot-Regular.ttf",
+		"serif":   "el/GFSDidot-Regular.ttf",
 		# ui: Inter 재사용 (이미 Greek 글리프 포함)
 		"mono":    "el/JetBrainsMono-Regular.ttf",
 		"italic":  "el/EBGaramond-Italic.ttf",
@@ -76,12 +81,25 @@ const _LOCALE_FONTS := {
 	},
 }
 
+# 코드가 직접 고르는 라틴 글꼴 파일과 그 역할 — font_for_file()이 언어에 맞는 글꼴로 바꿀 때 쓴다.
+const _LATIN_FILE_ROLES := {
+	"Cinzel-Regular.ttf":        "display",
+	"IMFellEnglish-Regular.ttf": "serif",
+	"IMFellEnglish-Italic.ttf":  "italic",
+	"SpaceMono-Regular.ttf":     "mono",
+}
+# 라틴 글꼴(Cinzel·IM Fell·Space Mono)이 그 언어 글자를 몇 개만 가진 언어. 그리스어는 Δ·Ω·μ·π만
+# 들어 있어(수학 기호용) 라틴 글꼴을 그대로 쓰면 이 글자만 다른 글꼴로 그려진다. 다른 언어는 라틴
+# 글꼴에 그 문자가 하나도 없어 단어 전체가 대체 글꼴로 넘어가므로 섞이지 않는다(2026-12-21 확인).
+const _LOCALES_AVOIDING_LATIN_FILES: Array[String] = ["el"]
+
 var theme: Theme
 var _cached_halo_shader: Shader = null
 var _cached_line_shader: Shader = null
 var _cached_btn_glow_shader: Shader = null
 var _cached_card_glow_shader: Shader = null
 var _country_font_cache: Dictionary = {}
+var _file_font_cache: Dictionary = {}         # 역할 → Font (지금 언어 기준, 언어가 바뀌면 비운다)
 var _cursor_base_images: Dictionary = {}      # name → Image (32×32 베이스)
 var _cursor_textures_cache: Dictionary = {}   # name → ImageTexture (현재 px 기준 리사이즈된 텍스처)
 var _cursor_hotspots_cache: Dictionary = {}   # name → Vector2 (현재 px 기준 스케일된 핫스팟)
@@ -117,6 +135,7 @@ func _ready() -> void:
 	LocaleManager.locale_changed.connect(_on_locale_changed)
 
 func _on_locale_changed(_locale: String) -> void:
+	_file_font_cache.clear()
 	_setup_fonts()
 	theme.changed.emit()
 
@@ -268,7 +287,20 @@ func _setup_fonts() -> void:
 
 # ── 영웅별 장식체 폰트 ────────────────────────────────────────────────
 
+## 코드가 라틴 글꼴 파일을 직접 고를 때 쓴다(assets/fonts 안의 파일 이름, 예: "SpaceMono-Regular.ttf").
+## 보통은 그 파일을 그대로 돌려주고, 그리스어에서는 같은 역할의 그리스어 글꼴을 돌려준다.
+func font_for_file(filename: String) -> Font:
+	var role: String = _LATIN_FILE_ROLES.get(filename, "")
+	if role == "" or not (LocaleManager.current_locale in _LOCALES_AVOIDING_LATIN_FILES):
+		return _load_font(filename)
+	if not _file_font_cache.has(role):
+		_file_font_cache[role] = _make_font_for_role(role)
+	return _file_font_cache[role]
+
 func get_hero_font(hero_id: String) -> Font:
+	# 그리스어: 영웅별 Cinzel 장식체도 Δ·Ω·μ·π만 가져 이름 안에서 섞인다 → 그리스어 제목 글꼴
+	if LocaleManager.current_locale in _LOCALES_AVOIDING_LATIN_FILES:
+		return font_for_file("Cinzel-Regular.ttf")
 	if _country_font_cache.has(hero_id):
 		return _country_font_cache[hero_id]
 	var country: String = _HERO_COUNTRY.get(hero_id, "")

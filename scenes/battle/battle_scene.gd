@@ -1291,7 +1291,7 @@ func _on_enemy_spawned(enemy_index: int) -> void:
 	entry["panel"].visible = true
 	entry["btn"].visible = true
 	entry["btn"].disabled = false
-	entry["name_lbl"].text = tr(enemy.get("enemy_name")) if enemy.get("enemy_name") != null else "적"
+	entry["name_lbl"].text = tr(enemy.get("enemy_name")) if enemy.get("enemy_name") != null else tr("battle.enemy_name_fallback")
 	# layout_mode=0 에서 add_child 후 size 가 minimum_size 로 덮어써질 수 있어 target_w 명시 (bar_w=211)
 	LabelUtils.fit_text(entry["name_lbl"], SacredTheme.FS_TEXT, SacredTheme.FS_SMALL, 211.0)
 	var sig_node_spawn: Control = _attach_signature_icon(entry["panel"], enemy.get("mythology"))
@@ -1498,7 +1498,7 @@ func _setup_enemies() -> void:
 		entry["panel"].visible = true
 		entry["btn"].visible = true
 		entry["btn"].disabled = false
-		entry["name_lbl"].text = tr(enemy.get("enemy_name")) if enemy.get("enemy_name") != null else "적"
+		entry["name_lbl"].text = tr(enemy.get("enemy_name")) if enemy.get("enemy_name") != null else tr("battle.enemy_name_fallback")
 		LabelUtils.fit_text(entry["name_lbl"], SacredTheme.FS_TEXT, SacredTheme.FS_SMALL, 211.0)
 
 		# 신화 시그니처 아이콘 + 툴팁 — panel 우측 상단
@@ -5637,7 +5637,7 @@ func _make_status_label(key: String, val: int, status: Dictionary) -> Control:
 			if ins.get("dur", 0) == -1:
 				lines.append(tr("effect.v3.permanent_speed").replace("{amount}", str(ins.get("value", 0))))
 			else:
-				lines.append("%s%d / %d턴" % [sign_str, int(ins.get("value", 0)), int(ins.get("dur", 0))])
+				lines.append(tr("status.speed_instance_format") % [sign_str, int(ins.get("value", 0)), int(ins.get("dur", 0))])
 		tooltip = "%s\n  " % _trf("status.%s.desc" % key, val) + "\n  ".join(lines)
 	# taunt — 부여자(source) 에 따라 tooltip 의 이름 분기.
 	# - 영웅 status 에 적용: source = enemy_index (int) → 적 이름 표시
