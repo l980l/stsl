@@ -398,7 +398,7 @@ func _build_party_panel() -> void:
 	if tm == null or (tm as Object).get("heroes") == null or tm.heroes.is_empty():
 		return
 
-	var mono_font := load("res://assets/fonts/SpaceMono-Regular.ttf") as Font
+	var mono_font := SacredTheme.font_for_file("SpaceMono-Regular.ttf")
 	var hdr := Label.new()
 	hdr.text = "— PARTY —"
 	if mono_font:
@@ -940,7 +940,7 @@ func _show_confirm_popup() -> void:
 	LabelUtils.fit_text(msg, 20, 14)
 
 	# 버튼 행
-	var mono_font := load("res://assets/fonts/SpaceMono-Regular.ttf") as Font
+	var mono_font := SacredTheme.font_for_file("SpaceMono-Regular.ttf")
 	var BTN_Y := PH - 72.0
 	var BTN_W := 200.0
 	var BTN_H := 46.0

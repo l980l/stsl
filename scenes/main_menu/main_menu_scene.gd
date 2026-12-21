@@ -5,7 +5,8 @@ extends Node2D
 
 const CreditsOverlay := preload("res://scenes/ui/credits_overlay.gd")
 const CodexOverlayScene := preload("res://scenes/ui/codex_scene.tscn")
-const MONO_FONT := preload("res://assets/fonts/SpaceMono-Regular.ttf")
+# 그리스어에서는 SacredTheme이 그리스어 고정폭 글꼴로 바꿔 준다(라틴 글꼴은 π만 가져 섞인다).
+var _mono_font: Font = SacredTheme.font_for_file("SpaceMono-Regular.ttf")
 # 메뉴 아래쪽 빌드 표시. 버전은 project.godot 의 application/config/version 에서 읽고,
 # 빌드 달은 릴리즈할 때 내보내기 설정(export_presets.cfg)의 버전과 함께 고친다.
 const BUILD_MONTH := "2026.12"
@@ -148,7 +149,7 @@ func _stamp(parent: Control, text: String, pos: Vector2, halign: int, dot: bool)
 
 func _make_stamp_label(text: String, color: Color) -> Label:
 	var lbl := Label.new()
-	lbl.add_theme_font_override("font", MONO_FONT)
+	lbl.add_theme_font_override("font", _mono_font)
 	lbl.add_theme_font_size_override("font_size", SacredTheme.FS_SMALL)
 	lbl.add_theme_color_override("font_color", color)
 	lbl.add_theme_constant_override("line_spacing", 0)
@@ -174,7 +175,7 @@ func _add_ledger_row(parent: VBoxContainer, num_str: String, label_text: String,
 	row.add_child(hb)
 
 	var num := Label.new()
-	num.add_theme_font_override("font", MONO_FONT)
+	num.add_theme_font_override("font", _mono_font)
 	num.add_theme_font_size_override("font_size", 16)
 	num.add_theme_color_override("font_color", P.BRASS_400 if primary else P.FG_4)
 	num.text = num_str
@@ -194,7 +195,7 @@ func _add_ledger_row(parent: VBoxContainer, num_str: String, label_text: String,
 	hb.add_child(lbl)
 
 	var meta := Label.new()
-	meta.add_theme_font_override("font", MONO_FONT)
+	meta.add_theme_font_override("font", _mono_font)
 	meta.add_theme_font_size_override("font_size", 15)
 	meta.add_theme_color_override("font_color", P.FG_4)
 	meta.text = meta_text

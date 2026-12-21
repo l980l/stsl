@@ -130,7 +130,7 @@ func _build_illo(frame: Panel) -> void:
 	illo.add_child(amb)
 
 	# 플레이트 배지
-	var mono_font := load("res://assets/fonts/SpaceMono-Regular.ttf") as Font
+	var mono_font := SacredTheme.font_for_file("SpaceMono-Regular.ttf")
 	var plate_lbl := Label.new()
 	plate_lbl.text = "— Rest · " + tr("ui.rest.title") + " —"
 	if mono_font:
@@ -272,9 +272,9 @@ func _build_choices(frame: Panel) -> void:
 	area.add_theme_constant_override("separation", 12)
 	frame.add_child(area)
 
-	var mono_font := load("res://assets/fonts/SpaceMono-Regular.ttf") as Font
+	var mono_font := SacredTheme.font_for_file("SpaceMono-Regular.ttf")
 	var hdr := Label.new()
-	hdr.text = "— 선택하라 —"
+	hdr.text = tr("ui.event.choose_header")  # 이벤트 화면과 같은 "— 선택하라 —" 머리말
 	if mono_font:
 		hdr.add_theme_font_override("font", mono_font)
 	hdr.add_theme_font_size_override("font_size", SacredTheme.FS_SMALL)
@@ -307,7 +307,7 @@ func _rest_choices(tm: Object) -> Array:
 		},
 		{
 			"label": tr("ui.rest.btn_upgrade"),
-			"tags": [{"text": "카드 강화", "color": SacredPalette.BRASS_300 if can_upgrade else SacredPalette.BONE_400}],
+			"tags": [{"text": tr("ui.rest.btn_upgrade"), "color": SacredPalette.BRASS_300 if can_upgrade else SacredPalette.BONE_400}],
 			"disabled": not can_upgrade,
 			"leave": false,
 			"close_anim": false,
@@ -387,7 +387,7 @@ func _build_choice_card(row: HBoxContainer, ch: Dictionary) -> void:
 	num_box.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	inner.add_child(num_box)
 
-	var italic_font := load("res://assets/fonts/IMFellEnglish-Italic.ttf") as Font
+	var italic_font := SacredTheme.font_for_file("IMFellEnglish-Italic.ttf")
 	var num_lbl := Label.new()
 	num_lbl.text = ch["roman"]
 	if italic_font:
@@ -421,7 +421,7 @@ func _build_choice_card(row: HBoxContainer, ch: Dictionary) -> void:
 	sp_top.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	content.add_child(sp_top)
 
-	var reg_font := load("res://assets/fonts/IMFellEnglish-Regular.ttf") as Font
+	var reg_font := SacredTheme.font_for_file("IMFellEnglish-Regular.ttf")
 	var verb_lbl := Label.new()
 	verb_lbl.text = ch["label"]
 	if reg_font:
@@ -436,7 +436,7 @@ func _build_choice_card(row: HBoxContainer, ch: Dictionary) -> void:
 
 	var tags: Array = ch["tags"]
 	if not tags.is_empty():
-		var mono_font := load("res://assets/fonts/SpaceMono-Regular.ttf") as Font
+		var mono_font := SacredTheme.font_for_file("SpaceMono-Regular.ttf")
 		var tag_row := HBoxContainer.new()
 		tag_row.add_theme_constant_override("separation", 6)
 		content.add_child(tag_row)

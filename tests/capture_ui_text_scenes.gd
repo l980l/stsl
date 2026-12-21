@@ -28,7 +28,10 @@ func _run() -> void:
 	AudioServer.set_bus_mute(0, true)
 	var out := _output()
 	gm = root.get_node("GameManager")
-	TranslationServer.set_locale(OS.get_environment("STSL_CAPTURE_LOCALE") if OS.get_environment("STSL_CAPTURE_LOCALE") != "" else "ko")
+	# 게임처럼 LocaleManager로 바꿔야 SacredTheme이 그 언어의 글꼴로 바꾼다.
+	# TranslationServer만 바꾸면 문구만 바뀌고 글꼴은 처음 언어(한국어) 그대로 찍힌다.
+	var locale := OS.get_environment("STSL_CAPTURE_LOCALE") if OS.get_environment("STSL_CAPTURE_LOCALE") != "" else "ko"
+	root.get_node("LocaleManager").set_locale(locale)
 	gm.start_run("napoleon", 1)
 	# Skip the one-shot story overlays so the map itself is captured.
 	gm._awakening_shown_run = true

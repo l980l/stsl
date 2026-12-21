@@ -87,7 +87,7 @@ func _build_ui(upgradeable: Array) -> void:
 	var skip_btn := Button.new()
 	skip_btn.theme_type_variation = "VowButton"
 	skip_btn.text = tr("ui.card_upgrade.btn_skip").to_upper()
-	skip_btn.add_theme_font_override("font", load("res://assets/fonts/SpaceMono-Regular.ttf") as Font)
+	skip_btn.add_theme_font_override("font", SacredTheme.font_for_file("SpaceMono-Regular.ttf"))
 	skip_btn.add_theme_font_size_override("font_size", SacredTheme.FS_SMALL)
 	skip_btn.position = Vector2(960.0 - 140.0, 940.0)
 	skip_btn.size = Vector2(280.0, 40.0)
@@ -202,7 +202,7 @@ func _build_preview_panel() -> void:
 	_preview_slots.visible = false
 	panel.add_child(_preview_slots)
 
-	var mono_font := load("res://assets/fonts/SpaceMono-Regular.ttf") as Font
+	var mono_font := SacredTheme.font_for_file("SpaceMono-Regular.ttf")
 	for i in 2:
 		var x: float = left_x + i * (card_w + gap)
 		var tag := Label.new()

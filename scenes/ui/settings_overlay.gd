@@ -60,7 +60,7 @@ func _ready() -> void:
 	_lang_opt.visible = false
 
 	var panel := $Panel as Panel
-	var mono  := load("res://assets/fonts/SpaceMono-Regular.ttf") as Font
+	var mono  := SacredTheme.font_for_file("SpaceMono-Regular.ttf")
 
 	# 헤더
 	_title_lbl.text = tr("ui.settings.title")
@@ -407,7 +407,7 @@ func _build_sound_panel() -> void:
 
 func _build_graphics_panel() -> void:
 	var p := _tab_panels["graphics"] as Control
-	var mono := load("res://assets/fonts/SpaceMono-Regular.ttf") as Font
+	var mono := SacredTheme.font_for_file("SpaceMono-Regular.ttf")
 
 	# Row 1: 화면 해상도 — resizable=false 라 설정창에서만 변경.
 	# fullscreen/borderless 옆에 모니터 해상도 표시 (예: "전체 화면 (1920 x 1080)")
@@ -446,7 +446,7 @@ func _build_graphics_panel() -> void:
 
 func _build_gameplay_panel() -> void:
 	var p := _tab_panels["gameplay"] as Control
-	var mono := load("res://assets/fonts/SpaceMono-Regular.ttf") as Font
+	var mono := SacredTheme.font_for_file("SpaceMono-Regular.ttf")
 
 	# Row 1: 영웅 차례 카메라 줌인 (개체 차례 시스템)
 	_build_seg_row(p, mono, 24.0, tr("ui.settings.hero_zoom"), "hero_zoom",

@@ -97,7 +97,7 @@ func _build_illo(frame: Panel, event: Resource) -> void:
 	illo.add_child(amb)
 
 	# 이벤트 플레이트 배지 (상단 중앙)
-	var mono_font := load("res://assets/fonts/SpaceMono-Regular.ttf") as Font
+	var mono_font := SacredTheme.font_for_file("SpaceMono-Regular.ttf")
 	var plate_lbl := Label.new()
 	plate_lbl.text = "— Event · " + tr(event.event_name) + " —"
 	if mono_font:
@@ -217,7 +217,7 @@ func _build_choices(frame: Panel, event: Resource) -> void:
 	frame.add_child(area)
 
 	# "— 선택하라 —" 헤더
-	var mono_font := load("res://assets/fonts/SpaceMono-Regular.ttf") as Font
+	var mono_font := SacredTheme.font_for_file("SpaceMono-Regular.ttf")
 	var hdr := Label.new()
 	hdr.text = tr("ui.event.choose_header")
 	if mono_font:
@@ -279,7 +279,7 @@ func _build_choice_card(row: HBoxContainer, idx: int, choice: Resource) -> void:
 	num_box.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	inner.add_child(num_box)
 
-	var italic_font := load("res://assets/fonts/IMFellEnglish-Italic.ttf") as Font
+	var italic_font := SacredTheme.font_for_file("IMFellEnglish-Italic.ttf")
 	var num_lbl := Label.new()
 	num_lbl.text = ROMAN[idx] if idx < ROMAN.size() else str(idx + 1)
 	if italic_font:
@@ -315,7 +315,7 @@ func _build_choice_card(row: HBoxContainer, idx: int, choice: Resource) -> void:
 	content.add_child(sp_top)
 
 	# 선택지 텍스트
-	var reg_font := load("res://assets/fonts/IMFellEnglish-Regular.ttf") as Font
+	var reg_font := SacredTheme.font_for_file("IMFellEnglish-Regular.ttf")
 	var verb_lbl := Label.new()
 	verb_lbl.text = tr(choice.label)
 	if reg_font:
@@ -338,7 +338,7 @@ func _build_choice_card(row: HBoxContainer, idx: int, choice: Resource) -> void:
 	# 비용 태그
 	var tags := _cost_tags(choice)
 	if not tags.is_empty():
-		var mono_font := load("res://assets/fonts/SpaceMono-Regular.ttf") as Font
+		var mono_font := SacredTheme.font_for_file("SpaceMono-Regular.ttf")
 		var tag_row := HBoxContainer.new()
 		tag_row.add_theme_constant_override("separation", 6)
 		content.add_child(tag_row)

@@ -60,6 +60,12 @@
 | Decorative | GFS Olga | https://greekfontsociety-gfs.gr/typefaces/20th_century |
 | Old-style | EB Garamond | https://fonts.google.com/specimen/EB+Garamond |
 
+적용 (2026-12-21)
+- Display는 GFS Didot를 쓴다(`assets/fonts/el/GFSDidot-Regular.ttf`, OFL 원문 `GFSDidot-OFL.txt`).
+- 전에는 Cormorant Garamond Bold가 들어가 있었다. 그런데 그리스 글자가 Δ·Ω·μ·π뿐이라 제목에서 이 글자만 다른 글꼴로 섞였다. Cormorant는 키릴 문자를 모두 가져서 러시아어 display로만 쓴다.
+- 코드가 직접 고르는 라틴 글꼴(Space Mono·IM Fell·Cinzel)도 이 글자 몇 개를 가진다. 그래서 그리스어에서는 `SacredTheme.font_for_file()`이 같은 역할의 그리스어 글꼴로 바꾼다. 영웅 이름 글꼴도 같다.
+- Decorative(GFS Olga)는 쓰지 않는다.
+
 ---
 
 ## 프랑스어 / 스페인어 / 이탈리아어

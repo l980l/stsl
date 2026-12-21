@@ -15,7 +15,7 @@ const _AI_SFX       := "Stable Audio Open 1.0"
 const _AI_VFXUI     := "Claude"
 const _AI_TRANSLATE := "Claude & Gemini"
 # 번들 폰트 — 모두 SIL Open Font License (Latin·KO·JA·ZH·EL, 변형 통합 표기)
-const _FONTS := "Cinzel, Cinzel Decorative, IM Fell English, Inter, Space Mono, Pretendard, Hahmlet, Gowun Batang, D2Coding, Noto Sans JP, Hina Mincho, Zen Old Mincho, HackGen, Noto Sans SC, Noto Sans TC, Source Han Serif, LXGW WenKai, Sarasa Mono, Cormorant Garamond, EB Garamond, JetBrains Mono — SIL OFL"
+const _FONTS := "Cinzel, Cinzel Decorative, IM Fell English, Inter, Space Mono, Pretendard, Hahmlet, Gowun Batang, D2Coding, Noto Sans JP, Hina Mincho, Zen Old Mincho, HackGen, Noto Sans SC, Noto Sans TC, Source Han Serif, LXGW WenKai, Sarasa Mono, Cormorant Garamond, EB Garamond, GFS Didot, JetBrains Mono — SIL OFL"
 # [작품명(고유명사·비번역), 영감받은 부분 i18n 키]
 const _INSPIRED := [
 	["Slay the Spire", "ui.credits.inspired.sts"],
@@ -149,7 +149,7 @@ func _build() -> void:
 	_add_section(vbox, tr("ui.credits.section.engine"), ["Godot Engine %d.%d.%d" % [v.major, v.minor, v.patch]])
 
 	# 하단 뒤로 버튼
-	var mono := load("res://assets/fonts/SpaceMono-Regular.ttf") as Font
+	var mono := SacredTheme.font_for_file("SpaceMono-Regular.ttf")
 	var btn_back := Button.new()
 	btn_back.theme_type_variation = "VowButton"
 	btn_back.text = tr("ui.credits.back").to_upper()
