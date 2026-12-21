@@ -169,7 +169,7 @@ func _build_card_section() -> void:
 
 	var sec_lbl := Label.new()
 	sec_lbl.theme_type_variation = "EyebrowLabel"
-	sec_lbl.text                 = "— Cards —"
+	sec_lbl.text                 = "— " + tr("ui.shop.sec_cards") + " —"
 	sec_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	sec_lbl.position             = Vector2(460, 142)
 	sec_lbl.size                 = Vector2(1000, 26)
@@ -250,7 +250,7 @@ func _build_relic_section() -> void:
 
 	var sec_lbl := Label.new()
 	sec_lbl.theme_type_variation = "EyebrowLabel"
-	sec_lbl.text                 = "— Relics —"
+	sec_lbl.text                 = "— " + tr("ui.shop.sec_relics") + " —"
 	sec_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	sec_lbl.position             = Vector2(460, 484)
 	sec_lbl.size                 = Vector2(1000, 26)
@@ -341,7 +341,7 @@ func _build_relic_section() -> void:
 		if relic.owner_hero_id != "":
 			var bound_lbl := Label.new()
 			bound_lbl.theme_type_variation = "EyebrowLabel"
-			bound_lbl.text    = "— " + relic.owner_hero_id.to_upper() + " ONLY —"
+			bound_lbl.text    = hero_only_text(relic.owner_hero_id)
 			bound_lbl.modulate = Color(hero_col.r, hero_col.g, hero_col.b, 0.85)
 			bound_lbl.add_theme_font_size_override("font_size", SacredTheme.FS_SMALL)
 			bound_lbl.position = Vector2(100, 44)
@@ -531,6 +531,16 @@ func _build_service_section() -> void:
 			_upgrade_price    = upgrade_price
 
 # ── 헬퍼 ──────────────────────────────────────────────────
+## 영웅 전용 유물 표시 — 예: "— 칭기즈 칸 전용 —".
+## 전에는 영웅 ID를 대문자로 바꿔 써서 모든 언어에서 'GENGHIS_KHAN ONLY'처럼 밑줄까지 보였다(2026-12-21).
+## 별칭(hero.<id>.name)이 아니라 실제 인물 이름(hero.<id>.figure)을 쓴다. 별칭은 독일어 등에서
+## 이 칸(288px)을 글자 크기 하한(FS_SMALL)으로도 넘는다. tests/test_shop_labels.gd가 13개 언어 폭을 잰다.
+static func hero_only_text(hero_id: String) -> String:
+	var fmt := String(TranslationServer.translate("ui.shop.hero_only"))
+	var who := String(TranslationServer.translate("hero.%s.figure" % hero_id))
+	return "— " + (fmt % who) + " —"
+
+
 func _hero_color(hero_id: String) -> Color:
 	match hero_id:
 		"napoleon":     return Color("#c9a84c")

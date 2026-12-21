@@ -87,6 +87,9 @@ func _run() -> void:
 	_check(en_texts.has(heal_en), "휴식처 화면이 영어로 그려진다")
 	var korean: Array = en_texts.filter(func(t): return _has_hangul(t))
 	_check(korean.is_empty(), "영어 화면 글자에 한글이 없다 (got %s)" % str(korean))
+	# 장식 영어 'Rest'와 영어 제목 'Rest'가 겹쳐 "— Rest · Rest —"로 나온 적이 있다.
+	var doubled: Array = en_texts.filter(func(t): return "Rest · Rest" in t)
+	_check(doubled.is_empty() and en_texts.has("— Rest —"), "영어 머리말이 '— Rest —' 하나로 나온다 (겹침 %s)" % str(doubled))
 	en_scene.queue_free()
 	await process_frame
 	TranslationServer.set_locale(prev_locale)

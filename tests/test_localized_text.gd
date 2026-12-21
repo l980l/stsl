@@ -5,6 +5,8 @@ extends SceneTree
 #    읽어야 영어 화면에 한국어가 남지 않는다. 주석, 로그 출력, 디버그 빌드 전용 코드, 아래 허용 목록은 뺀다.
 # 2) 번역 CSV의 모든 언어 칸이 차 있고, 한국어와 같은 서식 자리를 가진다. %s·%d 같은 자리는 `%` 서식이
 #    순서대로 채우므로 순서까지 같아야 하고, {amount} 같은 자리는 replace로 채우므로 이름만 같으면 된다.
+# 3) 번체 중국어(zh_TW) 칸에 간체 글자가 없다. 2026-12-21까지 번체 칸 2,089개 중 911개에 간체가 섞여 있었다
+#    (OpenCC 사전으로 바꾸고 뜻이 갈리는 글자는 손으로 확인함). 글자 목록과 만든 방법은 ZH_TW_SIMPLIFIED에 있다.
 
 const ROOTS := ["res://scenes", "res://autoload"]
 # 디버그 빌드에서만 보이는 화면·도구.
@@ -20,9 +22,12 @@ const ALLOWED_FUNCS := {
 	"res://scenes/battle/battle_scene.gd": ["_open_enemy_hp_dialog", "_open_hero_slot_hp_dialog"],
 }
 const CSV_DIR := "res://resources/translations"
+const ZH_TW_SIMPLIFIED := "res://tests/zh_tw_simplified_chars.txt"
 
 var passed := 0
 var failed := 0
+var _zh_simplified := {}   # 글자 → true
+var _zh_tw_cells := 0
 var _log_call := RegEx.create_from_string("\\b(print\\w*|push_warning|push_error|assert)\\(")
 var _func_decl := RegEx.create_from_string("^(static\\s+)?func\\s+(\\w+)")
 var _fmt_slot := RegEx.create_from_string("%(?:%|[-+0-9.]*[sdfi])")
@@ -36,9 +41,14 @@ func _run() -> void:
 	for root_dir in ROOTS:
 		for path in _scripts(root_dir):
 			_check_script(path)
-	print("[LocalizedText] 번역 CSV 서식 자리")
+	print("[LocalizedText] 번역 CSV 서식 자리, 번체 중국어 칸의 간체 글자")
+	_zh_simplified = _load_chars(ZH_TW_SIMPLIFIED)
+	if _zh_simplified.size() < 1000:
+		failed += 1
+		printerr("FAIL: 간체 글자 목록이 비었거나 짧다 (%d자): %s" % [_zh_simplified.size(), ZH_TW_SIMPLIFIED])
 	for path in _csv_files():
 		_check_csv(path)
+	print("  번체 중국어 칸 %d개를 간체 글자 %d자와 대조" % [_zh_tw_cells, _zh_simplified.size()])
 	print("Localized text: %d passed, %d failed" % [passed, failed])
 	quit(1 if failed else 0)
 
@@ -140,10 +150,34 @@ func _check_csv(path: String) -> void:
 			elif _name_slots(row[col]) != ko_names:
 				ok = false
 				printerr("FAIL: %s %s 이름 자리 %s (한국어 %s)" % [where, lang, _name_slots(row[col]), ko_names])
+			elif lang == "zh_TW":
+				_zh_tw_cells += 1
+				var simplified := _simplified_in(row[col])
+				if simplified != "":
+					ok = false
+					printerr("FAIL: %s zh_TW 칸에 간체 글자 %s: %s" % [where, simplified, row[col]])
 		if ok:
 			passed += 1
 		else:
 			failed += 1
+
+# '#'로 시작하는 줄을 뺀 모든 글자(공백 제외)를 모은다.
+func _load_chars(path: String) -> Dictionary:
+	var out := {}
+	for line in FileAccess.get_file_as_string(path).split("\n"):
+		if line.begins_with("#"):
+			continue
+		for i in line.length():
+			if line[i].strip_edges() != "":
+				out[line[i]] = true
+	return out
+
+func _simplified_in(text: String) -> String:
+	var found := ""
+	for i in text.length():
+		if _zh_simplified.has(text[i]) and not found.contains(text[i]):
+			found += text[i]
+	return found
 
 func _fmt_slots(text: String) -> Array:
 	var out: Array = []

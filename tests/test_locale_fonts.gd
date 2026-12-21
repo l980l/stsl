@@ -8,6 +8,9 @@ extends SceneTree
 # 2) 그리스어에서 쓰는 글꼴(테마 글꼴, font_for_file()이 주는 글꼴, 영웅 이름 글꼴)은 주 글꼴이 그리스 글자
 #    69자를 모두 가진다. 주 글꼴에 있는 글자는 대체 글꼴보다 먼저 쓰이므로, 몇 자만 가지면 그 글자만 튄다.
 # 3) 다른 언어에서는 font_for_file()이 원래 파일을 그대로 돌려준다. 그리스어 말고는 화면이 바뀌지 않는다.
+# 4) 번체 중국어(zh_TW) 테마 글꼴은 주 글꼴이 번역에 쓰인 한자·전각 문장부호를 모두 가진다. 2026-12-21에 번체 칸
+#    911개를 간체에서 번체로 바꿨고, 일본 한자(単)가 섞여 UI 글꼴에 없던 칸도 있었다. 이모지·기호는 모든 언어가
+#    시스템 글꼴로 그리므로 보지 않는다.
 
 const ROOTS := ["res://scenes", "res://autoload"]
 const FONT_DIR := "res://assets/fonts/"
@@ -23,6 +26,9 @@ const GREEK_TO := 0x03CE
 const GREEK_GAPS := [0x0387, 0x038B, 0x038D, 0x03A2]
 # 그리스어 말고 원래 파일을 그대로 써야 하는 언어(라틴·한중일·키릴 대표).
 const OTHER_LOCALES := ["ko", "en", "ja", "ru"]
+const CSV_DIR := "res://resources/translations"
+# 번체 중국어 글꼴이 꼭 가져야 할 글자: 한중일 문장부호, 한자(확장 A·B 이후 포함), 호환 한자, 전각 글자.
+const CJK_RANGES := [[0x3000, 0x303F], [0x3400, 0x4DBF], [0x4E00, 0x9FFF], [0xF900, 0xFAFF], [0xFF00, 0xFFEF], [0x20000, 0x2FFFF]]
 
 var passed := 0
 var failed := 0
@@ -72,6 +78,18 @@ func _run() -> void:
 		var missing := _missing_greek(fonts[key])
 		_check(missing == "", "%s: 주 글꼴에 없는 그리스 글자 %s" % [key, missing])
 
+	print("[LocaleFonts] 번체 중국어: 주 글꼴이 번역에 쓰인 한자를 모두 가진다")
+	var zh_chars := _csv_chars("zh_TW")
+	_check(zh_chars.size() > 1000, "번체 중국어 칸에서 모은 글자가 너무 적다 (%d자)" % zh_chars.size())
+	locale.set_locale("zh_TW")
+	var zh_fonts := {"테마 기본": th.default_font}
+	for type in th.get_font_type_list():
+		for font_name in th.get_font_list(type):
+			zh_fonts["테마 %s/%s" % [type, font_name]] = th.get_font(font_name, type)
+	for key in zh_fonts:
+		var missing := _missing_chars(zh_fonts[key], zh_chars)
+		_check(missing == "", "zh_TW %s: 주 글꼴에 없는 글자 %s" % [key, missing])
+
 	print("[LocaleFonts] 다른 언어: font_for_file()이 원래 파일을 그대로 준다")
 	for loc in OTHER_LOCALES:
 		locale.set_locale(loc)
@@ -99,6 +117,40 @@ func _missing_greek(font: Font) -> String:
 	for cp in range(GREEK_FROM, GREEK_TO + 1):
 		if cp in GREEK_GAPS:
 			continue
+		if not ts.font_has_char(primary, cp):
+			out += char(cp)
+	return out
+
+# 번역 CSV의 한 언어 칸에 쓰인 글자 중 CJK_RANGES 안의 코드 포인트.
+func _csv_chars(column: String) -> Array:
+	var seen := {}
+	var dir := DirAccess.open(CSV_DIR)
+	for file in dir.get_files():
+		if not file.ends_with(".csv"):
+			continue
+		var f := FileAccess.open(CSV_DIR.path_join(file), FileAccess.READ)
+		var col := f.get_csv_line().find(column)
+		while col >= 0 and not f.eof_reached():
+			var row := f.get_csv_line()
+			if row.size() <= col:
+				continue
+			var text: String = row[col]
+			for i in text.length():
+				var cp := text.unicode_at(i)
+				for r in CJK_RANGES:
+					if cp >= r[0] and cp <= r[1]:
+						seen[cp] = true
+						break
+	return seen.keys()
+
+# 주 글꼴(대체 글꼴 말고)에 없는 글자를 모아 돌려준다. 다 있으면 "".
+func _missing_chars(font: Font, codepoints: Array) -> String:
+	if font == null:
+		return "(글꼴 없음)"
+	var ts := TextServerManager.get_primary_interface()
+	var primary: RID = font.get_rids()[0]
+	var out := ""
+	for cp in codepoints:
 		if not ts.font_has_char(primary, cp):
 			out += char(cp)
 	return out

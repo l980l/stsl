@@ -132,7 +132,9 @@ func _build_illo(frame: Panel) -> void:
 	# 플레이트 배지
 	var mono_font := SacredTheme.font_for_file("SpaceMono-Regular.ttf")
 	var plate_lbl := Label.new()
-	plate_lbl.text = "— Rest · " + tr("ui.rest.title") + " —"
+	# 영어에서는 제목도 'Rest'라 "— Rest · Rest —"가 되므로 장식 영어 하나만 쓴다(2026-12-21).
+	var rest_title := tr("ui.rest.title")
+	plate_lbl.text = "— Rest —" if rest_title == "Rest" else "— Rest · " + rest_title + " —"
 	if mono_font:
 		plate_lbl.add_theme_font_override("font", mono_font)
 	plate_lbl.add_theme_font_size_override("font_size", SacredTheme.FS_SMALL)
