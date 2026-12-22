@@ -309,7 +309,8 @@ func _rest_choices(tm: Object) -> Array:
 		},
 		{
 			"label": tr("ui.rest.btn_upgrade"),
-			"tags": [{"text": tr("ui.rest.btn_upgrade"), "color": SacredPalette.BRASS_300 if can_upgrade else SacredPalette.BONE_400}],
+			# 태그는 회복의 "+30% HP"처럼 얻는 것을 보여 준다. 전에는 제목과 같은 말을 되풀이했다(2026-12-21).
+			"tags": [{"text": tr("ui.rest.upgrade_tag"), "color": SacredPalette.BRASS_300 if can_upgrade else SacredPalette.BONE_400}],
 			"disabled": not can_upgrade,
 			"leave": false,
 			"close_anim": false,
