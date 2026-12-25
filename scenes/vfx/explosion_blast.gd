@@ -35,6 +35,7 @@ const IMPACT_DELAY  := BOMB_FLIGHT  # battle_manager 동기화용 (차지 없음
 const ARC_HEIGHT    := 180.0 # 포물선 최고점 높이(px)
 const SMOKE_TIME    := 0.8   # 폭발 후 잔류 연기 지속(s)
 const BLAST_SCALE   := 0.4   # 폭발 파티클·충격파·분화구 크기 배율
+const HAND_LIFT   := 30.0  # 시전자 위치에서 손 높이로 올리는 값(px). 총구처럼 정확한 자리에서 쏠 때는 부르는 쪽이 도로 더한다
 const PSPEED        := 60.0  # HTML(dt*0.06) → Godot(delta*60) 환산 계수
 
 ## 폭발 순간 — 화면 플래시·흔들림·SFX·피격 피드백 요청 (battle_scene이 수신)
@@ -78,7 +79,7 @@ func _ready() -> void:
 
 # caster_pos / target_pos 는 global 좌표 (노드가 (0,0)에 있다는 전제)
 func play(caster_pos: Vector2, target_pos: Vector2) -> void:
-	_caster = caster_pos + Vector2(0.0, -30.0)
+	_caster = caster_pos + Vector2(0.0, -HAND_LIFT)
 	_target = target_pos
 	_run()
 

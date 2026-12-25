@@ -34,13 +34,14 @@ static func place(node: Control, r: Rect2, card: Control, scale_now: float, shar
 
 ## 칸(화면 px)에 들어가는 가장 큰 글꼴을 고른다. [글꼴, 크기, 줄 사이]. 도트로는 안 들어가면 빈 배열.
 ## even: 같은 크기가 둘이면 좁은 쪽만 써서 카드마다 글자 폭이 들쭉날쭉하지 않게 한다. least: 이보다 작은 글꼴은 안 쓴다.
+## narrow: false 면 폭이 좁은 글꼴을 건너뛴다.
 ## 큰 글자는 줄 사이가 넉넉할 때만 쓴다. 12px 이하는 줄을 붙여서라도 크기를 지킨다.
 static func pick(text: String, locale: String, want: float, box: Vector2, wrap: bool,
-		even: bool = false, least: int = 0) -> Array:
+		even: bool = false, least: int = 0, narrow: bool = true) -> Array:
 	var rows := PixelUi.card_fonts(locale)
 	for i in rows.size():
 		var c: Array = rows[i]
-		if c[1] > want or c[1] < least or (even and i + 1 < rows.size() and rows[i + 1][1] == c[1]):
+		if c[1] > want or c[1] < least or (even and i + 1 < rows.size() and rows[i + 1][1] == c[1]) or (not narrow and c[0].has_meta("_narrow")):
 			continue
 		var airy := maxi(1, roundi(c[1] * 0.15))
 		for gap: int in ([airy, 0] if c[1] <= 12 else [airy]):

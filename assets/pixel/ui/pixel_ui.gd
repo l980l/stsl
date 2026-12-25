@@ -16,12 +16,15 @@ const _GALMURI := {10: "Galmuri9.woff", 12: "Galmuri11.woff", 15: "Galmuri14.wof
 const _WIDE := {10: "fusion10-%s.woff", 12: "fusion12-%s.woff", 16: ""}  # 16 은 언어별 유니폰트
 const _WIDE_LOCALES: Array[String] = ["zh", "zh_TW", "el", "ru"]
 const _TIERS_GALMURI: Array[int] = [10, 12, 15, 20, 24, 30, 36, 48, 60, 72, 84, 96, 108, 120, 132]
-# 큰 제목(12px 의 배수)은 굵은 갈무리. 폴란드 글자와 가나가 없어 pl·ja 는 보통 굵기로 둔다.
-const _BOLD := "Galmuri11-Bold.woff"
-const _NO_BOLD: Array[String] = ["pl", "ja"]
+# 큰 제목(24px 부터)은 굵게. 갈무리 굵은체에 없는 글자(폴란드·가나·키릴·그리스)와 중국어는 직접 만든 굵은 글꼴이다.
+# 만드는 법: tools/pixel/bold_fonts.py. 거기에도 없는 글자는 보통 굵기로 나온다.
+const _BOLD := {"Galmuri11.woff": ["Galmuri11-Bold.woff", "bold_g12.woff"],
+	"unifont.woff": ["bold_u16_zh.woff"], "unifont_t.woff": ["bold_u16_zh_tw.woff"],
+	"fusion12-zh_hans.woff": ["bold_f12_zh.woff"], "fusion12-zh_tw.woff": ["bold_f12_zh_tw.woff"]}
 # 중국어 큰 제목은 획이 많아 10·12px 칸으로는 뭉개진다 → 유니폰트 16px 의 배수만
 const _TIERS_HAN: Array[int] = [10, 12, 16, 20, 24, 32, 48, 64, 80, 96, 112, 128]
-const _TIERS_WIDE: Array[int] = [10, 12, 16, 20, 24, 32, 36, 40, 48, 60, 64, 72, 80, 96, 108, 120, 132]
+# 그리스어·러시아어 큰 제목은 한국어와 같은 갈무리 굵은체(12px 의 배수)
+const _TIERS_WIDE: Array[int] = [10, 12, 16, 20, 24, 32, 36, 48, 60, 72, 84, 96, 108, 120, 132]
 
 const _BOX_NAMES := {
 	"Button": ["normal", "hover", "pressed", "focus", "disabled", "hover_pressed"],
@@ -53,7 +56,7 @@ static func snap_size(px: int, locale: String) -> int:
 	var tiers := _TIERS_HAN if han else (_TIERS_WIDE if wide else _TIERS_GALMURI)
 	if px >= 14 and px < 20:
 		return 16 if wide else 15
-	if px >= 34 and px < 38 and not wide and not (locale in _NO_BOLD):
+	if px >= 34 and px < 38 and not han:
 		return 36  # 제목이 많이 쓰는 크기. 한 단계 낮추면 굵은 글꼴이 없는 30px 이 된다
 	var limit := float(px) if px <= 20 or px >= 38 or wide else maxf(20.0, px * 0.95)
 	if han and px >= 30:
@@ -67,16 +70,15 @@ static func snap_size(px: int, locale: String) -> int:
 ## px 자리에 쓸 도트 글꼴. font_size 는 snap_size(px) 를 같이 써야 또렷하다.
 static func font(px: int, locale: String) -> Font:
 	var size := snap_size(px, locale)
-	var thin := locale in _NO_BOLD
 	var small := size <= 12
-	var group := locale if locale in _WIDE_LOCALES else ("ja" if thin else "ko")
+	var group := locale if locale in _WIDE_LOCALES else "ko"
 	var key := "%s/%d" % [group, size]
 	if _font_cache.has(key):
 		return _font_cache[key]
 	var wide := locale in _WIDE_LOCALES
 	var han := "zh_tw" if locale == "zh_TW" else "zh_hans"
 	var uni := "unifont_t.woff" if locale == "zh_TW" else "unifont.woff"
-	var table := _WIDE if wide else _GALMURI
+	var table := _WIDE if wide and (locale in ["zh", "zh_TW"] or size < 24 or size % 12 != 0) else _GALMURI
 	var file := ""
 	for base: int in ([12, 15, 16, 10] if size >= 36 and not (locale in ["zh", "zh_TW"]) else [15, 16, 12, 10]):
 		if table.has(base) and size % base == 0:
@@ -84,9 +86,10 @@ static func font(px: int, locale: String) -> Font:
 			break
 	var v := FontVariation.new()
 	var spare: Array[Font] = []
-	if file == _GALMURI[12] and size >= 24 and not thin:
-		spare.append(_dots(file))  # 굵은 글꼴에 없는 글자(ō·≥ 등)
-		file = _BOLD
+	if size >= 24 and _BOLD.has(file):
+		for more: String in _BOLD[file].slice(1) + [file]:
+			spare.append(_dots(more))
+		file = _BOLD[file][0]
 	v.base_font = _dots(file)
 	if small:
 		# 줄 높이는 글자 칸 + 1px. 대체 글꼴의 키가 줄 높이를 부풀리지 않게 같이 낮춘다.
@@ -146,6 +149,8 @@ static func card_fonts(locale: String) -> Array:
 		for zoom: int in [1, 2]:  # 2: 기운 카드는 두 배로 그려 줄인다
 			for f: FontFile in [v.base_font, spare]:
 				_line(f, r[2] * zoom, up * zoom, down * zoom)
+		if r[0] == narrow:
+			v.set_meta("_narrow", true)
 		out.append([v, r[2], up + down])
 	_font_cache[key] = out
 	return out

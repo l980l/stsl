@@ -32,10 +32,13 @@ const SFX_LAUNCH := "arrow_shot"
 const SFX_IMPACT := "impact_arrow"
 const STUCK_TIME  := 1.5   # 타겟에 박힌 화살 유지 시간(s)
 const ARROW_LEN   := 44.0  # 화살 길이(px)
+const HAND_LIFT   := 20.0  # 시전자 위치에서 손 높이로 올리는 값(px). 총구처럼 정확한 자리에서 쏠 때는 부르는 쪽이 도로 더한다
 const PSPEED      := 60.0  # HTML(dt*0.06) → Godot(delta*60) 환산 계수
 
 ## 화살 명중 순간 — 화면 플래시·흔들림·SFX·피격 피드백 요청 (battle_scene이 수신)
 signal screen_effect
+## 조준이 끝나고 날아가기 시작하는 순간 — 쏘는 사람의 동작을 여기에 맞춘다
+signal launched
 
 var _caster := Vector2.ZERO
 var _target := Vector2.ZERO
@@ -67,7 +70,7 @@ func _ready() -> void:
 
 # caster_pos / target_pos 는 global 좌표 (노드가 (0,0)에 있다는 전제)
 func play(caster_pos: Vector2, target_pos: Vector2) -> void:
-	_caster = caster_pos + Vector2(0.0, -20.0)  # 손 높이로 살짝 올림
+	_caster = caster_pos + Vector2(0.0, -HAND_LIFT)  # 손 높이로 살짝 올림
 	_target = target_pos
 	_run()
 
@@ -82,6 +85,7 @@ func _run() -> void:
 	_aim_t = -1.0
 	_muzzle_age = 0.0
 	_arrow_t = 0.0
+	launched.emit()
 	# 3) 비행·명중·박힌 화살은 _process에서. 정리.
 	await get_tree().create_timer(FLIGHT_TIME + STUCK_TIME + 1.0).timeout
 	if is_inside_tree():
