@@ -29,6 +29,11 @@ func _home(hero_id: String) -> Variant:
 	var hero = scene._hero_char_nodes.get(hero_id)
 	return hero.position + Vector2(0.0, _FOOT) if is_instance_valid(hero) else null
 
+# 걸어 나오는 중이거나 쏠 발이 남았는지. 그동안은 효과가 없어도 카메라가 영웅에게 돌아가지 않는다.
+func busy() -> bool:
+	return _squads.values().any(func(squad: Dictionary) -> bool:
+		return squad.values().any(func(s: Variant) -> bool: return is_instance_valid(s) and not s.leaving and (s.pending > 0 or s.clock < s.ready_at + 0.1)))
+
 func deploy(hero_id: String, count: int) -> void:
 	for i in count:
 		_soldier(hero_id, i)
@@ -56,10 +61,10 @@ func _soldier(hero_id: String, index: int, at_slots := false) -> Node2D:
 	squad[index] = s
 	return s
 
-func fire(hero_id: String, index: int, aim: float, on_shot: Callable) -> void:
+func fire(hero_id: String, index: int, aim: float, begin: Callable) -> void:
 	var s := _soldier(hero_id, index)
 	if s != null:
-		s.fire(func() -> void: on_shot.call(s.muzzle()), aim, index * _STAGGER if _all_at_once(hero_id) else 0.0)
+		s.fire(begin.bind(s), aim, index * _STAGGER if _all_at_once(hero_id) else 0.0)
 
 # 같은 프레임에 여럿이 쏘면 일제 사격 카드다.
 var _last_fire := {}
@@ -93,7 +98,7 @@ func cannon_blast(at: Vector2) -> void:
 			"gravity": 0.0, "damping": 3.0, "size_min": 10.0, "size_max": 22.0, "start_alpha": 1.0, "mid_alpha": 0.8, "end_alpha": 0.0},
 	]:
 		look["count"] = maxi(1, roundi(look["count"] * amount))
-		look["direction"] = Vector2(1.0, -0.25)
+		look["direction"] = Vector2(1.0, -0.4)  # 포신이 들린 만큼
 		var fx: Node2D = _Fx.make_emitter(look)
 		fx.position = at
 		fx.z_index = scene._Z_VFX

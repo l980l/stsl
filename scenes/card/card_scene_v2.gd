@@ -43,10 +43,7 @@ const _GEM_COLORS := {
 
 const PixelSprite := preload("res://characters/pixel_sprite.gd")
 const CardFace := preload("res://assets/pixel/ui/card_face.gd")
-const CARD_ART_DIR := "res://assets/art/cards/"
-const PIXEL_ART_DIR := "res://assets/pixel/art/cards/"
-# 도트 삽화 한 장에 세로로 이어 붙인 크기들 [가로, 세로, 시작 줄] (점). tools/pixel/art.py 의 CARD 와 같아야 한다.
-const ART_SIZES := [[60, 50, 243], [84, 70, 173], [90, 75, 98], [118, 98, 0]]
+const CARD_ART_DIR := "res://assets/card_art/"
 const LIFTS := [0.0, 10.0, 20.0, 30.0, 40.0]  # 작은 카드에서 그림을 접는 높이 (화면 px)
 static var _card_art_cache: Dictionary = {}
 # Bounded by the six fixed palettes and five rarities; shared textures are read-only.
@@ -148,7 +145,7 @@ func _refresh_from_card_res() -> void:
 	_desc = _build_desc()
 	_art_texture = _card_res.art if _card_res.art != null else _resolve_card_art(_card_res)
 
-# 카드 전용 일러스트 로드 — assets/art/cards/<owner>/<slug>.png (없으면 null → art_base 패널 폴백).
+# 카드 전용 일러스트 로드 — assets/card_art/<owner>/<slug>.webp (tools/pixel/art.py 가 만든다) (없으면 null → art_base 패널 폴백).
 # slug 은 i18n 키 card.<owner>.<slug>.name 의 중간 세그먼트.
 func _resolve_card_art(card: CardResource) -> Texture2D:
 	if card.owner_id == "":
@@ -161,12 +158,21 @@ func _resolve_card_art(card: CardResource) -> Texture2D:
 		slug = parts[1]
 	if slug == "":
 		return null
-	var path := "%s%s/%s.png" % [PIXEL_ART_DIR, card.owner_id, slug]
-	if not PixelSprite.enabled or not ResourceLoader.exists(path):
-		path = "%s%s/%s.png" % [CARD_ART_DIR, card.owner_id, slug]
+	# 카드 그림은 도트로 바꾸지 않고 원본 일러스트를 쓴다 (2026-12-25 사용자 결정). 틀과 글자만 도트다.
+	var path := "%s%s/%s.webp" % [CARD_ART_DIR, card.owner_id, slug]
 	if not _card_art_cache.has(path):
-		_card_art_cache[path] = load(path) if ResourceLoader.exists(path) else null
+		_card_art_cache[path] = _smooth(load(path)) if ResourceLoader.exists(path) else null
 	return _card_art_cache[path]
+
+# 상점처럼 작은 카드에서도 가장자리가 거칠지 않게 줄인 단계(밉맵)를 붙인다. .import 설정은 git 에 없어 여기서 한다.
+func _smooth(tex: Texture2D) -> Texture2D:
+	var img := tex.get_image() if tex != null else null
+	if img == null or img.is_empty():
+		return tex
+	if img.is_compressed():
+		img.decompress()
+	img.generate_mipmaps()
+	return ImageTexture.create_from_image(img)
 
 func _rarity_to_key(r: int) -> String:
 	match r:
@@ -357,8 +363,6 @@ func refresh() -> void:
 	var hero: String = _hero_key if _HERO_PALETTES.has(_hero_key) else "napoleon"
 	var rarity: String = _rarity_key if _GEM_COLORS.has(_rarity_key) else "common"
 	if _decor_hero != hero or _decor_rarity != rarity or _decor_pixel != PixelSprite.enabled:
-		if _decor_pixel != PixelSprite.enabled and _card_res != null and _card_res.art == null:
-			_art_texture = _resolve_card_art(_card_res)
 		_refresh_decoration(hero, rarity)
 	# Text/cost/damage previews can change without rebuilding immutable ornaments.
 	_cost_label.text = str(_cost)
@@ -424,7 +428,7 @@ func _layout_pixel() -> void:
 	var lift := _desc_lift(k, locale)
 	_face.lift = lift
 	_face.queue_redraw()
-	if _art_texture != null and _art_texture.resource_path.begins_with(PIXEL_ART_DIR):
+	if _art_texture != null:
 		_layout_art(k, sharp, lift)
 	# 구슬과 종류 표시는 점 하나가 화면 2px 이 되는 크기
 	var dots := _orb_dots(29.4, k)
@@ -455,25 +459,12 @@ func _desc_lift(k: float, locale: String) -> float:
 			return px / k
 	return LIFTS[-1] / k
 
-# 삽화: 칸을 채우는 가장 작은 크기를 골라, 남는 가장자리를 잘라 점 하나를 화면 2px 로 맞춘다.
+# 삽화: 틀의 칸에 맞추고, 원본 일러스트라 부드럽게 줄인다.
 func _layout_art(k: float, sharp: bool, lift: float) -> void:
 	var box := Rect2((CardFace.ART.position * k).round(), Vector2.ZERO)
 	box.end = ((CardFace.ART.end - Vector2(0, lift)) * k).round()
 	CardFace.place(_art_rect, Rect2(box.position / k, box.size / k), self, k, sharp)
-	var need := box.size / 2.0
-	var pick: Array = ART_SIZES[-1]
-	for one: Array in ART_SIZES:
-		if one[0] >= need.x - 0.6 and one[1] >= need.y - 0.6:
-			pick = one
-			break
-	var whole := Vector2(pick[0], pick[1])
-	var part := need.min(whole) if need.x > whole.x * 0.92 and need.x <= whole.x + 0.6 else whole
-	var view := AtlasTexture.new()
-	view.atlas = _art_texture
-	view.region = Rect2(Vector2(0, pick[2]) + ((whole - part) * Vector2(0.5, 0.35)).floor(), part)
-	_art_rect.texture = view
-	_art_rect.stretch_mode = TextureRect.STRETCH_SCALE
-	_art_rect.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_art_rect.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 
 func _orb_dots(px: float, k: float) -> int:
 	return maxi(4, roundi(px * k / 2.0))
@@ -490,16 +481,17 @@ func _fit_label(lbl: Label, box: Rect2, want: float, k: float, sharp: bool, loca
 	if wrap:
 		got = CardFace.pick(lbl.text, locale, most, room, true, k < 0.9 and locale != "ko")
 	else:
-		# 카드 이름: 한 줄 → 두 줄 → 8px 한 줄
-		got = CardFace.pick(lbl.text, locale, most, room, false, false, 10)
-		if got.is_empty() and lbl == _title_label:
-			var tall := box.grow_individual(0, 3.0, 0, 3.0)
-			got = CardFace.pick(lbl.text, locale, minf(most, 12.0), (tall.size * k).floor(), true, false, 10)
+		# 카드 이름: 옆 카드와 글자 폭이 비슷하게, 좁은 글꼴 한 줄보다 보통 글꼴 두 줄을 먼저 쓴다.
+		# [두 줄인가, 가장 작은 크기, 좁은 글꼴도 되나]
+		var tall := box.grow_individual(0, 3.0, 0, 3.0)
+		for way: Array in [[false, 12, false], [true, 10, false], [false, 10, true], [true, 10, true], [false, 8, true], [true, 8, true]]:
+			if way[0] and lbl != _title_label:
+				continue
+			got = CardFace.pick(lbl.text, locale, minf(most, 12.0) if way[0] else most, ((tall if way[0] else box).size * k).floor(), way[0], false, way[1], way[2])
 			if not got.is_empty():
-				wrap = true
-				box = tall
-		if got.is_empty():
-			got = CardFace.pick(lbl.text, locale, most, room, false)
+				wrap = way[0]
+				box = tall if wrap else box
+				break
 	if got.is_empty():
 		# 도트로는 안 들어가는 긴 글: 원래 글꼴을 화면 크기에 맞는 가장 큰 크기로
 		_set_plain_font(lbl)

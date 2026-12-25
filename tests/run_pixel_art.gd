@@ -33,6 +33,7 @@ func _run() -> void:
 	_check_saved_run()
 	await _check_illustrations()
 	await _check_small_text()
+	_check_bold_titles()
 	await _check_battle()
 	print("Pixel art: %d passed, %d failed" % [passed, failed])
 	# 전투 음악이 재생 중인 채로 끝나면 재생 객체가 종료 때 남는다 (run_rest_revive 와 같은 정리).
@@ -206,29 +207,28 @@ func _check_illustrations() -> void:
 	print("[PixelArt] 카드·이벤트 그림")
 	var scene: PackedScene = load("res://scenes/card/card_scene_v2.tscn")
 	var cards: Array = load("res://resources/card_catalog.gd").get_all_cards()
-	var plain: Array = []
+	var missing: Array = []
 	var card: Control = scene.instantiate()
 	root.add_child(card)
 	for c in cards:
 		card.setup(c, 1)
-		if card._art_texture == null or not card._art_texture.resource_path.begins_with("res://assets/pixel/art/cards/") or card._art_texture.get_size() != Vector2(118, 293):
-			plain.append(c.card_name)
-	_check(cards.size() > 200 and plain.is_empty(), "카드 %d장이 모두 도트 그림을 쓴다 (빠짐 %s)" % [cards.size(), plain])
-	# 상점·손패·고르기·올린 카드: 점 하나가 화면에서 2px
+		if card._art_texture == null or card._art_texture.get_size() != Vector2(472, 394) or not card._art_texture.get_image().has_mipmaps():
+			missing.append(c.card_name)
+	_check(cards.size() > 200 and missing.is_empty(), "카드 %d장이 모두 원본 일러스트를 쓴다 (빠짐 %s)" % [cards.size(), missing])
+	# 상점·손패·고르기·올린 카드: 그림이 틀의 칸을 채우고 부드럽게 줄어든다
 	for k: float in [1.0 / 1.4, 1.0, 1.0714, 1.4]:
 		card.scale = Vector2.ONE * k
 		for i in 4:
 			await process_frame
 		var art: TextureRect = card._art_rect
-		var dot: Vector2 = art.size * art.get_global_transform().get_scale() / art.texture.region.size
-		_check(dot.distance_to(Vector2(2, 2)) < 0.03 and art.texture.atlas.get_image().get_used_rect().encloses(Rect2i(art.texture.region)), "%.2f배 카드의 그림은 점 하나가 2px (%s)" % [k, dot])
+		var shown: Vector2 = art.size * art.get_global_transform().get_scale()
+		_check(shown.distance_to(Vector2(168, 140 - card._face.lift) * k) < 1.5 and art.texture_filter == CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS, "%.2f배 카드의 그림이 칸을 채운다 (%s)" % [k, shown])
 	card.scale = Vector2.ONE
 	PixelSprite.enabled = false
 	card.dress_pixel()
-	_check(not card._art_texture.resource_path.begins_with("res://assets/pixel/") and card._art_rect.texture == card._art_texture and card._art_rect.size.is_equal_approx(Vector2(168, 140)), "끄면 카드가 원본 일러스트로 돌아간다")
+	_check(card._art_rect.size.is_equal_approx(Vector2(168, 140)), "도트를 꺼도 카드 그림 칸은 그대로다")
 	PixelSprite.enabled = true
 	card.dress_pixel()
-	_check(card._art_rect.texture is AtlasTexture, "다시 켜면 카드 그림도 도트로 돌아온다")
 	card.queue_free()
 	var Illustration = load("res://scenes/event/event_scene.gd").Illustration
 	var seen := {}
@@ -344,6 +344,7 @@ func _check_small_text() -> void:
 		var holder := Control.new()
 		root.add_child(holder)
 		var plain := 0
+		var names := 0
 		var folded := 0
 		var out := 0
 		for card: Resource in cards:
@@ -353,11 +354,42 @@ func _check_small_text() -> void:
 			node.setup(card, node.Mode.REWARD)
 			var font: Font = node._desc_label.get_theme_font("font")
 			plain += int(not font.has_meta("_px"))
+			names += int(not node._title_label.get_theme_font("font").has_meta("_px"))
 			folded += int(node._face.lift > 0.0)
 			var art_end: float = node._art_rect.position.y + node._art_rect.size.y * node._art_rect.scale.y
 			out += int(art_end > node._desc_label.position.y + 7.0)
 		var most: int = {"ru": 10, "el": 5}.get(loc, 0)  # 아주 긴 몇 장은 원래 글꼴로 남는다
 		_check(plain <= most and folded > 0 and out == 0, "%s — 도트로 못 넣은 설명 %d장(최대 %d), 그림을 접은 카드 %d장, 그림과 글 겹침 %d장" % [loc, plain, most, folded, out])
+		_check(names == 0, "%s — 도트로 못 넣은 이름 %d장" % [loc, names])
 		holder.free()
 	TranslationServer.set_locale(before)
 	await process_frame
+
+# 번역에 나오는 글자가 큰 제목에서 모두 굵게 나오는가. 실패하면 tools/pixel/bold_fonts.py 를 다시 돌린다.
+func _check_bold_titles() -> void:
+	print("[PixelArt] 큰 제목의 굵은 글꼴")
+	var pixel_ui := load("res://assets/pixel/ui/pixel_ui.gd")
+	var used := {}
+	for file: String in DirAccess.get_files_at("res://resources/translations/"):
+		if not (file.begins_with("strings") and file.ends_with(".csv")):
+			continue
+		var f := FileAccess.open("res://resources/translations/" + file, FileAccess.READ)
+		var head := f.get_csv_line()
+		while not f.eof_reached():
+			var row := f.get_csv_line()
+			for i in range(1, mini(row.size(), head.size())):
+				for ch in row[i]:
+					used.get_or_add(head[i], {})[ch] = true
+	for loc: String in ["ko", "en", "pl", "ja", "ru", "el", "zh", "zh_TW"]:
+		for px: int in [24, 36, 48]:
+			var v: FontVariation = pixel_ui.font(px, loc)
+			var bold: Array = [v.base_font]
+			if loc not in ["zh", "zh_TW"]:
+				bold.append(v.fallbacks[0])
+			var regular: Font = v.fallbacks[bold.size() - 1]
+			var thin := ""
+			for ch: String in used[loc]:
+				var code := ch.unicode_at(0)
+				if code > 0x20 and regular.has_char(code) and not bold.any(func(b: Font) -> bool: return b.has_char(code)):
+					thin += ch
+			_check(thin == "" and v.base_font != regular, "%s %dpx — 굵은 글꼴에 없는 글자 %d개 %s" % [loc, px, thin.length(), thin.left(20)])

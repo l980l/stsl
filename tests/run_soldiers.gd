@@ -54,6 +54,7 @@ func _run() -> void:
 	_check(_soldiers().is_empty(), "부르기 전에는 병사가 없다")
 	for id: String in OWNERS:
 		await _check_squad(id)
+		await _check_shot(id)
 	await _check_volley()
 	await _check_summon()
 	await _check_scene_change()
@@ -94,6 +95,60 @@ func _check_squad(id: String) -> void:
 	_check(shots == [0, 1, 2, 3, 4, 5], "여섯이 한 번씩 차례로 쏜다 (got %s)" % str(shots))
 	_check(bm._enemy_hp.reduce(func(a: int, b: int) -> int: return a + b, 0) < before, "적이 피해를 입었다")
 	_check(await _gone(), "다 쏘면 돌아가 사라진다")
+
+# 효과가 그림의 총구·촉·포구에서, 쏘는 동작과 같은 순간에 시작하는지. 두 발을 잇따라 쏴 다시 겨누는 것도 본다.
+func _check_shot(id: String) -> void:
+	var m: Dictionary = PixelSprite.SHEETS["soldier_" + id]
+	var sheet: Image = (load(PixelSprite.path("soldier_" + id)) as Texture2D).get_image()
+	var before := sc.get_children()
+	var seen := {}
+	await create_timer(0.4).timeout  # 카메라가 영웅에게 다가간 상태에서 시작한다
+	sc._soldiers.deploy(id, 1)
+	sc._show_soldier_stage()
+	sc._cam_on_vfx_ended()  # 걸어 나오는 동안 다른 효과가 끝난 상황
+	for i in 2:
+		bm._fire_token(id, 0)
+	var s: Node2D = _soldiers()[0]
+	var shots := 0
+	var was := false
+	for i in 400:
+		await process_frame
+		if not is_instance_valid(s) or s.leaving:
+			break
+		for fx in sc.get_children():
+			if seen.has(fx) or fx in before or fx.get_script() == null or not fx.get_script().resource_path.get_file() in ["arrow_shot_gpu.gd", "bullet_shot_gpu.gd", "explosion_blast_gpu.gd"]:
+				continue
+			seen[fx] = true
+			var dot: Vector2 = (fx._caster - s.position) / PixelSprite.DOT
+			_check(dot.distance_to(Vector2(m["muzzle"][0], m["muzzle"][1])) < 0.6 and s.position == s._slot, "%s: 효과가 발사 자리에서 시작한다 (%s)" % [id, dot])
+			# 쏠 자세 그림에서 그 점이 정말 무기 끝인지: 둘레 2점 안에 그림이 있고, 앞쪽 3~8점은 비어 있다
+			var a: String = "idle" if m["anims"].has("aim") else "fire"
+			var at := Vector2i(m["root"][0] + int(dot.x), m["anims"][a]["row"] * m["h"] + m["root"][1] + int(dot.y))
+			_check(_solid(sheet, Rect2i(at - Vector2i(2, 2), Vector2i(5, 5)), m["w"]) and not _solid(sheet, Rect2i(at + Vector2i(3, -2), Vector2i(5, 5)), m["w"]), "%s: 그 자리가 무기 끝이다" % id)
+			if fx.has_signal("launched"):
+				_check(s._aiming, "%s: 조준선이 나오는 동안 겨눈다" % id)
+		var firing: bool = s._pixel._anim == "fire" and not s._aiming
+		if firing and not was:
+			shots += 1
+			var on_screen: Vector2 = s.get_global_transform_with_canvas().origin
+			_check(Rect2(0, 0, 1920, 1080).has_point(on_screen), "%s: 쏠 때 병사가 화면 안에 있다 (%s)" % [id, on_screen])
+			var fresh: Array = seen.keys().filter(func(f: Variant) -> bool: return is_instance_valid(f) and (f._muzzle_age >= 0.0 and f._muzzle_age < 0.05 if f.has_signal("launched") else f._bomb_t >= 0.0 and f._bomb_t < 0.1))
+			_check(fresh.size() == 1, "%s: %d번째 쏘는 동작과 발사가 같은 순간이다" % [id, shots])
+		was = firing
+	_check(shots == 2 and seen.size() == 2, "%s: 두 발 모두 다시 겨누고 쏜다 (got %d)" % [id, shots])
+	_check(await _gone(), "%s: 두 발 뒤 돌아간다" % id)
+	for i in 400:
+		if sc._cam_state == sc.CamState.HERO_FOCUS:
+			break
+		await process_frame
+	_check(sc._cam_state == sc.CamState.HERO_FOCUS, "%s: 다 쏘면 카메라가 영웅에게 돌아온다" % id)
+
+func _solid(img: Image, r: Rect2i, cell_w: int) -> bool:
+	for y in range(r.position.y, r.end.y):
+		for x in range(r.position.x, mini(r.end.x, cell_w)):
+			if img.get_pixel(x, y).a > 0.5:
+				return true
+	return false
 
 # 일제 사격 카드: 준비 없이 한 프레임에 두 번씩 쏜다
 func _check_volley() -> void:

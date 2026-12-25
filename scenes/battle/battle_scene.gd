@@ -3936,7 +3936,10 @@ func _spawn_caster_beam(beam_script: GDScript, caster_pos: Vector2, target_pos: 
 	fx.screen_effect.connect(func() -> void: BattleManager.vfx_impact_resolved.emit(), CONNECT_ONE_SHOT)
 	# SFX 는 VFX 에 귀속 — SFX_LAUNCH(발사 시)·SFX_IMPACT(명중 시) 상수, 없으면 dtype 폴백.
 	if "SFX_LAUNCH" in beam_script and beam_script.SFX_LAUNCH != "":
-		AudioManager.play_sfx(beam_script.SFX_LAUNCH)
+		if fx.has_signal("launched"):  # 시위 소리는 조준이 끝나고 화살이 떠날 때
+			fx.connect("launched", AudioManager.play_sfx.bind(beam_script.SFX_LAUNCH))
+		else:
+			AudioManager.play_sfx(beam_script.SFX_LAUNCH)
 	var sfx_key: String = beam_script.SFX_IMPACT if "SFX_IMPACT" in beam_script else _sfx_for_dtype(dtype)
 	fx.screen_effect.connect(func() -> void:
 		_play_screen_flash()
@@ -4660,15 +4663,20 @@ func _on_token_attack_fired(hero_id: String, token_index: int, enemy_index: int)
 	var hit_info: Dictionary = {}
 	_token_hit_slot = hit_info
 	var aim_time: float = token_vfx.DRAW_TIME if "DRAW_TIME" in token_vfx else 0.0  # 포탄은 조준선 없이 바로 난다
-	_soldiers.fire(hero_id, token_index, aim_time, func(muzzle: Vector2) -> void:
+	_soldiers.fire(hero_id, token_index, aim_time, func(soldier: Node2D) -> void:
+		var muzzle: Vector2 = soldier.muzzle()
 		if token_vfx == _VFX_EXPLOSION_BLAST:
 			_soldiers.cannon_blast(muzzle)
-			muzzle.y += 30.0  # 이 효과는 손으로 던지는 높이(+30)에서 시작한다
 		var aim: Vector2 = target_node.global_position if is_instance_valid(target_node) else muzzle + Vector2(700.0, 0.0)
-		_spawn_caster_beam(token_vfx, muzzle, aim, token_dtype, func() -> void:
+		muzzle.y += token_vfx.HAND_LIFT  # 효과가 스스로 올리는 만큼 내려, 총구·촉·포구에서 정확히 시작한다
+		var fx := _spawn_caster_beam(token_vfx, muzzle, aim, token_dtype, func() -> void:
 			if not hit_info.is_empty():
 				_apply_enemy_hit_feedback(hit_info["index"], hit_info["amount"], hit_info["dtype"], hit_info["is_crit"])
 		)
+		if fx.has_signal("launched"):
+			fx.connect("launched", soldier.release)
+		else:
+			soldier.release()
 	)
 
 # 병사와 적이 함께 보이게 카메라를 뺀다 — VFX 종료 시 자동 복귀
@@ -4832,8 +4840,9 @@ func _cam_zoom_out() -> void:
 func _cam_on_hero_turn_start(hid: String) -> void:
 	# PRE 단계 토큰(병사) VFX 가 아직 재생 중이면 — 영웅 줌인을 보류하고 전체 뷰 유지.
 	# VFX 종료 시 _on_child_exited_vfx_track → _cam_on_vfx_ended → _cam_try_return_to_hero 가 줌인 처리.
-	if _active_vfx_count > 0:
+	if _active_vfx_count > 0 or _soldiers.busy():
 		_cam_state = CamState.VFX_PLAYING
+		_cam_try_return_to_hero()
 		return
 	_cam_state = CamState.HERO_FOCUS
 	_cam_zoom_to_hero(hid)
@@ -4886,6 +4895,10 @@ func _cam_try_return_to_hero() -> void:
 		return
 	# DRAGGING 으로 전환됐으면 skip — 새 드래그 우선
 	if _cam_state != CamState.VFX_PLAYING:
+		return
+	# 병사가 아직 쏘지 않았으면 조금 뒤 다시 본다 (걸어 나오는 동안과 심지에 불을 붙이는 동안은 이펙트가 없다)
+	if _soldiers.busy():
+		get_tree().create_timer(0.2).timeout.connect(_cam_check_vfx_complete, CONNECT_ONE_SHOT)
 		return
 	var hid: String = BattleManager.get_current_hero_id()
 	if hid != "":
