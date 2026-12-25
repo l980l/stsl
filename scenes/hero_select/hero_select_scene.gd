@@ -1,6 +1,8 @@
 # scenes/hero_select/hero_select_scene.gd
 extends Control
 
+const PixelSprite := preload("res://characters/pixel_sprite.gd")
+const PixelBackdrop := preload("res://scenes/components/pixel_backdrop.gd")
 const _HR = preload("res://resources/heroes/hero_registry.gd")
 
 const CARD_W := 290
@@ -37,6 +39,7 @@ func _build_ui() -> void:
 	crosshatch.position = Vector2.ZERO
 	crosshatch.size = Vector2(1920, 1080)
 	add_child(crosshatch)
+	PixelBackdrop.apply(bg, bloom, crosshatch)
 
 	var root_vbox := VBoxContainer.new()
 	root_vbox.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -149,7 +152,23 @@ func _build_ui() -> void:
 		card_vbox.add_child(hp_lbl)
 
 		var illust_path := "res://assets/art/heroes/%s.png" % hid
-		if ResourceLoader.exists(illust_path):
+		if PixelSprite.has(hid):
+			# 머리부터 허리까지 3배로 — 카드 아래쪽은 잘린다
+			var window := Control.new()
+			window.clip_contents = true
+			window.size_flags_vertical = Control.SIZE_EXPAND_FILL
+			window.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			var bust := Sprite2D.new()
+			bust.texture = PixelSprite.still(hid)
+			bust.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+			bust.centered = false
+			bust.scale = Vector2(3, 3)
+			bust.position = Vector2(roundf((CARD_W - bust.texture.get_width() * 3) * 0.5), 6)
+			if inactive:
+				bust.modulate = Color(1, 1, 1, 0.45)
+			window.add_child(bust)
+			card_vbox.add_child(window)
+		elif ResourceLoader.exists(illust_path):
 			# 전신 일러스트 → 위 8% 건너뛰고 35% (얼굴/상체) 영역 crop 으로 표시 (스캔 영역 아래로)
 			var src_tex: Texture2D = load(illust_path)
 			var src_size: Vector2 = src_tex.get_size()
@@ -196,11 +215,10 @@ func _build_ui() -> void:
 		SacredTheme.add_corner_brackets(bracket_overlay, bracket_color, 10, 4)
 		if is_locked:
 			var lock_tex := TextureRect.new()
-			lock_tex.texture = load("res://assets/art/ui/lock_icon.svg")
+			lock_tex.texture = IconUtils.get_ui_icon("lock_icon")
 			lock_tex.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 			lock_tex.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-			lock_tex.position = Vector2(CARD_W / 2.0 - 25, 120)
-			lock_tex.size = Vector2(50, 50)
+			IconUtils.place_icon(lock_tex, Rect2(CARD_W / 2.0 - 25, 120, 50, 50), 48.0)
 			lock_tex.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			bracket_overlay.add_child(lock_tex)
 		if not inactive:
@@ -209,7 +227,7 @@ func _build_ui() -> void:
 	# 뒤로 — 아이콘만 (Serif arrow), 리크루트 모드에서는 숨김
 	if not is_recruit:
 		var btn_back := TextureButton.new()
-		btn_back.texture_normal = load("res://assets/art/ui/back_arrow.svg")
+		IconUtils.dress_button(btn_back, "back_arrow")
 		btn_back.ignore_texture_size = true
 		btn_back.stretch_mode = TextureButton.STRETCH_KEEP_ASPECT_CENTERED
 		btn_back.position = Vector2(60, 960)

@@ -1,0 +1,368 @@
+#!/usr/bin/env python3
+"""원본 일러스트를 도트 그림으로 바꿔 게임이 읽는 파일로 뽑는다. 새로 그리지 않으므로 비율·옷·자세가 원본과 같다.
+
+  python3 tools/pixel/build.py                전부 (Pillow, numpy 필요)
+  python3 tools/pixel/build.py 이름 …         그 캐릭터만. pixel_sheets.gd 는 그대로 두고 meta/ 만 고친다
+  python3 tools/pixel/build.py --cut [이름 …] 배경 지우기부터 다시 (맥 전용, cut.swift)
+  python3 tools/pixel/build.py --table        meta/ 를 모아 pixel_sheets.gd 만 다시 쓴다
+
+chars/*.py (캐릭터 표) + cut/*.webp (배경 지운 그림) → assets/pixel/characters/*.png, meta/*.json → assets/pixel/pixel_sheets.gd
+아이콘은 icons.py 가 만든다.
+"""
+import json, math, runpy, subprocess, sys, tempfile
+from multiprocessing import Pool
+from pathlib import Path
+import numpy as np
+from PIL import Image, ImageDraw, ImageFilter
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parent.parent
+OUT = ROOT / "assets/pixel"
+CUT = HERE / "cut"
+CUT_H = 640  # 지운 그림을 보관하는 높이 — 도트 높이의 네 배쯤이면 충분하다
+INK = (12, 11, 20)
+TONES = 32  # assets/shaders/pixel_pass.gdshader 의 tones 와 같은 수 — 색을 그 단계에 맞춰 셰이더 점무늬가 끼지 않게 한다
+
+# h: 서 있는 키(점). 화면에서는 한 점이 2픽셀(pixel_sprite.gd 의 DOT).
+# face: 차례 표시줄 얼굴의 가운데 [가로, 세로] (지운 그림에서의 비율). kind: 움직임 묶음 —
+#   human 두 발, beast 서 있는 네발(옆으로 쓰러짐), low 납작하고 넓은 몸(주저앉음), heavy 골렘·거인(조금만 움직임), float 떠 있음(위아래로 흔들리다 떨어져 옆으로 쓰러짐), serpent 뱀·용.
+# fall: low·serpent 인데 눌리는 대신 옆으로 쓰러지게 (사람이 섞였거나 목이 긴 몸).
+# hide: 자르기 전에 회색으로 덮을 배경, keep: 꼭 남길 자리 (둘 다 원본 그림에서의 비율 다각형 목록).
+# erase: 지울 자리(지운 그림에서의 비율 다각형). storm: 보라 폭풍 배경을 먼저 걷어낸다. round: 잘린 아랫단을 둥글게.
+# lift: 밝기(1보다 크면 밝게), sat: 색 진하기, sharp: 또렷함, colors: 색 수.
+CHARS = {k: v for f in sorted((HERE / "chars").glob("*.py")) for k, v in runpy.run_path(str(f))["CHARS"].items()}
+FACE = 22  # 얼굴 칸 한 변(점)
+META = HERE / "meta"
+
+
+# ── 배경 지우기 ─────────────────────────────────────────────
+def trim(im, th=40):
+    return im.crop(im.getchannel("A").point(lambda v: 255 * (v > th)).getbbox())
+
+
+def storm_mask(im):
+    h, s, v = np.moveaxis(np.asarray(im.convert("HSV")).astype(int), -1, 0)
+    return (h > 175) & (h < 225) & (s > 60) & (v > 45)
+
+
+def big_parts(on):
+    """몸에서 떨어져 떠 있는 부스러기(가장 큰 덩어리의 2% 미만)를 뺀 자리."""
+    parts = []
+    left = set(zip(*map(np.ndarray.tolist, np.where(on))))
+    while left:
+        todo = [left.pop()]
+        part = list(todo)
+        while todo:
+            y, x = todo.pop()
+            for q in ((y - 1, x), (y + 1, x), (y, x - 1), (y, x + 1)):
+                if q in left:
+                    left.remove(q), todo.append(q), part.append(q)
+        parts.append(part)
+    big = max(map(len, parts))
+    keep = np.zeros_like(on)
+    for part in parts:
+        if len(part) > big * .02:
+            keep[tuple(np.array(part).T)] = True
+    return keep
+
+
+def smooth_star(im):
+    """원본 아래 구석(오른쪽 또는 왼쪽)에 찍힌 별 자국을 둘레 색으로 메운다. 몸에 겹치면 흰 점으로 남기 때문이다."""
+    a = np.asarray(im).astype(np.float32).copy()
+    h, w, _ = a.shape
+    yy, xx = np.mgrid[0:h, 0:w]
+    star = lambda cx, r=.037: (np.abs(xx - w * cx) / w) ** .66 + (np.abs(yy - h * .9593) / w) ** .66 < r ** .66
+    gray = a.mean(-1)
+    cx = max((.927, .073), key=lambda c: gray[star(c, .02)].mean() - gray[star(c, .06) & ~star(c, .04)].mean())  # 둘레보다 밝은 쪽
+    m = star(cx)
+    y0, x0 = round(h * .96 - w * .06), round(w * cx - w * .06)
+    box = np.s_[y0:y0 + round(w * .12), x0:x0 + round(w * .12)]
+    part, hole = a[box].copy(), m[box]
+    known = ~hole
+    while not known.all():  # 바깥에서 안쪽으로 한 겹씩
+        n = sum(np.roll(known, s, ax).astype(np.float32) for s in (1, -1) for ax in (0, 1))
+        c = sum(np.roll(part * known[..., None], s, ax) for s in (1, -1) for ax in (0, 1))
+        new = ~known & (n > 0)
+        part[new] = c[new] / n[new][:, None]
+        known |= new
+    a[box] = part
+    return Image.fromarray(a.round().astype(np.uint8))
+
+
+def cut_out(chars):
+    CUT.mkdir(exist_ok=True)
+    with tempfile.TemporaryDirectory() as t:
+        t = Path(t)
+        (t / "in").mkdir(), (t / "out").mkdir()
+        src = {}
+        for name, c in chars.items():
+            src[name] = smooth_star(Image.open(ROOT / f"assets/art/{c['src']}.png").convert("RGB"))
+            pre = src[name].copy()
+            if c.get("storm"):  # 폭풍을 밝은 회색으로 바꾸면 몸만 대상으로 잡힌다
+                a = np.asarray(pre).copy()
+                a[storm_mask(pre)] = 215
+                pre = Image.fromarray(a)
+            for poly in c.get("hide", []):
+                ImageDraw.Draw(pre).polygon([(x * pre.width, y * pre.height) for x, y in poly], fill=(215, 215, 215))
+            pre.save(t / "in" / f"{name}.png")
+        subprocess.run(["swift", str(HERE / "cut.swift"), str(t / "out"), *map(str, sorted((t / "in").glob("*.png")))], check=True)
+        for name, c in chars.items():
+            im = src[name].copy()
+            alpha = Image.open(t / "out" / f"{name}.png").convert("RGBA").getchannel("A")
+            for poly in c.get("keep", []):
+                ImageDraw.Draw(alpha).polygon([(x * im.width, y * im.height) for x, y in poly], fill=255)
+            im.putalpha(alpha)
+            im = trim(im)
+            k = CUT_H / im.height
+            im = premul_resize(im, (round(im.width * k), CUT_H))
+            d = ImageDraw.Draw(im)
+            for poly in c.get("erase", []):
+                d.polygon([(x * im.width, y * im.height) for x, y in poly], fill=(0, 0, 0, 0))
+            if c.get("round"):  # 화면 끝에서 잘린 그림: 아랫단 양쪽 모서리를 타원으로 깎는다
+                w, h = im.size
+                r = h * c["round"]
+                yy, xx = np.mgrid[0:h, 0:w]
+                a = np.asarray(im).copy()
+                a[(yy > h - r) & (((xx - w / 2) / (w / 2)) ** 2 + ((yy - (h - r)) / r) ** 2 > 1)] = 0
+                im = Image.fromarray(a)
+            if c.get("storm"):  # 머리 사이에 남은 어두운 하늘: 무늬 없이 평평한 회색 덩어리
+                a = np.asarray(im).copy()
+                rgb = a[..., :3].astype(int)
+                flat = np.asarray(im.convert("L").filter(ImageFilter.MaxFilter(5))).astype(int) - np.asarray(im.convert("L").filter(ImageFilter.MinFilter(5)))
+                sky = (flat < 14) & (rgb.max(-1) - rgb.min(-1) < 16) & (rgb.max(-1) > 48) & (np.mgrid[0:im.height, 0:im.width][0] < im.height * .3)
+                m = Image.fromarray((sky * 255).astype(np.uint8)).filter(ImageFilter.MinFilter(3)).filter(ImageFilter.MaxFilter(7))
+                a[np.asarray(m) > 0] = 0
+                im = Image.fromarray(a)
+            a = np.asarray(im).copy()
+            a[~big_parts(a[..., 3] > 40)] = 0
+            im = Image.fromarray(a)
+            trim(im).save(CUT / f"{name}.webp", quality=90, method=6)
+            print("배경 지움:", name)
+
+
+# ── 도트로 바꾸기 ───────────────────────────────────────────
+def premul_resize(im, size):
+    a = np.asarray(im.convert("RGBA")).astype(np.float32)
+    a[..., :3] *= a[..., 3:] / 255
+    ch = [np.asarray(Image.fromarray(a[..., i]).resize(size, Image.LANCZOS if i < 3 else Image.BOX)) for i in range(4)]
+    rgb = np.stack(ch[:3], -1) / np.maximum(ch[3], 1)[..., None] * 255
+    return Image.fromarray(np.dstack([np.clip(rgb, 0, 255), np.clip(ch[3], 0, 255)]).round().astype(np.uint8))
+
+
+def oklab(rgb):
+    c = np.asarray(rgb, float) / 255
+    c = np.where(c <= .04045, c / 12.92, ((c + .055) / 1.055) ** 2.4)
+    m1 = np.array([[.4122214708, .5363325363, .0514459929], [.2119034982, .6806995451, .1073969566], [.0883024619, .2817188376, .6299787005]])
+    m2 = np.array([[.2104542553, .793617785, -.0040720468], [1.9779984951, -2.428592205, .4505937099], [.0259040371, .7827717662, -.808675766]])
+    return np.cbrt(c @ m1.T) @ m2.T
+
+
+class Dots:
+    """그림 한 장의 팔레트를 정하고, 같은 팔레트로 크기·기울기가 다른 프레임도 바꾼다."""
+
+    def __init__(self, im, k, colors=32, gmax=1.25, sat=1.1, sharp=110, lift=1.0):
+        self.k, self.sat, self.sharp = k, sat, sharp
+        rgb, on = self._down(im)
+        g = rgb[on] @ [.299, .587, .114]
+        lo, hi = np.percentile(g, [2, 98.5])
+        self.gain, self.mid = min(235 / max(hi - lo, 60), gmax), np.median(g)
+        self.to = self.mid * lift * min(1.18, 1 + (gmax - 1) * .6)
+        px = self._tone(rgb[on])
+        lab = oklab(px)
+        cs = [lab.mean(0)]
+        for _ in range(colors - 1):  # 가장 먼 색부터 뽑아 훈장·눈 같은 작은 색도 살린다
+            cs.append(lab[np.argmax(np.min([((lab - c) ** 2).sum(1) for c in cs], 0))])
+        cs = np.array(cs)
+        for _ in range(14):
+            n = ((lab[:, None] - cs[None]) ** 2).sum(-1).argmin(1)
+            cs = np.array([lab[n == i].mean(0) if (n == i).any() else cs[i] for i in range(len(cs))])
+        used = [i for i in range(len(cs)) if (n == i).any()]
+        self.cs = cs[used]
+        self.pal = np.round(np.round(np.array([px[n == i].mean(0) for i in used]) / 255 * TONES) * 255 / TONES).astype(np.uint8)
+
+    def _down(self, im):
+        a = im.getchannel("A")
+        if self.sharp:
+            im = im.convert("RGB").filter(ImageFilter.UnsharpMask(radius=.9 / self.k, percent=self.sharp, threshold=0))
+            im.putalpha(a)
+        d = np.asarray(premul_resize(im, (max(1, round(im.width * self.k)), max(1, round(im.height * self.k)))))
+        return d[..., :3].astype(float), d[..., 3] > 118
+
+    def _tone(self, rgb):
+        f = (rgb - self.mid) * self.gain + self.to
+        g = (f @ [.299, .587, .114])[..., None]
+        return np.clip(g + (f - g) * self.sat, 0, 255)
+
+    def frame(self, im):
+        """색 번호 배열 (-1 = 빈칸). 외딴 점은 색이 비슷할 때만 이웃에 합친다."""
+        rgb, on = self._down(im)
+        idx = np.full(on.shape, -1)
+        idx[on] = ((oklab(self._tone(rgb[on]))[:, None] - self.cs[None]) ** 2).sum(-1).argmin(1)
+        out, (h, w) = idx.copy(), idx.shape
+        for y, x in zip(*np.where(idx >= 0)):
+            nb = [idx[j, i] for j, i in ((y - 1, x), (y + 1, x), (y, x - 1), (y, x + 1)) if 0 <= j < h and 0 <= i < w and idx[j, i] >= 0]
+            if nb and idx[y, x] not in nb:
+                b = max(set(nb), key=nb.count)
+                if ((self.cs[b] - self.cs[idx[y, x]]) ** 2).sum() < .006:
+                    out[y, x] = b
+        out[~big_parts(out >= 0)] = -1
+        return out
+
+    def image(self, idx):
+        """색을 입히고 바깥에 1점 외곽선을 두른다."""
+        m = np.pad(idx, 1, constant_values=-1)
+        on = m >= 0
+        e = np.zeros_like(on)
+        e[1:] |= on[:-1]; e[:-1] |= on[1:]; e[:, 1:] |= on[:, :-1]; e[:, :-1] |= on[:, 1:]
+        o = np.zeros((*m.shape, 4), np.uint8)
+        o[on, :3] = self.pal[m[on]]
+        o[on, 3] = 255
+        o[e & ~on] = (*(round(round(v / 255 * TONES) * 255 / TONES) for v in INK), 255)
+        return o
+
+
+# ── 움직임: 다 바꾼 도트를 줄 단위로 옮긴다. 다시 줄이지 않으니 무늬가 지글거리지 않는다 ─────
+CANVAS = (640, 290, 320, 250)  # 작업판 너비·높이, 발밑 x·y
+
+
+def place(idx, foot, lean=0, dx=0, grow=0, sway=0, phase=0.0, fold=.38, up=0):
+    """lean 머리가 앞으로 나가는 점, grow 가슴 높이에서 늘리는(+)·접는(-) 줄 수, sway 뱀처럼 좌우로 흐르는 폭, up 떠오르는 점."""
+    W, H, fx, fy = CANVAS
+    h, w = idx.shape
+    rows = list(range(h))
+    cut = round(h * fold)
+    if grow < 0:
+        del rows[cut:cut - grow]
+    for i in range(max(0, grow)):
+        rows.insert(cut + i * 5, rows[cut + i * 5])
+    o, n = np.full((H, W), -1), len(rows)
+    for j, y in enumerate(rows):
+        t = 1 - (j + 1) / n  # 발 0 → 머리 1
+        x0 = fx - foot + dx + round(lean * t ** 1.4) + round(sway * t * math.sin(phase + t * 5))
+        o[fy - up - n + j + 1, x0:x0 + w] = idx[y]
+    return o
+
+
+def tilt(d, im, foot, deg):
+    """쓰러지는 자세: 원본을 돌린 뒤 같은 팔레트로 바꾼다. 누운 몸의 가운데가 그림자 위에 오게 옮긴다."""
+    W, H, fx, fy = CANVAS
+    s = Image.new("RGBA", (round(W / d.k), round((H + 100) / d.k)))  # 넓은 몸은 돌리면 발밑보다 아래로 내려간다. 잘리지 않게 넉넉히
+    s.alpha_composite(im, (round((fx - foot) / d.k), round((fy + 1) / d.k) - im.height))
+    a = np.asarray(s).astype(np.float32)
+    a[..., :3] *= a[..., 3:] / 255
+    s = Image.fromarray(a.round().astype(np.uint8)).rotate(deg, Image.BICUBIC, center=(fx / d.k, fy / d.k))
+    a = np.asarray(s).astype(np.float32)
+    a[..., :3] = np.clip(a[..., :3] / np.maximum(a[..., 3:], 1) * 255, 0, 255)
+    idx = d.frame(Image.fromarray(a.round().astype(np.uint8)))
+    o = np.full((H, W), -1)
+    ys = np.where((idx >= 0).any(1))[0]
+    up = ys.max() - fy  # 몸이 땅에 닿게 내리거나 올린다
+    o[ys.min() - up:fy + 1, :min(W, idx.shape[1])] = idx[ys.min():ys.max() + 1, :W]
+    return np.roll(o, round(im.height * d.k / 2 * math.sin(math.radians(deg))), 1)
+
+
+def slump(d, im, foot, sy, sx):
+    s = im.resize((round(im.width * sx), round(im.height * sy)), Image.LANCZOS)
+    return place(d.frame(s), round(foot * sx))
+
+
+def motions(kind, d, im, base, foot, fall=False):
+    p = lambda **k: place(base, foot, **k)
+    if kind == "serpent":
+        idle = [p(sway=2.4, phase=i / 8 * math.tau) for i in range(8)]
+        attack = [p(lean=-6, grow=2), p(lean=-11, dx=-3, grow=4, sway=1), p(lean=12, dx=9), p(lean=20, dx=14, grow=-3), p(lean=8, dx=5)]
+        cast = [p(lean=-4, grow=2), p(grow=5, sway=2, phase=1), p(grow=7, sway=3, phase=3), p(grow=7, sway=3, phase=5), p(grow=2)]
+        death = [p(lean=-9, grow=3)] + [slump(d, im, foot, a, b) for a, b in ((.82, 1.03), (.6, 1.08), (.42, 1.13), (.34, 1.16))]
+    elif kind == "float":
+        idle = [p(up=u) for u in (4, 5, 6, 6, 5, 4, 3, 3)]
+        attack = [p(lean=-4, dx=-2, up=6), p(lean=-8, dx=-6, up=8), p(lean=6, dx=8, up=5), p(lean=13, dx=18, up=3), p(lean=4, dx=7, up=4)]
+        cast = [p(up=5), p(lean=-4, up=8), p(lean=-5, up=10), p(lean=5, dx=3, up=8), p(up=5)]
+        death = [p(lean=-9, dx=-3, up=6)] + [tilt(d, im, foot, a) for a in (22, 52, 80, 90)]
+    elif kind in ("low", "heavy"):
+        s = .6 if kind == "heavy" else 1
+        q = lambda lean=0, dx=0, **k: p(lean=round(lean * s), dx=round(dx * s), **k)
+        idle = [p(grow=g) for g in (0, 0, 0, -1, -1, -1, -1, 0)]
+        attack = [q(-4, -3), q(-7, -7, grow=-3), q(6, 9), q(11, 18, grow=-2), q(4, 7)]
+        cast = [p(grow=-2), q(-3, grow=2), q(-4, grow=3), q(4, 3), p()]
+        death = [q(-7, -3)] + ([tilt(d, im, foot, a) for a in (22, 52, 80, 90)] if kind == "heavy" else
+                               [slump(d, im, foot, a, b) for a, b in ((.86, 1.02), (.66, 1.06), (.48, 1.1), (.4, 1.12))])
+    else:
+        idle = [p(grow=g) for g in (0, 0, 0, -1, -1, -1, -1, 0)]
+        attack = [p(lean=-4, dx=-2), p(lean=-8, dx=-6, grow=-3), p(lean=6, dx=8), p(lean=13, dx=18, grow=-2), p(lean=4, dx=7)]
+        cast = [p(grow=-2), p(lean=-5, grow=1), p(lean=-6, grow=2), p(lean=6, dx=3), p(lean=2)]
+        death = [p(lean=-9, dx=-3)] + [tilt(d, im, foot, a) for a in (22, 52, 80, 90)]
+    if fall:  # 눌리면 어색한 몸: 옆으로 쓰러진다
+        death = death[:1] + [tilt(d, im, foot, a) for a in (22, 52, 80, 90)]
+    u = 4 if kind == "float" else 0
+    hurt = [p(lean=-10, dx=-5, grow=-2, up=u), p(lean=-6, dx=-3, grow=-1, up=u), p(lean=-2, up=u)]
+    out = {
+        "idle": (6, True, idle, [1] * 8),
+        "attack": (14, False, attack, [1, 3, 1, 4, 2]),
+        "cast": (10, False, cast, [1, 2, 2, 3, 2]),
+        "hurt": (14, False, hurt, [2, 3, 2]),
+        "death": (10, False, death, [2, 1, 1, 1, 1]),
+    }
+    return out
+
+
+def build_character(name, c):
+    im = Image.open(CUT / f"{name}.webp").convert("RGBA")
+    d = Dots(im, c["h"] / im.height, colors=c.get("colors", 32), sat=c.get("sat", 1.1), sharp=c.get("sharp", 100), lift=c.get("lift", 1.0))
+    base = d.frame(im)
+    low = np.where((base[-max(4, len(base) // 8):] >= 0).any(0))[0]
+    foot = round((low.min() + low.max()) / 2)
+    m = motions(c["kind"], d, im, base, foot, c.get("fall", False))
+    if name.endswith(("_p1", "_p2")):  # 단계가 바뀔 때: 떨다가 몸을 세운다
+        p = lambda **k: place(base, foot, **k)
+        m["phase"] = (10, False, [p(grow=-6), p(dx=-3, grow=-5), p(dx=3, grow=-4), p(dx=-3, grow=-2), p(grow=8, sway=3, phase=2), p(grow=3)], [2, 1, 1, 1, 5, 2])
+    imgs = {k: [d.image(f) for f in v[2]] for k, v in m.items()}
+    on = np.any([f[..., 3] > 0 for v in imgs.values() for f in v], 0)
+    ys, xs = np.where(on)
+    if ys.min() == 0 or xs.min() == 0 or xs.max() == on.shape[1] - 1:
+        raise SystemExit(f"{name}: 그림이 작업판 밖으로 잘린다")
+    x0, y0, w, h = xs.min() - 1, ys.min() - 1, xs.max() - xs.min() + 3, ys.max() - ys.min() + 3
+    root = [CANVAS[2] + 1 - x0, CANVAS[3] + 1 - y0]
+    sheet = np.zeros((h * len(imgs), w * max(map(len, imgs.values())), 4), np.uint8)
+    for r, v in enumerate(imgs.values()):
+        for i, f in enumerate(v):
+            sheet[r * h:r * h + h, i * w:i * w + w] = f[y0:y0 + h, x0:x0 + w]
+    Image.fromarray(sheet).save(OUT / f"characters/{name}.png", optimize=True)
+    ys, xs = np.where(np.any([f[..., 3] > 0 for f in imgs["idle"]], 0))
+    ox, oy = CANVAS[2] + 1, CANVAS[3] + 1
+    face = [round(c["face"][0] * base.shape[1]) - foot - FACE // 2, round((c["face"][1] - 1) * base.shape[0]) - FACE // 2]
+    face = [max(-r, min(v, size - r - FACE)) for v, r, size in zip(face, root, (w, h))] + [FACE]  # 한 칸을 벗어나면 옆 프레임이 비친다
+    meta = {
+        "w": w, "h": h, "root": root, "face": face,
+        "anims": {k: {"row": r, "fps": v[0], "loop": v[1], "holds": v[3]} for r, (k, v) in enumerate(m.items())},
+        "box": [xs.min() - ox, ys.min() - oy, xs.max() - xs.min() + 1, ys.max() - ys.min() + 1],
+    }
+    print(f"{name}: {sheet.shape[1]}×{sheet.shape[0]}, {len(d.pal)}색, 대기 {meta['box'][2]}×{meta['box'][3]}점")
+    return json.loads(json.dumps(meta, default=int))
+
+
+def write_table():
+    rows = [f"\t{json.dumps(f.stem)}: {f.read_text().strip()}," for f in sorted(META.glob("*.json")) if f.stem in CHARS]
+    (OUT / "pixel_sheets.gd").write_text(
+        "# assets/pixel/pixel_sheets.gd\n# 자동 생성: python3 tools/pixel/build.py — 직접 고치지 않는다.\n"
+        "# w·h 한 칸 크기, root 발밑 위치, face 얼굴 칸(발밑 기준 [왼쪽, 위, 한 변]), box 대기 동작이 차지하는 칸, holds 프레임마다 머무는 박자 (모두 점 단위)\n"
+        "extends RefCounted\n\nconst SHEETS := {\n" + "\n".join(rows) + "\n}\n")
+    print(f"표에 {len(rows)}명")
+
+
+def main():
+    names = [a for a in sys.argv[1:] if not a.startswith("--")]
+    pick = {n: CHARS[n] for n in names or CHARS}
+    if "--table" in sys.argv:
+        return write_table()
+    if "--cut" in sys.argv:
+        cut_out(pick)
+    META.mkdir(exist_ok=True)
+    with Pool(min(len(pick), 6 if not names else 2)) as pool:
+        for n, m in zip(pick, pool.starmap(build_character, pick.items(), chunksize=1)):
+            (META / f"{n}.json").write_text(json.dumps(m) + "\n")
+    if not names:
+        write_table()
+
+
+if __name__ == "__main__":
+    main()

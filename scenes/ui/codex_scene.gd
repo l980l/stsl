@@ -6,6 +6,8 @@
 # 필터/정렬/그룹/검색 상태는 static 으로 세션 내 유지 (탭별 독립, 다시 열어도 보존).
 extends CanvasLayer
 
+const PixelBackdrop := preload("res://scenes/components/pixel_backdrop.gd")
+const PixelSprite := preload("res://characters/pixel_sprite.gd")
 const CARD_SCENE := preload("res://scenes/card/card_scene_v2.tscn")
 const CardRes      := preload("res://resources/card_resource.gd")
 const RelicRes     := preload("res://resources/relic_resource.gd")
@@ -21,6 +23,8 @@ const ENEMY_ART_DIR := "res://assets/art/enemies/"
 const MON_FRAME_W := 128.0
 const MON_FRAME_H := 208.0
 const MONSTER_CELL_W := 156.0
+# 픽셀 그림은 온몸을 2배로 세운다 — 가장 큰 보스가 99×164점이라 내부 200×332 가 필요하다.
+const MON_PIXEL_FRAME := Vector2(208, 340)
 const MON_THUMB_MAX := 320  # 몬스터 일러스트 썸네일 최장변 (원본 거대 → VRAM/디코드 절감)
 const FONT_SCALE := 1.25  # 도감 라벨 글자 고정 배율 (가독성)
 
@@ -300,6 +304,7 @@ func _build_ui() -> void:
 	var crosshatch := SacredTheme.make_crosshatch_overlay()
 	crosshatch.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_ui_root.add_child(crosshatch)
+	PixelBackdrop.apply(bg, null, crosshatch)
 
 	var root := VBoxContainer.new()
 	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -426,8 +431,8 @@ func _build_header() -> Control:
 	ico_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	ico_row.add_theme_constant_override("separation", 10)
 	var ico := TextureRect.new()
-	ico.texture = load("res://assets/art/ui/icon_codex.svg") as Texture2D
-	ico.custom_minimum_size = Vector2(28, 28)
+	ico.texture = IconUtils.get_ui_icon("icon_codex")
+	IconUtils.fit_icon(ico, 28.0)
 	ico.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	ico.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	ico.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -494,7 +499,7 @@ func _make_settings_button() -> Button:
 	b.offset_top = 10.0
 	b.offset_right = -10.0
 	b.offset_bottom = 50.0
-	b.icon = load("res://assets/art/ui/icon_settings.svg") as Texture2D
+	IconUtils.dress_icon_button(b, "icon_settings")
 	b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	b.vertical_icon_alignment = VERTICAL_ALIGNMENT_CENTER
 	b.modulate = SacredPalette.BRASS_300
@@ -1277,9 +1282,14 @@ func _realize_relic_cell(cell: Control) -> void:
 	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	holder.add_child(icon)
-	icon.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	icon.offset_left = 8.0; icon.offset_top = 8.0
-	icon.offset_right = -8.0; icon.offset_bottom = -8.0
+	if IconUtils.is_pixel_icon(icon.texture):
+		IconUtils.fit_icon(icon, 64.0)
+		icon.size = icon.custom_minimum_size
+		icon.set_anchors_and_offsets_preset(Control.PRESET_CENTER, Control.PRESET_MODE_KEEP_SIZE)
+	else:
+		icon.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		icon.offset_left = 8.0; icon.offset_top = 8.0
+		icon.offset_right = -8.0; icon.offset_bottom = -8.0
 	if not cell.get_meta("owned"):
 		icon.material = _gray_mat  # 발견(미보유) 흑백
 
@@ -1309,16 +1319,17 @@ func _make_monster_cell(mon) -> Control:
 	var P := SacredPalette
 	var discovered := _is_discovered(mon)
 	var base := _monster_art_base(mon)
+	var frame_size := MON_PIXEL_FRAME if PixelSprite.has(base) else Vector2(MON_FRAME_W, MON_FRAME_H)
 
 	var cell := VBoxContainer.new()
-	cell.custom_minimum_size = Vector2(MONSTER_CELL_W, MON_FRAME_H + 60.0)
+	cell.custom_minimum_size = Vector2(maxf(MONSTER_CELL_W, frame_size.x), frame_size.y + 60.0)
 	cell.add_theme_constant_override("separation", 6)
 
 	# 일러스트 영역 — 배틀씬과 동일한 museum mat 프레임 + 내부 art 영역(0.6 비율, cover-crop).
 	var art_row := HBoxContainer.new()
 	art_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	var frame_wrap := Control.new()
-	frame_wrap.custom_minimum_size = Vector2(MON_FRAME_W, MON_FRAME_H)
+	frame_wrap.custom_minimum_size = frame_size
 	art_row.add_child(frame_wrap)
 	cell.add_child(art_row)
 
@@ -1332,7 +1343,7 @@ func _make_monster_cell(mon) -> Control:
 	holder.offset_left = mat; holder.offset_top = mat
 	holder.offset_right = -mat; holder.offset_bottom = -mat
 	var bg := ColorRect.new()
-	bg.color = Color(0.06, 0.05, 0.10, 1.0)
+	bg.color = Color(0.20, 0.21, 0.27) if PixelSprite.has(base) else Color(0.06, 0.05, 0.10, 1.0)  # 도트 그림은 배경이 없어 어두운 몸이 묻히지 않게 밝힌다
 	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	holder.add_child(bg)
 	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -1406,7 +1417,16 @@ func _apply_monster_phase(cell: Control, ph: int) -> void:
 	cell.set_meta("phase", ph)
 	if not is_instance_valid(illust):
 		return
-	_request_thumb(_monster_phase_path(cell.get_meta("art_base"), ph), illust)
+	var base: String = cell.get_meta("art_base")
+	var sheet := base if ph <= 1 else "%s_p%d" % [base, ph - 1]
+	if PixelSprite.has(sheet):
+		illust.texture = PixelSprite.still(sheet)
+		illust.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		illust.set_anchors_preset(Control.PRESET_TOP_LEFT)
+		illust.size = illust.texture.get_size() * PixelSprite.DOT
+		illust.position = Vector2(roundf((illust.get_parent().size.x - illust.size.x) * 0.5), illust.get_parent().size.y - illust.size.y - 2.0)
+		return
+	_request_thumb(_monster_phase_path(base, ph), illust)
 
 # 썸네일 요청 — 캐시 hit 시 즉시 적용, 아니면 워커 스레드에 생성 의뢰 (스크롤 끊김 방지)
 func _request_thumb(path: String, target: TextureRect) -> void:

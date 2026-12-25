@@ -1,6 +1,7 @@
 # scenes/event/event_scene.gd
 extends Node2D
 
+const PixelBackdrop := preload("res://scenes/components/pixel_backdrop.gd")
 
 const ROMAN      := ["I", "II", "III", "IV", "V"]
 const FRAME_L    := 80.0
@@ -39,6 +40,7 @@ func _build_ui(event: Resource) -> void:
 	crosshatch.position = Vector2.ZERO
 	crosshatch.size = Vector2(1920, 1080)
 	add_child(crosshatch)
+	PixelBackdrop.apply($BG, bloom, crosshatch)
 
 	# 이벤트 프레임
 	var frame_style := StyleBoxFlat.new()

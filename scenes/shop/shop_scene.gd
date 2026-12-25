@@ -1,6 +1,7 @@
 # scenes/shop/shop_scene.gd
 extends Node2D
 
+const PixelBackdrop := preload("res://scenes/components/pixel_backdrop.gd")
 const CARD_SCENE := preload("res://scenes/card/card_scene_v2.tscn")
 const CARD_REMOVAL_OVERLAY := preload("res://scenes/components/card_removal_overlay.gd")
 
@@ -110,6 +111,7 @@ func _build_ui() -> void:
 	crosshatch.position = Vector2.ZERO
 	crosshatch.size = Vector2(1920, 1080)
 	add_child(crosshatch)
+	PixelBackdrop.apply(bg, bloom, crosshatch)
 
 	var eyebrow := Label.new()
 	eyebrow.theme_type_variation   = "EyebrowLabel"
@@ -315,8 +317,9 @@ func _build_relic_section() -> void:
 			icon_rect.texture      = tex
 			icon_rect.expand_mode  = TextureRect.EXPAND_IGNORE_SIZE
 			icon_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-			icon_rect.position     = Vector2(4, 4)
-			icon_rect.size         = Vector2(60, 60)
+			IconUtils.fit_icon(icon_rect, 60.0, 48.0)  # 픽셀 아이콘은 네모라 원 안에 들어가는 48
+			icon_rect.size         = icon_rect.custom_minimum_size
+			icon_rect.position     = (inner_bg.size - icon_rect.size) * 0.5
 			inner_bg.add_child(icon_rect)
 		else:
 			var fb := Label.new()

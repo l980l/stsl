@@ -3,6 +3,7 @@
 # 색감은 SacredPalette 유지. 호버 시 행 = 황동 테두리 + 본 강조.
 extends Node2D
 
+const PixelBackdrop := preload("res://scenes/components/pixel_backdrop.gd")
 const CreditsOverlay := preload("res://scenes/ui/credits_overlay.gd")
 const CodexOverlayScene := preload("res://scenes/ui/codex_scene.tscn")
 # 그리스어에서는 SacredTheme이 그리스어 고정폭 글꼴로 바꿔 준다(라틴 글꼴은 π만 가져 섞인다).
@@ -26,6 +27,7 @@ func _build_ui() -> void:
 	var crosshatch := SacredTheme.make_crosshatch_overlay()
 	crosshatch.size = Vector2(1920, 1080)
 	add_child(crosshatch)
+	PixelBackdrop.apply(bg, null, crosshatch)
 
 	var root := Control.new()
 	root.size = Vector2(1920, 1080)

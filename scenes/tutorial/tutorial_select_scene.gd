@@ -3,6 +3,8 @@
 # 넓은 장부형 목차: 번호 · 레슨명 · 한 줄 설명 · 메타. 좌하단 뒤로가기 아이콘.
 extends Node2D
 
+const PixelBackdrop := preload("res://scenes/components/pixel_backdrop.gd")
+
 # 그리스어에서는 SacredTheme이 그리스어 고정폭 글꼴로 바꿔 준다(라틴 글꼴은 π만 가져 섞인다).
 var _mono_font: Font = SacredTheme.font_for_file("SpaceMono-Regular.ttf")
 var _opening_lesson: bool = false
@@ -28,6 +30,7 @@ func _build_ui() -> void:
 	var crosshatch := SacredTheme.make_crosshatch_overlay()
 	crosshatch.size = Vector2(1920, 1080)
 	add_child(crosshatch)
+	PixelBackdrop.apply(bg, null, crosshatch)
 
 	var root := Control.new()
 	root.size = Vector2(1920, 1080)
@@ -99,7 +102,7 @@ func _build_ui() -> void:
 
 	# ── 좌하단 뒤로가기 아이콘 (영웅/챕터 선택씬과 동일 위치·스타일) ──
 	var btn_back := TextureButton.new()
-	btn_back.texture_normal = load("res://assets/art/ui/back_arrow.svg")
+	IconUtils.dress_button(btn_back, "back_arrow")
 	btn_back.ignore_texture_size = true
 	btn_back.stretch_mode = TextureButton.STRETCH_KEEP_ASPECT_CENTERED
 	btn_back.position = Vector2(60, 960)
