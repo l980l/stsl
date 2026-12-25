@@ -41,9 +41,8 @@ const _GEM_COLORS := {
 	"divine":    {"hi": Color("#ffd2d4"), "mid": Color("#d94a50"), "lo": Color("#4a0d10")},
 }
 
-const _TYPE_ATTACK := preload("res://assets/art/cards/cardtypes/card_type_attack.png")
-const _TYPE_SKILL  := preload("res://assets/art/cards/cardtypes/card_type_skill.png")
-const _TYPE_POWER  := preload("res://assets/art/cards/cardtypes/card_type_power.png")
+const PixelSprite := preload("res://characters/pixel_sprite.gd")
+const CardFace := preload("res://assets/pixel/ui/card_face.gd")
 const CARD_ART_DIR := "res://assets/art/cards/"
 static var _card_art_cache: Dictionary = {}
 # Bounded by the six fixed palettes and five rarities; shared textures are read-only.
@@ -51,6 +50,7 @@ static var _cost_texture_cache: Dictionary = {}
 static var _gem_texture_cache: Dictionary = {}
 var _decor_hero := ""
 var _decor_rarity := ""
+var _decor_pixel := false
 
 static func release_cached_textures() -> void:
 	_card_art_cache.clear()
@@ -58,6 +58,7 @@ static func release_cached_textures() -> void:
 	_gem_texture_cache.clear()
 
 # ── 노드 참조 (tscn 노드 트리에서) ──
+@onready var _icons:       Node        = get_node("/root/IconUtils")  # 검사 스크립트가 autoload 보다 먼저 이 파일을 읽어서 이름으로 못 부른다
 @onready var _frame:       Panel       = $Frame
 @onready var _art_frame:   Panel       = $ArtFrame
 @onready var _corner_tl:   Panel       = $CornerTL
@@ -102,8 +103,17 @@ func _ready() -> void:
 		lm.locale_changed.connect(_on_locale_changed)
 	if _card_res != null:
 		_refresh_from_card_res()
+	for lbl: Label in [_cost_label, _title_label, _desc_label]:
+		_plain[lbl] = [lbl.position, lbl.size, lbl.get_theme_font("font") if lbl.has_theme_font_override("font") else null,
+			lbl.get_theme_constant("line_spacing")]
+	for rect: TextureRect in [_cost_bg, _gem_tr, _type_icon]:
+		_plain[rect] = [rect.position, rect.size, rect.modulate]
+	_face = CardFace.new()
+	add_child(_face)
+	move_child(_face, 0)
 	refresh()
 	_create_glow_rect()
+	set_notify_transform(true)
 
 func _on_locale_changed(_locale: String) -> void:
 	if _card_res != null:
@@ -192,6 +202,8 @@ func set_target_enemy_index(idx: int) -> void:
 		_desc = _build_desc()
 		if _desc_label != null:
 			_desc_label.text = _desc
+			if PixelSprite.enabled and not _laid_for.is_empty():
+				_layout_pixel()
 
 func set_disabled(v: bool) -> void:
 	_disabled = v
@@ -225,20 +237,20 @@ func pulse_cost(on: bool) -> void:
 		_cost_pulse_tween.kill()
 		_cost_pulse_tween = null
 	if not on:
-		if _cost_bg != null: _cost_bg.scale = Vector2.ONE
-		if _cost_label != null: _cost_label.scale = Vector2.ONE
+		_apply_cost_scale(1.0)
 		return
-	if _cost_bg != null:
-		_cost_bg.pivot_offset = _cost_bg.size / 2.0
-	if _cost_label != null:
-		_cost_label.pivot_offset = _cost_label.size / 2.0
 	_cost_pulse_tween = create_tween().set_loops()
 	_cost_pulse_tween.tween_method(_apply_cost_scale, 1.0, 1.35, 0.5).set_trans(Tween.TRANS_SINE)
 	_cost_pulse_tween.tween_method(_apply_cost_scale, 1.35, 1.0, 0.5).set_trans(Tween.TRANS_SINE)
 
 func _apply_cost_scale(s: float) -> void:
-	if _cost_bg != null: _cost_bg.scale = Vector2(s, s)
-	if _cost_label != null: _cost_label.scale = Vector2(s, s)
+	# 도트 앞면은 배율을 거꾸로 걸어 두었으므로 그 배율에 곱하고, 가운데가 제자리에 남게 옮긴다
+	if _cost_home.is_empty():
+		return
+	_cost_bg.scale = Vector2.ONE * s * _orb_scale
+	_cost_bg.position = _cost_home[0] + _cost_bg.size * _orb_scale * (1.0 - s) * 0.5
+	_cost_label.scale = Vector2.ONE * s * _text_scale
+	_cost_label.position = _cost_home[1] + _cost_label.size * _text_scale * (1.0 - s) * 0.5
 
 func _create_glow_rect() -> void:
 	const PAD := 14.0
@@ -338,21 +350,173 @@ func _on_mouse_exited() -> void:
 func refresh() -> void:
 	var hero: String = _hero_key if _HERO_PALETTES.has(_hero_key) else "napoleon"
 	var rarity: String = _rarity_key if _GEM_COLORS.has(_rarity_key) else "common"
-	if _decor_hero != hero or _decor_rarity != rarity:
+	if _decor_hero != hero or _decor_rarity != rarity or _decor_pixel != PixelSprite.enabled:
 		_refresh_decoration(hero, rarity)
 	# Text/cost/damage previews can change without rebuilding immutable ornaments.
 	_cost_label.text = str(_cost)
 	_title_label.text = _card_name
-	LabelUtils.fit_text(_title_label, 15, 10)
 	_desc_label.text = _desc
+	_art_rect.texture = _art_texture
+	_type_icon.texture = _icons.get_card_type_icon(_card_type if _card_type in [1, 2] else 0)
+	_type_icon.texture_filter = _icons.icon_filter(_type_icon.texture)
+	if PixelSprite.enabled:
+		_layout_pixel()
+		return
+	LabelUtils.fit_text(_title_label, 15, 10)
 	# 손패·보상 화면에서 카드는 0.7~1.5배로 그려지므로 설명은 14px부터 시작해 넘칠 때만 줄인다.
 	# 줄바꿈 라벨은 글이 길면 스스로 키가 커지므로 원래 설명 칸 높이(70)를 기준으로 판단한다.
 	LabelUtils.fit_text(_desc_label, 14, 9, -1.0, 70.0)
-	_art_rect.texture = _art_texture
-	match _card_type:
-		1: _type_icon.texture = _TYPE_SKILL
-		2: _type_icon.texture = _TYPE_POWER
-		_: _type_icon.texture = _TYPE_ATTACK
+
+# ── 도트 앞면 ──
+# 글자·틀·구슬은 카드 배율과 상관없이 화면의 실제 픽셀에 맞춰 놓는다. 배율이나 기울기가 바뀌면 멈춘 뒤 다시 놓는다.
+var _face: Control = null
+var _plain := {}            # 노드 → 원래 자리·크기·글꼴 (도트를 껐을 때 되돌린다)
+var _cost_home := []        # 비용 원·숫자의 제자리 (펄스가 되돌아올 곳)
+var _orb_scale := 1.0
+var _text_scale := 1.0      # 비용 숫자의 기본 배율 (펄스가 곱해 쓴다)
+var _laid_for := []         # 마지막으로 놓은 배율·기울기·자리의 소수점
+var _settling := false
+
+## SacredTheme 이 도트 켜고 끄기(Shift+J)를 알릴 때 부른다.
+func dress_pixel() -> void:
+	if _decor_pixel != PixelSprite.enabled:  # 두 번 맞추면 글자가 한 단계 더 줄어든다
+		refresh()
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_TRANSFORM_CHANGED and PixelSprite.enabled and _face != null and not _settling:
+		if _pose() != _laid_for:
+			_settle()
+
+func _pose() -> Array:
+	var xf := get_global_transform()
+	var tilted := absf(xf.get_rotation()) > 0.002
+	return [snappedf(xf.get_scale().x, 0.0005), tilted, Vector2.ZERO if tilted else (xf.origin - xf.origin.floor()).snapped(Vector2(0.02, 0.02))]
+
+func _settle() -> void:
+	_settling = true
+	var last := []
+	while last != _pose():  # 커지는 중에는 그대로 늘려 보이고, 한 프레임 멈추면 다시 놓는다
+		last = _pose()
+		await get_tree().process_frame
+		if not is_inside_tree():
+			break
+	_settling = false
+	if is_inside_tree() and PixelSprite.enabled and _pose() != _laid_for:
+		_layout_pixel()
+
+func _layout_pixel() -> void:
+	_laid_for = _pose()
+	var k: float = maxf(get_global_transform().get_scale().x, 0.05)  # 반올림하지 않은 값이라야 글자가 번지지 않는다
+	var sharp: bool = not _laid_for[1]
+	CardFace.place(_face, Rect2(0, 0, 196, 280), self, k, sharp)
+	_face.k = k
+	_face.queue_redraw()
+	# 구슬과 종류 표시는 점 하나가 화면 2px 이 되는 크기
+	var dots := _orb_dots(29.4, k)
+	_cost_bg.texture = _orb_texture(false, dots)
+	_place_middle(_cost_bg, Vector2(24.5, 24.5), dots * 2.0, k, sharp)
+	_orb_scale = _cost_bg.scale.x
+	dots = _orb_dots(14.0, k)
+	_gem_tr.texture = _orb_texture(true, dots)
+	_place_middle(_gem_tr, Vector2(98.0, 192.5), dots * 2.0, k, sharp)
+	var icon := 16.0 * maxf(1.0, roundf(k))
+	CardFace.place(_type_icon, Rect2(Vector2(182.0, 201.0) - Vector2.ONE * (icon + 2.0) / k, Vector2.ONE * icon / k), self, k, sharp)
+	_type_icon.modulate = Color(1.5, 1.5, 1.5, 0.9)
+	var locale := TranslationServer.get_locale()
+	_fit_label(_cost_label, Rect2(9.8, 9.8, 29.4, 29.4), 17.0, k, sharp, locale)
+	_text_scale = _cost_label.scale.x
+	_cost_home = [_cost_bg.position, _cost_label.position]
+	_fit_label(_title_label, Rect2(43.0, 11.0, 138.0, 28.0), 15.0, k, sharp, locale)
+	_fit_label(_desc_label, Rect2(10.0, 200.0, 176.0, 72.0), 14.0, k, sharp, locale)
+
+func _orb_dots(px: float, k: float) -> int:
+	return maxi(4, roundi(px * k / 2.0))
+
+func _place_middle(node: Control, middle: Vector2, px: float, k: float, sharp: bool) -> void:
+	CardFace.place(node, Rect2(middle - Vector2.ONE * px * 0.5 / k, Vector2.ONE * px / k), self, k, sharp)
+
+func _fit_label(lbl: Label, box: Rect2, want: float, k: float, sharp: bool, locale: String) -> void:
+	var zoom := 1.0 if sharp else 2.0
+	var wrap := lbl == _desc_label
+	var room := (box.size * k).floor()
+	var most := want * k * 1.2 + 0.4
+	var got := []
+	if wrap:
+		got = CardFace.pick(lbl.text, locale, most, room, true, k < 0.9 and locale != "ko")
+	else:
+		# 카드 이름: 한 줄 → 두 줄 → 8px 한 줄
+		got = CardFace.pick(lbl.text, locale, most, room, false, false, 10)
+		if got.is_empty() and lbl == _title_label:
+			var tall := box.grow_individual(0, 3.0, 0, 3.0)
+			got = CardFace.pick(lbl.text, locale, minf(most, 12.0), (tall.size * k).floor(), true, false, 10)
+			if not got.is_empty():
+				wrap = true
+				box = tall
+		if got.is_empty():
+			got = CardFace.pick(lbl.text, locale, most, room, false)
+	if got.is_empty():
+		# 도트로는 안 들어가는 긴 글: 원래 글꼴을 화면 크기에 맞는 가장 큰 크기로
+		_set_plain_font(lbl)
+		if lbl == _title_label:  # 이름은 한 줄로 작게 하느니 두 줄로
+			wrap = true
+			box = box.grow_individual(0, 3.0, 0, 3.0)
+			room = (box.size * k).floor()
+		var f := lbl.get_theme_font("font")
+		var px := maxi(6, int(want * k))
+		var squeeze := func() -> int: return -roundi(px * 0.2) if wrap else 0  # 줄 사이를 좁혀 글자를 키운다
+		while px > 6 and not CardFace.fits(lbl.text, f, px, f.get_height(px) + squeeze.call(), room, wrap):
+			px -= 1
+		got = [f, px, squeeze.call()]
+	else:
+		lbl.add_theme_font_override("font", got[0])
+	lbl.add_theme_font_size_override("font_size", int(got[1] * zoom))
+	lbl.add_theme_constant_override("line_spacing", int(got[2] * zoom))
+	lbl.autowrap_mode = TextServer.AUTOWRAP_WORD if wrap else TextServer.AUTOWRAP_OFF
+	lbl.clip_text = true  # 줄바꿈 라벨이 옛 글자 크기로 잰 키를 고집하지 않게 한다
+	lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	# 배율을 거꾸로 건 자리는 소수점 끝이 어긋나 부드러운 필터로는 번진다
+	lbl.texture_filter = TEXTURE_FILTER_NEAREST if sharp and lbl.get_theme_font("font").has_meta("_px") else TEXTURE_FILTER_PARENT_NODE
+	# 라벨은 칸을 조금이라도 넘는 줄을 통째로 숨기므로 위아래로 여유를 둔다
+	CardFace.place(lbl, box.grow_individual(0, 6.0 / k, 0, 6.0 / k) if wrap else box, self, k, sharp, zoom)
+	# 가운데 맞춤이 반 픽셀에 걸리면 글자가 번지므로 남는 높이를 짝수로 맞춘다
+	var lines := maxi(1, lbl.get_line_count())
+	var spare := int(lbl.size.y) - lines * lbl.get_line_height() - (lines - 1) * int(got[2] * zoom)
+	if spare % 2 != 0:
+		lbl.size.y += 1.0
+
+func _set_plain_font(lbl: Label) -> void:
+	if _plain[lbl][2] != null:
+		lbl.add_theme_font_override("font", _plain[lbl][2])
+	else:
+		lbl.remove_theme_font_override("font")
+
+# 도트 앞면과 원래 앞면을 바꿔 보인다.
+func _show_pixel(on: bool) -> void:
+	_face.visible = on
+	for part: String in ["Frame", "ShadowOverlay", "InnerRule", "CornerTL", "CornerTR", "CornerBL", "CornerBR", "ArtFrame", "LineL", "LineR"]:
+		(get_node(part) as CanvasItem).visible = not on
+	if on:
+		return
+	_laid_for = []
+	_orb_scale = 1.0
+	_text_scale = 1.0
+	for node: Control in _plain:
+		node.scale = Vector2.ONE
+		if node is Label:
+			_set_plain_font(node)
+			node.clip_text = node == _title_label
+			node.autowrap_mode = TextServer.AUTOWRAP_WORD if node == _desc_label else TextServer.AUTOWRAP_OFF
+			node.texture_filter = TEXTURE_FILTER_PARENT_NODE
+			node.add_theme_constant_override("line_spacing", _plain[node][3])
+		else:
+			node.modulate = _plain[node][2]
+	_cost_label.add_theme_font_size_override("font_size", 17)
+	_title_label.add_theme_font_size_override("font_size", 15)
+	_desc_label.add_theme_font_size_override("font_size", 14)
+	for node: Control in _plain:  # 글자 크기를 되돌린 뒤라야 칸이 큰 글자에 밀려 늘어나지 않는다
+		node.position = _plain[node][0]
+		node.size = _plain[node][1]
+	_cost_home = [_cost_bg.position, _cost_label.position]
 
 func _refresh_decoration(hero: String, rarity: String) -> void:
 	var pal: Dictionary = _HERO_PALETTES.get(_hero_key, _HERO_PALETTES["napoleon"])
@@ -376,23 +540,37 @@ func _refresh_decoration(hero: String, rarity: String) -> void:
 	# Gem 라인 fade 색
 	_apply_line_color(_line_l, frame_col, true)
 	_apply_line_color(_line_r, frame_col, false)
-	# Cost circle — highlight_strength 0.25 (HTML rgba alpha 0.18 매칭)
-	if not _cost_texture_cache.has(hero):
-		_cost_texture_cache[hero] = _make_circle_texture(
-			Color(0.96, 0.94, 0.90, 1.0), Color("#070710"), Color("#070710"),
-			frame_col, 0.04, 64, 0.25
-		)
-	_cost_bg.texture = _cost_texture_cache[hero]
-	# Gem — highlight_strength 0.65 (보석 highlight 보이되 과하지 않게)
-	var col: Dictionary = _GEM_COLORS.get(_rarity_key, _GEM_COLORS["common"])
-	var gem_key := hero + "/" + rarity
-	if not _gem_texture_cache.has(gem_key):
-		_gem_texture_cache[gem_key] = _make_circle_texture(
-			col["hi"], col["mid"], col["lo"], frame_col, 0.08, 64, 0.65
-		)
-	_gem_tr.texture = _gem_texture_cache[gem_key]
 	_decor_hero = hero
+	_decor_pixel = PixelSprite.enabled
 	_decor_rarity = rarity
+	_cost_bg.texture = _orb_texture(false, 15)
+	_gem_tr.texture = _orb_texture(true, 7)
+	if _decor_pixel:
+		var box := fsb.duplicate() as StyleBoxFlat
+		box.shadow_offset = Vector2(0, 6)
+		_face.frame_box = box
+		_face.tint = frame_col
+	_show_pixel(_decor_pixel)
+	for orb: TextureRect in [_cost_bg, _gem_tr]:
+		orb.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST if _decor_pixel else CanvasItem.TEXTURE_FILTER_PARENT_NODE
+
+# 비용 원(gem=false)·희귀도 보석 그림. 도트일 때는 가로 점 수마다 따로 만든다.
+func _orb_texture(gem: bool, dots: int) -> ImageTexture:
+	var ring: Color = _HERO_PALETTES[_decor_hero]["frame"]
+	var look := "/px%d" % dots if PixelSprite.enabled else ""
+	if gem:
+		var key := _decor_hero + "/" + _decor_rarity + look
+		if not _gem_texture_cache.has(key):
+			var col: Dictionary = _GEM_COLORS[_decor_rarity]
+			# highlight_strength 0.65 (보석 highlight 보이되 과하지 않게)
+			_gem_texture_cache[key] = _make_circle_texture(col["hi"], col["mid"], col["lo"], ring, 0.08, 64, 0.65, dots)
+		return _gem_texture_cache[key]
+	if not _cost_texture_cache.has(_decor_hero + look):
+		# highlight_strength 0.25 (HTML rgba alpha 0.18 매칭). 도트는 숫자를 가리지 않게 반짝임을 줄인다
+		_cost_texture_cache[_decor_hero + look] = _make_circle_texture(
+			Color(0.96, 0.94, 0.90, 1.0), Color("#070710"), Color("#070710"),
+			ring, 0.04, 64, 0.06 if look != "" else 0.25, dots)
+	return _cost_texture_cache[_decor_hero + look]
 
 func _apply_line_color(rect: TextureRect, fc: Color, _left_side: bool) -> void:
 	# 라인 RGB 만 영웅별 교체 — tscn 의 alpha (fade 방향) / offsets / width 유지.
@@ -418,10 +596,12 @@ func _apply_line_color(rect: TextureRect, fc: Color, _left_side: bool) -> void:
 @warning_ignore("shadowed_variable_base_class")
 func _make_circle_texture(hi: Color, mid: Color, lo: Color, ring: Color,
 		ring_width_ratio: float = 0.08, size: int = 64,
-		highlight_strength: float = 0.65) -> ImageTexture:
+		highlight_strength: float = 0.65, dots: int = 7) -> ImageTexture:
 	# highlight_strength: 0 = highlight 없음 (hi → mid 완전 동일), 1 = full hi.
 	# HTML 의 hi 알파 / 강도 매핑 — cost rgba(...,0.18) ≈ 0.25, gem solid ≈ 0.65.
 	var soft_hi := mid.lerp(hi, highlight_strength)
+	if PixelSprite.enabled:
+		return _icons.dot_circle(soft_hi, mid, lo, ring, dots)
 	var img := Image.create(size, size, false, Image.FORMAT_RGBA8)
 	img.fill(Color(0, 0, 0, 0))
 	var s := float(size)

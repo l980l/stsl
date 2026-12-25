@@ -265,7 +265,7 @@ func _build_choice_card(row: HBoxContainer, idx: int, choice: Resource) -> void:
 	var accent := ColorRect.new()
 	accent.color = SacredPalette.BRASS_400
 	accent.set_anchors_preset(Control.PRESET_LEFT_WIDE)
-	accent.offset_right = 3.0
+	accent.offset_right = 4.0 if IconUtils.PixelSprite.enabled else 3.0
 	accent.modulate.a = 0.0
 	card.add_child(accent)
 
@@ -273,6 +273,9 @@ func _build_choice_card(row: HBoxContainer, idx: int, choice: Resource) -> void:
 	var inner := HBoxContainer.new()
 	inner.add_theme_constant_override("separation", 0)
 	inner.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	if IconUtils.PixelSprite.enabled:  # 세로선이 2px 테두리를 덮지 않게
+		inner.offset_top = 2.0
+		inner.offset_bottom = -2.0
 	card.add_child(inner)
 
 	# 로마 숫자 영역
@@ -293,7 +296,7 @@ func _build_choice_card(row: HBoxContainer, idx: int, choice: Resource) -> void:
 	# 세로 구분선
 	var vdiv := ColorRect.new()
 	vdiv.color = SacredPalette.BRASS_700
-	vdiv.custom_minimum_size = Vector2(1.0, 0.0)
+	vdiv.custom_minimum_size = Vector2(2.0 if IconUtils.PixelSprite.enabled else 1.0, 0.0)
 	vdiv.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	inner.add_child(vdiv)
 
@@ -341,8 +344,10 @@ func _build_choice_card(row: HBoxContainer, idx: int, choice: Resource) -> void:
 	var tags := _cost_tags(choice)
 	if not tags.is_empty():
 		var mono_font := SacredTheme.font_for_file("SpaceMono-Regular.ttf")
-		var tag_row := HBoxContainer.new()
-		tag_row.add_theme_constant_override("separation", 6)
+		# 도트 글자가 넓어 긴 언어에서는 태그를 다음 줄로 넘긴다
+		var tag_row: Container = HFlowContainer.new() if IconUtils.PixelSprite.enabled else HBoxContainer.new()
+		for sep in ["separation", "h_separation", "v_separation"]:
+			tag_row.add_theme_constant_override(sep, 6)
 		content.add_child(tag_row)
 		for tag in tags:
 			var t := Label.new()

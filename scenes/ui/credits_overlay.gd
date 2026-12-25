@@ -3,6 +3,8 @@
 # 코드로 직접 빌드 (settings_overlay 의 패널/팝업 패턴을 따름). 닫으면 queue_free.
 extends CanvasLayer
 
+const DotGlyph := preload("res://scenes/ui/dot_glyph.gd")
+
 const PANEL_W := 720.0
 const PANEL_H := 824.0
 
@@ -14,8 +16,8 @@ const _AI_IMGEDIT   := "Qwen Image Edit"
 const _AI_SFX       := "Stable Audio Open 1.0"
 const _AI_VFXUI     := "Claude"
 const _AI_TRANSLATE := "Claude & Gemini"
-# 번들 폰트 — 모두 SIL Open Font License (Latin·KO·JA·ZH·EL, 변형 통합 표기)
-const _FONTS := "Cinzel, Cinzel Decorative, IM Fell English, Inter, Space Mono, Pretendard, Hahmlet, Gowun Batang, D2Coding, Noto Sans JP, Hina Mincho, Zen Old Mincho, HackGen, Noto Sans SC, Noto Sans TC, Source Han Serif, LXGW WenKai, Sarasa Mono, Cormorant Garamond, EB Garamond, GFS Didot, JetBrains Mono — SIL OFL"
+# 번들 폰트 — 모두 SIL Open Font License (Latin·KO·JA·ZH·EL·도트, 변형 통합 표기)
+const _FONTS := "Cinzel, Cinzel Decorative, IM Fell English, Inter, Space Mono, Pretendard, Hahmlet, Gowun Batang, D2Coding, Noto Sans JP, Hina Mincho, Zen Old Mincho, HackGen, Noto Sans SC, Noto Sans TC, Source Han Serif, LXGW WenKai, Sarasa Mono, Cormorant Garamond, EB Garamond, GFS Didot, JetBrains Mono, Galmuri, Fusion Pixel, GNU Unifont — SIL OFL"
 # [작품명(고유명사·비번역), 영감받은 부분 i18n 키]
 const _INSPIRED := [
 	["Slay the Spire", "ui.credits.inspired.sts"],
@@ -103,6 +105,7 @@ func _build() -> void:
 	btn_close.offset_bottom = 54.0
 	btn_close.pressed.connect(close)
 	_panel.add_child(btn_close)
+	DotGlyph.dress(btn_close, DotGlyph.CLOSE, "")
 
 	# 타이틀 하단 구분선
 	var line := TextureRect.new()

@@ -3,6 +3,7 @@
 # 색감은 SacredPalette 유지. 호버 시 행 = 황동 테두리 + 본 강조.
 extends Node2D
 
+const PixelSprite := preload("res://characters/pixel_sprite.gd")
 const PixelBackdrop := preload("res://scenes/components/pixel_backdrop.gd")
 const CreditsOverlay := preload("res://scenes/ui/credits_overlay.gd")
 const CodexOverlayScene := preload("res://scenes/ui/codex_scene.tscn")
@@ -83,6 +84,8 @@ func _build_ui() -> void:
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	title.text = tr("ui.main_menu.title")
 	left.add_child(title)
+	title.set_meta("_px_redo", _dress_title.bind(title))  # Shift+J 로 모양을 바꾸면 다시 부른다
+	_dress_title(title)
 
 	var brass_rule := ColorRect.new()
 	brass_rule.color = P.BRASS_600
@@ -122,6 +125,37 @@ func _build_ui() -> void:
 	_add_ledger_row(rows, "%02d" % idx, tr("tutorial.menu.entry"), "", false, _on_tutorial); idx += 1
 	_add_ledger_row(rows, "%02d" % idx, tr("ui.main_menu.credits"), "", false, _on_credits); idx += 1
 	_add_ledger_row(rows, "%02d" % idx, tr("ui.main_menu.quit"), "", false, _on_quit)
+
+# 워드마크 — 도트 글꼴을 120px 로 키우면 점이 10px 라 본문과 따로 논다.
+# 원래 제목 글꼴을 작은 크기로 도트로 찍어 4배(점 4px)로 키운다.
+const TITLE_DOT := 4
+
+func _dress_title(title: Label) -> void:
+	title.label_settings = null
+	title.texture_filter = CanvasItem.TEXTURE_FILTER_PARENT_NODE
+	if not PixelSprite.enabled:
+		return
+	var src := SacredTheme.theme.get_font("font", "TitleLabel")
+	if src is FontVariation:
+		src = src.base_font
+	if not (src is FontFile):
+		return
+	var dots := FontFile.new()
+	dots.data = (src as FontFile).data
+	dots.antialiasing = TextServer.FONT_ANTIALIASING_NONE
+	dots.hinting = TextServer.HINTING_NONE
+	dots.subpixel_positioning = TextServer.SUBPIXEL_POSITIONING_DISABLED
+	dots.fixed_size = 120 / TITLE_DOT
+	dots.fixed_size_scale_mode = TextServer.FIXED_SIZE_SCALE_INTEGER_ONLY
+	if (src as FontFile).resource_path.contains("Cinzel"):
+		dots.set_embolden(0, 0.3)  # 획이 한 점보다 얇아 O 윗부분이 끊긴다
+	var look := LabelSettings.new()
+	look.font = dots
+	look.font_size = 120
+	look.font_color = SacredPalette.BRASS_300
+	look.line_spacing = -8
+	title.label_settings = look
+	title.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 
 # 도감 메타 — 카드 수집 진행도 (보유 / 전체)
 func _codex_meta() -> String:
@@ -211,7 +245,7 @@ func _add_ledger_row(parent: VBoxContainer, num_str: String, label_text: String,
 	rule.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_child(rule)
 	rule.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
-	rule.offset_top = -1.0
+	rule.offset_top = -2.0 if PixelSprite.enabled else -1.0
 	rule.offset_bottom = 0.0
 
 	row.mouse_entered.connect(func() -> void:

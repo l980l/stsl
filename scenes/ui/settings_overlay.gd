@@ -1,6 +1,9 @@
 # scenes/ui/settings_overlay.gd
 extends CanvasLayer
 
+const PixelSprite := preload("res://characters/pixel_sprite.gd")
+const DotGlyph := preload("res://scenes/ui/dot_glyph.gd")
+
 @onready var _lang_opt:     OptionButton = $Panel/LangOpt
 @onready var _title_lbl:    Label        = $Panel/Title
 @onready var _lang_lbl:     Label        = $Panel/LangLbl
@@ -72,6 +75,7 @@ func _ready() -> void:
 	_btn_close.alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_btn_close.add_theme_font_size_override("font_size", 20)
 	_btn_close.custom_minimum_size = Vector2(40, 40)
+	DotGlyph.dress(_btn_close, DotGlyph.CLOSE, "")
 	_btn_close.pressed.connect(close)
 
 	_btn_defaults.theme_type_variation = "VowButton"
@@ -363,6 +367,13 @@ func _apply_seg_style(btn: Button, is_active: bool) -> void:
 
 # ─── 탭 패널 컨텐츠 ───
 
+# 조절 칸이 시작하는 x. 도트 글꼴은 넓어서 독일어·포르투갈어 이름이 칸 밑으로 들어가므로 오른쪽 빈자리로 옮긴다.
+func _col_x() -> float:
+	return 244.0 if PixelSprite.enabled else 180.0
+
+func _col_right() -> float:
+	return 568.0 if PixelSprite.enabled else 520.0
+
 func _build_sound_panel() -> void:
 	var p := _tab_panels["sound"] as Control
 	for i in _AUDIO_BUSES.size():
@@ -375,7 +386,7 @@ func _build_sound_panel() -> void:
 		lbl.theme_type_variation = "SubLabel"
 		lbl.offset_left   = 32.0
 		lbl.offset_top    = row_y
-		lbl.offset_right  = 170.0
+		lbl.offset_right  = _col_x() - 10.0
 		lbl.offset_bottom = row_y + 36.0
 		p.add_child(lbl)
 		LabelUtils.fit_text(lbl, 16, SacredTheme.FS_SMALL)
@@ -385,7 +396,7 @@ func _build_sound_panel() -> void:
 		slider.max_value = 1.0
 		slider.step      = 0.01
 		slider.value     = AudioManager.get_bus_volume(bkey)
-		slider.offset_left   = 180.0
+		slider.offset_left   = _col_x()
 		slider.offset_top    = row_y + 8.0
 		slider.offset_right  = 520.0
 		slider.offset_bottom = row_y + 36.0
@@ -404,6 +415,11 @@ func _build_sound_panel() -> void:
 		val_lbl.offset_bottom = row_y + 36.0
 		p.add_child(val_lbl)
 		_volume_labels[bkey] = val_lbl
+		if PixelSprite.enabled:  # 이름·막대·숫자를 한 줄에 맞춘다
+			for l: Label in [lbl, val_lbl]:
+				l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+				l.offset_top = row_y + 4.0
+				l.offset_bottom = row_y + 40.0
 
 func _build_graphics_panel() -> void:
 	var p := _tab_panels["graphics"] as Control
@@ -499,15 +515,15 @@ func _build_seg_row(parent: Control, mono: Font, row_y: float, label_text: Strin
 	lbl.theme_type_variation = "SubLabel"
 	lbl.offset_left   = 32.0
 	lbl.offset_top    = row_y
-	lbl.offset_right  = 170.0
+	lbl.offset_right  = _col_x() - 10.0
 	lbl.offset_bottom = row_y + 36.0
 	parent.add_child(lbl)
 	LabelUtils.fit_text(lbl, 16, SacredTheme.FS_SMALL)
 
 	var seg_box := HBoxContainer.new()
-	seg_box.offset_left   = 180.0
+	seg_box.offset_left   = _col_x()
 	seg_box.offset_top    = row_y
-	seg_box.offset_right  = 520.0
+	seg_box.offset_right  = _col_right()
 	seg_box.offset_bottom = row_y + 30.0
 	seg_box.add_theme_constant_override("separation", 0)
 	parent.add_child(seg_box)
@@ -581,16 +597,16 @@ func _build_option_row(parent: Control, row_y: float, label_text: String,
 	lbl.theme_type_variation = "SubLabel"
 	lbl.offset_left   = 32.0
 	lbl.offset_top    = row_y
-	lbl.offset_right  = 170.0
+	lbl.offset_right  = _col_x() - 10.0
 	lbl.offset_bottom = row_y + 36.0
 	parent.add_child(lbl)
 	LabelUtils.fit_text(lbl, 16, SacredTheme.FS_SMALL)
 
 	# 메인 버튼 (닫힌 상태에서 표시)
 	var main_btn := Button.new()
-	main_btn.offset_left   = 180.0
+	main_btn.offset_left   = _col_x()
 	main_btn.offset_top    = row_y - 2.0
-	main_btn.offset_right  = 520.0
+	main_btn.offset_right  = _col_right()
 	main_btn.offset_bottom = row_y + 38.0
 	main_btn.focus_mode = Control.FOCUS_NONE
 	main_btn.text = label_map.get(current_key, current_key)
@@ -631,9 +647,9 @@ func _build_option_row(parent: Control, row_y: float, label_text: String,
 	# 드롭다운 패널 (메인 버튼 클릭 시 표시) — 동일 parent 안에서 z_index 로 위로 끌어올림
 	var dropdown := PanelContainer.new()
 	dropdown.visible = false
-	dropdown.offset_left   = 180.0
+	dropdown.offset_left   = _col_x()
 	dropdown.offset_top    = row_y + 38.0
-	dropdown.offset_right  = 520.0
+	dropdown.offset_right  = _col_right()
 	dropdown.offset_bottom = row_y + 38.0 + keys.size() * 32.0 + 4.0
 	dropdown.z_index = 10
 	dropdown.mouse_filter = Control.MOUSE_FILTER_STOP
@@ -704,15 +720,15 @@ func _build_cursor_seg_row(parent: Control, mono: Font, row_y: float) -> void:
 	lbl.theme_type_variation = "SubLabel"
 	lbl.offset_left   = 32.0
 	lbl.offset_top    = row_y
-	lbl.offset_right  = 170.0
+	lbl.offset_right  = _col_x() - 10.0
 	lbl.offset_bottom = row_y + 36.0
 	parent.add_child(lbl)
 	LabelUtils.fit_text(lbl, 16, SacredTheme.FS_SMALL)
 
 	var seg_box := HBoxContainer.new()
-	seg_box.offset_left   = 180.0
+	seg_box.offset_left   = _col_x()
 	seg_box.offset_top    = row_y
-	seg_box.offset_right  = 520.0
+	seg_box.offset_right  = _col_right()
 	seg_box.offset_bottom = row_y + 30.0
 	seg_box.add_theme_constant_override("separation", 0)
 	parent.add_child(seg_box)
@@ -835,6 +851,8 @@ func _style_slider(slider: HSlider) -> void:
 	slider.add_theme_stylebox_override("grabber_area", fill)
 
 	slider.add_theme_constant_override("grabber_offset", 0)
+	if PixelSprite.enabled:
+		return  # 손잡이는 테마의 도트 그림(knob)
 	slider.add_theme_icon_override("grabber",           _make_grabber_icon())
 	slider.add_theme_icon_override("grabber_highlight", _make_grabber_icon(true))
 

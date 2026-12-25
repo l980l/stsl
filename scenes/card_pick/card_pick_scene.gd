@@ -122,7 +122,7 @@ func _build_tally(cx: float) -> void:
 		{"key": "ui.reward.tally.damage", "val": str(GameManager.last_battle_damage)},
 		{"key": "ui.reward.tally.gold",   "val": "+ %d" % GameManager.last_battle_gold},
 	]
-	var box_w: float = 190.0
+	var box_w: float = 240.0 if IconUtils.PixelSprite.enabled else 190.0  # 도트 글자가 더 넓다
 	var box_h: float = 62.0
 	var gap: float = 28.0
 	var total_w: float = box_w * 3.0 + gap * 2.0
@@ -315,7 +315,13 @@ func _build_card_grid(cx: float) -> void:
 			halo_lbl.text = tr("ui.reward.archetype_owned") % [tally["label"], tally["owned"]]
 			halo_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 			halo_lbl.add_theme_font_size_override("font_size", SacredTheme.FS_TEXT)
-			LabelUtils.fit_text(halo_lbl, SacredTheme.FS_TEXT, SacredTheme.FS_SMALL, cell_w - 16.0)
+			if IconUtils.PixelSprite.enabled:
+				# 긴 말은 줄이지 않고 두 줄로
+				halo_lbl.position.y = 4.0
+				halo_lbl.size.y = 48.0
+				halo_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			else:
+				LabelUtils.fit_text(halo_lbl, SacredTheme.FS_TEXT, SacredTheme.FS_SMALL, cell_w - 16.0)
 
 		var wrapper := Control.new()
 		wrapper.custom_minimum_size = Vector2(scaled_w, scaled_h)

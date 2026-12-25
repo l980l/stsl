@@ -2,7 +2,7 @@
 extends Node
 
 const PixelSprite := preload("res://characters/pixel_sprite.gd")
-const _SHORTCUT_TEXT = "── 전투 전용 ──\n[Shift+Q]  전투 즉시 승리\n[Shift+I]  무적 토글 (영웅 피해 차단)\n[Shift+E]  무한 코스트 토글\n[Shift+D]  카드 1장 드로우\n[Shift+H]  HP 설정 → 적/영웅 클릭\n[Shift+G]  그리드 토글\n[Shift+O]  더미 몬스터 추가\n[Shift+S]  더미 소환수 추가 (1번 영웅)\n[Shift+K]  마우스 위치로 킬캠 줌인/줌아웃\n── 전체 공통 ──\n[Shift+T]  번역 키 표시 토글\n[Shift+B]  영웅 HP 조정\n[Shift+W]  현재 챕터 즉시 클리어\n[Shift+F]  현재 Act 클리어 → 다음 Act 진입\n[Shift+P]  파티에 영웅 추가\n[Shift+A]  카드 추가 창\n[Shift+R]  덱 편집기 (카드 제거)\n[Shift+U]  카드 강화\n[Shift+N]  영웅 즉시 해금 창\n[Shift+L]  렐릭 추가 창\n[Shift+X]  렐릭 제거 창\n[Shift+Y]  배경 sprite/캐릭터 박스+xyz 오버레이\n[Shift+J]  픽셀 그림 ↔ 옛 일러스트\n[Shift+C]  목록 고정/해제\n── 씬 이동 ──\n[Shift+M]  몬스터 선택 전투\n[Shift+V]  이벤트 씬 입장\n[Space+S]  상점 즉시 입장\n[Space+G]  골드 추가 창\n[Space+L]  레이블 렉트 표시 토글\n[Space+B]  버튼 렉트 표시 토글\n[Space+R]  휴식 씬 입장\n[Space+P]  프레임 스파이크 프로파일러 토글\n[Space+1]  픽셀 시범 전투 (연습 판, 저장 안 됨)\n[Space+2]  픽셀 시범 보스 (연습 판, 저장 안 됨)\n[Space+3]  픽셀 영웅 전투 — 이순신·클레오파트라·잔 다르크 (연습 판)\n[Space+4]  픽셀 영웅 전투 — 칭기즈 칸·무사시·나폴레옹 (연습 판)"
+const _SHORTCUT_TEXT = "── 전투 전용 ──\n[Shift+Q]  전투 즉시 승리\n[Shift+I]  무적 토글 (영웅 피해 차단)\n[Shift+E]  무한 코스트 토글\n[Shift+D]  카드 1장 드로우\n[Shift+H]  HP 설정 → 적/영웅 클릭\n[Shift+G]  그리드 토글\n[Shift+O]  더미 몬스터 추가\n[Shift+S]  더미 소환수 추가 (1번 영웅)\n[Shift+K]  마우스 위치로 킬캠 줌인/줌아웃\n── 전체 공통 ──\n[Shift+T]  번역 키 표시 토글\n[Shift+B]  영웅 HP 조정\n[Shift+W]  현재 챕터 즉시 클리어\n[Shift+F]  현재 Act 클리어 → 다음 Act 진입\n[Shift+P]  파티에 영웅 추가\n[Shift+A]  카드 추가 창\n[Shift+R]  덱 편집기 (카드 제거)\n[Shift+U]  카드 강화\n[Shift+N]  영웅 즉시 해금 창\n[Shift+L]  렐릭 추가 창\n[Shift+X]  렐릭 제거 창\n[Shift+Y]  배경 sprite/캐릭터 박스+xyz 오버레이\n[Shift+J]  픽셀 그림 ↔ 옛 일러스트\n[Shift+C]  목록 고정/해제\n── 씬 이동 ──\n[Shift+M]  몬스터 선택 전투\n[Shift+V]  이벤트 씬 입장\n[Space+S]  상점 즉시 입장\n[Space+G]  골드 추가 창\n[Space+L]  레이블 렉트 표시 토글\n[Space+B]  버튼 렉트 표시 토글\n[Space+R]  휴식 씬 입장\n[Space+P]  프레임 스파이크 프로파일러 토글\n[Space+1]  픽셀 시범 전투 (연습 판, 저장 안 됨)\n[Space+2]  픽셀 시범 보스 (연습 판, 저장 안 됨)\n[Space+3]  픽셀 영웅 전투 — 이순신·클레오파트라·잔 다르크 (연습 판)\n[Space+4]  픽셀 영웅 전투 — 칭기즈 칸·무사시·나폴레옹 (연습 판)\n[Space+5]  병사 전투 — 나폴레옹·이순신·칭기즈 칸, 병사 셋씩 (연습 판)"
 
 var _pinned_label: Label = null
 var _hover_lbl: Label = null
@@ -118,6 +118,13 @@ func _unhandled_key_input(event: InputEvent) -> void:
 				return
 			KEY_4:
 				_start_pixel_pilot(["satyr", "ice_wolf", "snake"], ["genghis_khan", "musashi", "napoleon"])
+				return
+			KEY_5:  # 병사 부리는 세 영웅, 병사 셋씩
+				BattleManager.battle_started.connect(func() -> void:
+					for id in ["napoleon", "yi_sun_sin", "genghis_khan"]:
+						for i in 3:
+							BattleManager.debug_add_dummy_token(id), CONNECT_ONE_SHOT)
+				_start_pixel_pilot(["satyr", "ice_wolf", "snake"], ["napoleon", "yi_sun_sin", "genghis_khan"])
 				return
 	if not event.shift_pressed:
 		return
@@ -444,7 +451,7 @@ func _open_monster_pick_dialog() -> void:
 		GameManager._request_scene("res://scenes/battle/battle_scene.tscn")
 	)
 
-# ── 픽셀 시범 전투 (Space+1 ~ Space+4) ───────────────
+# ── 픽셀 시범 전투 (Space+1 ~ Space+5) ───────────────
 # 연습 판을 새로 시작하고 렐릭 몇 개를 준다. 저장된 판은 그대로라 첫 화면에서 이어할 수 있다.
 func _start_pixel_pilot(names: Array, heroes: Array = ["napoleon"]) -> void:
 	GameManager.start_run(heroes[0], 1, true)

@@ -139,6 +139,8 @@ def main():
     glyph("ui", "arrow_chevron", (34, 18), (255, 255, 255), (255, 255, 255))
     glyph("toast", "victory", 48, (255, 227, 122), (224, 153, 31), disc=True)
     glyph("toast", "defeat", 48, (217, 59, 64), (158, 158, 168), disc=True)
+    for n in names("card"):  # 카드 종류 표시. 글 뒤에 옅게 깔려 원본처럼 회색으로 둔다
+        glyph("card", n, 16, (128, 128, 138), (88, 88, 98))
     crest("chapter1_crest")
     crest("chapter2_crest")
     print(f"손으로 찍은 것 {build_letter_icons()}개, 모두 {len(list((OUT / 'icons').rglob('*.png')))}개")

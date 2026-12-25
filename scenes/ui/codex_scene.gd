@@ -6,6 +6,7 @@
 # 필터/정렬/그룹/검색 상태는 static 으로 세션 내 유지 (탭별 독립, 다시 열어도 보존).
 extends CanvasLayer
 
+const DotGlyph := preload("res://scenes/ui/dot_glyph.gd")
 const PixelBackdrop := preload("res://scenes/components/pixel_backdrop.gd")
 const PixelSprite := preload("res://characters/pixel_sprite.gd")
 const CARD_SCENE := preload("res://scenes/card/card_scene_v2.tscn")
@@ -238,6 +239,9 @@ func _apply_grayscale(root: CanvasItem) -> void:
 func _set_use_parent_mat(node: Node) -> void:
 	for c in node.get_children():
 		if c is CanvasItem:
+			# 카드 뒤의 빛(자기 셰이더로 투명해지는 네모)까지 흑백 재질로 바꾸면 회색 판이 된다
+			if c.material != null and not c.has_meta("_px_grad"):
+				continue
 			c.use_parent_material = true
 			_set_use_parent_mat(c)
 
@@ -252,6 +256,8 @@ func _make_gem_tex(rarity_key: String) -> ImageTexture:
 	var lo: Color = col["lo"]
 	var ring: Color = lo
 	var soft_hi := mid.lerp(hi, 0.65)
+	if IconUtils.PixelSprite.enabled:
+		return IconUtils.dot_circle(soft_hi, mid, lo, ring, 10)
 	var size := 64
 	var img := Image.create(size, size, false, Image.FORMAT_RGBA8)
 	img.fill(Color(0, 0, 0, 0))
@@ -418,6 +424,7 @@ func _build_header() -> Control:
 	back.theme_type_variation = "VowButton"
 	back.text = "‹  " + tr("ui.codex.back")
 	back.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	DotGlyph.dress(back, DotGlyph.BACK, tr("ui.codex.back"))
 	back.pressed.connect(_on_back)
 	SacredTheme.animate_button(back)
 	left_wrap.add_child(back)
@@ -468,7 +475,7 @@ func _build_header() -> Control:
 	tally.add_child(tlbl)
 	var bar_bg := ColorRect.new()
 	bar_bg.color = P.INK_600
-	bar_bg.custom_minimum_size = Vector2(168, 3)
+	bar_bg.custom_minimum_size = Vector2(168, 4 if PixelSprite.enabled else 3)
 	_tally_bar = ColorRect.new()
 	_tally_bar.color = P.BRASS_400
 	_tally_bar.set_anchors_and_offsets_preset(Control.PRESET_LEFT_WIDE)
@@ -575,7 +582,7 @@ func _build_card_facets(rail: VBoxContainer) -> void:
 	rail.add_child(_facet_head(tr("ui.codex.facet.type")))
 	var type_box := _chip_flow()
 	for i in TYPE_KEYS.size():
-		var ticon := load("res://assets/art/cards/cardtypes/card_type_%s.png" % TYPE_KEYS[i]) as Texture2D
+		var ticon := IconUtils.get_card_type_icon(i)
 		type_box.add_child(_make_chip(tr("card_type.%s.name" % TYPE_KEYS[i]), _f_type, i, SacredPalette.BRASS_500, false, ticon))
 	rail.add_child(type_box)
 
@@ -856,6 +863,8 @@ func _make_search_edit() -> LineEdit:
 	_search_edit.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_search_edit.add_theme_font_size_override("font_size", _fs(11))
 	_search_edit.clear_button_enabled = true
+	if PixelSprite.enabled:
+		_search_edit.add_theme_icon_override("clear", DotGlyph.texture(DotGlyph.CLOSE))
 	_search_edit.keep_editing_on_text_submit = true  # 엔터 후에도 포커스 유지 → 이어서 입력
 	_search_edit.caret_blink = true                   # 포커스 시 커서 깜빡임
 	var normal := StyleBoxFlat.new()
@@ -916,6 +925,10 @@ func _make_chip(label: String, target: Array, value, accent: Color = SacredPalet
 	normal.set_content_margin(SIDE_RIGHT, 10)
 	normal.set_content_margin(SIDE_TOP, 6)
 	normal.set_content_margin(SIDE_BOTTOM, 6)
+	if icon != null and IconUtils.PixelSprite.enabled:
+		b.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		if IconUtils.is_pixel_icon(icon):
+			normal.set_content_margin_all(4)  # 16점 그림이 2배(32)로 들어가게
 	var pressed := normal.duplicate() as StyleBoxFlat
 	pressed.bg_color = Color(accent.r, accent.g, accent.b, 0.18)
 	pressed.border_color = accent
@@ -937,10 +950,13 @@ func _make_chip(label: String, target: Array, value, accent: Color = SacredPalet
 	_all_chips.append(b)
 	return b
 
+func _line_h() -> float:
+	return 2.0 if PixelSprite.enabled else 1.0
+
 func _add_h_line(parent: Control) -> void:
 	var line := ColorRect.new()
 	line.color = SacredPalette.BRASS_700
-	line.custom_minimum_size = Vector2(0, 1)
+	line.custom_minimum_size = Vector2(0, _line_h())
 	parent.add_child(line)
 
 # ─────────────────────────── 툴바 핸들러 ───────────────────────────
@@ -1136,7 +1152,7 @@ func _group_header(gid: String, items: Array) -> Control:
 
 	var crest := ColorRect.new()
 	crest.color = accent
-	crest.custom_minimum_size = Vector2(9, 9)
+	crest.custom_minimum_size = Vector2(10, 10) if PixelSprite.enabled else Vector2(9, 9)
 	crest.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	row.add_child(crest)
 
@@ -1166,7 +1182,7 @@ func _group_header(gid: String, items: Array) -> Control:
 	box.add_child(row)
 	var ln := ColorRect.new()
 	ln.color = Color(accent.r, accent.g, accent.b, 0.26)
-	ln.custom_minimum_size = Vector2(0, 1)
+	ln.custom_minimum_size = Vector2(0, _line_h())
 	box.add_child(ln)
 	return box
 
@@ -1181,6 +1197,8 @@ func _grid_of(cards: Array) -> Control:
 # 셀 — 한 번만 인스턴스화해 캐시. 정렬/필터 재렌더 시 재사용.
 func _get_cell(item) -> Control:
 	var key: String = _item_key(item)
+	if _tab == "monster":
+		key += "|%d" % int(item.grade)  # 이름이 같은 일반·엘리트 케르베로스가 한 칸을 나눠 쓰지 않게
 	if _cell_cache.has(key) and is_instance_valid(_cell_cache[key]):
 		return _cell_cache[key]
 	var cell := _make_cell(item)
@@ -1634,7 +1652,8 @@ func _make_relic_cell(relic) -> Control:
 	var shown := owned or seen
 
 	var cell := VBoxContainer.new()
-	cell.custom_minimum_size = Vector2(RELIC_CELL_W, 176.0)
+	# 도트 글자는 넓어 설명이 두 줄이 된다 — 둘째 줄 자리를 준다
+	cell.custom_minimum_size = Vector2(RELIC_CELL_W, 202.0 if PixelSprite.enabled else 176.0)
 	cell.add_theme_constant_override("separation", 7)
 
 	# 아이콘 영역 (가운데)
@@ -1681,6 +1700,9 @@ func _make_relic_cell(relic) -> Control:
 		desc.add_theme_color_override("font_color", P.BONE_400)
 		desc.text = relic.format_description(tr(relic.display_description_key()))
 		desc.clip_text = true
+		if PixelSprite.enabled:  # 두 줄을 넘으면 글자 중간이 아니라 말줄임표로 끝낸다
+			desc.max_lines_visible = 2
+			desc.text_overrun_behavior = TextServer.OVERRUN_TRIM_WORD_ELLIPSIS
 		desc.size_flags_vertical = Control.SIZE_EXPAND_FILL
 		cell.add_child(desc)
 

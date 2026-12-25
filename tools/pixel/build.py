@@ -30,6 +30,15 @@ TONES = 32  # assets/shaders/pixel_pass.gdshader 의 tones 와 같은 수 — �
 # hide: 자르기 전에 회색으로 덮을 배경, keep: 꼭 남길 자리 (둘 다 원본 그림에서의 비율 다각형 목록).
 # erase: 지울 자리(지운 그림에서의 비율 다각형). storm: 보라 폭풍 배경을 먼저 걷어낸다. round: 잘린 아랫단을 둥글게.
 # lift: 밝기(1보다 크면 밝게), sat: 색 진하기, sharp: 또렷함, colors: 색 수.
+# 지운 그림을 읽은 뒤 손보는 값(--cut 없이 바뀐다). 자리는 모두 지운 그림에서의 비율, 적힌 순서대로 한다.
+#   wipe: 지울 다각형 목록. tone: [(다각형, 밝기 곱(빨강·초록·파랑 따로도 됨), 감마)] 그 자리만 밝게·어둡게(감마가 1보다 작으면 어두운 곳이 밝아진다).
+#   graft: 다른 그림(또는 자기 그림)의 조각을 붙인다 — dict(src 이름, poly 떼어 낼 자리, pin 조각의 기준점, at 붙일 점, scale (가로, 세로), rot 도, flip 좌우 뒤집기, under 몸 뒤에).
+#   fold: [(위, 아래, 배율)] 그 높이 구간만 세로로 줄인다.
+# sink: 의자에 앉은 몸처럼 옆으로 넘어가면 어색할 때. 고개를 떨구며 제자리에 주저앉는다 — dict(head 머리 다각형, neck 목, drop 내려가는 비율, bow 기우는 도, fold 위와 같음, clear 이 높이 위는 메우지 않고 비운다).
+# face_size: 얼굴 칸 한 변(점). 없으면 22. 차례 표시줄 칸은 44픽셀이라 22나 44가 또렷하다.
+# kind="poses" (병사): 자세마다 그림이 따로 있다. cut/<이름>_<자세>.webp 는 모두 같은 크기이고 맨 아랫줄이 땅이다. src·--cut 은 쓰지 않는다.
+#   h: tall 픽셀(지운 그림에서 몸의 키)이 몇 점이 되는지, foot: 발밑 가로 자리(픽셀), muzzle: 총구·포구·활 끝 [가로, 세로](픽셀, fire 첫 자세에서)
+#   poses: {동작: (초당 프레임, 반복, [(자세, 머무는 박자, place() 에 넘길 값 dict), …])} — idle·march·fire 를 모두 둔다.
 CHARS = {k: v for f in sorted((HERE / "chars").glob("*.py")) for k, v in runpy.run_path(str(f))["CHARS"].items()}
 FACE = 22  # 얼굴 칸 한 변(점)
 META = HERE / "meta"
@@ -266,6 +275,88 @@ def slump(d, im, foot, sy, sx):
     return place(d.frame(s), round(foot * sx))
 
 
+# ── 지운 그림 손보기 ───────────────────────────────────────
+def poly_mask(size, poly):
+    m = Image.new("L", size)
+    ImageDraw.Draw(m).polygon([(x * size[0], y * size[1]) for x, y in poly], fill=255)
+    return m
+
+
+def fold_rows(im, zones, t=1.0):
+    """zones 높이 구간만 세로로 줄인다. t 는 진행(0~1)."""
+    parts, y = [], 0
+    for a, b, f in [*zones, (1, 1, 1)]:
+        a, b = round(a * im.height), round(b * im.height)
+        if a > y:
+            parts.append(im.crop((0, y, im.width, a)))
+        if b > a:
+            parts.append(premul_resize(im.crop((0, a, im.width, b)), (im.width, max(1, round((b - a) * (1 - (1 - f) * t))))))
+        y = b
+    out = Image.new("RGBA", (im.width, sum(p.height for p in parts)))
+    y = 0
+    for p in parts:
+        out.paste(p, (0, y))
+        y += p.height
+    return out
+
+
+def touch_up(im, c):
+    if not any(k in c for k in ("wipe", "tone", "graft", "fold")):
+        return im
+    a = np.asarray(im).copy()
+    for poly in c.get("wipe", []):
+        a[np.asarray(poly_mask(im.size, poly)) > 0] = 0
+    for poly, gain, gamma in c.get("tone", []):
+        m = np.asarray(poly_mask(im.size, poly).filter(ImageFilter.GaussianBlur(4)))[..., None] / 255
+        rgb = a[..., :3].astype(float)
+        a[..., :3] = np.clip(rgb * (1 - m) + (rgb / 255) ** gamma * 255 * gain * m, 0, 255).round()
+    im = Image.fromarray(a)
+    w, h = im.size
+    pad = max(w, h)
+    big = Image.new("RGBA", (w + 2 * pad, h + 2 * pad))
+    big.paste(im, (pad, pad))
+    for g in c.get("graft", []):
+        src = Image.open(CUT / f"{g['src']}.webp").convert("RGBA")
+        p = np.asarray(src).copy()
+        p[np.asarray(poly_mask(src.size, g["poly"])) == 0] = 0
+        sx, sy = g.get("scale", (1, 1))
+        piece = premul_resize(Image.fromarray(p), (round(src.width * sx), round(src.height * sy)))
+        px, py = g["pin"][0] * piece.width, g["pin"][1] * piece.height
+        if g.get("flip"):
+            piece, px = piece.transpose(Image.FLIP_LEFT_RIGHT), piece.width - px
+        layer = Image.new("RGBA", big.size)
+        x, y = pad + g["at"][0] * w, pad + g["at"][1] * h
+        layer.paste(piece, (round(x - px), round(y - py)))
+        if g.get("rot"):
+            layer = layer.convert("RGBa").rotate(g["rot"], Image.BICUBIC, center=(x, y)).convert("RGBA")
+        big = Image.alpha_composite(layer, big) if g.get("under") else Image.alpha_composite(big, layer)
+    a = np.asarray(big).copy()
+    a[~big_parts(a[..., 3] > 40)] = 0
+    im = trim(Image.fromarray(a))
+    return fold_rows(im, c["fold"]) if "fold" in c else im
+
+
+def sink(d, im, foot, s, t):
+    """고개를 떨구며 주저앉는다. 머리를 떼어 내린 자리는 양옆 색으로 메운다."""
+    m = np.asarray(poly_mask(im.size, s["head"])) > 0
+    a = np.asarray(im).copy()
+    head = a.copy()
+    head[~m] = 0
+    for y in np.where(m.any(1))[0]:
+        xs = np.where(m[y])[0]
+        l, r = xs.min() - 3, xs.max() + 3
+        if y >= s.get("clear", 0) * im.height and l >= 0 and r < im.width and a[y, l, 3] > 200 and a[y, r, 3] > 200:
+            k = np.linspace(0, 1, r - l + 1)[:, None]
+            a[y, l:r + 1] = (a[y, l] * (1 - k) + a[y, r] * k).round()
+        else:
+            a[y, m[y]] = 0
+    nx, ny = s["neck"][0] * im.width, s["neck"][1] * im.height
+    top = Image.fromarray(head).convert("RGBa").rotate(s["bow"] * t, Image.BICUBIC, center=(nx, ny), translate=(0, round(s["drop"] * im.height * t))).convert("RGBA")
+    a = np.asarray(fold_rows(Image.alpha_composite(Image.fromarray(a), top), s["fold"], t)).copy()
+    a[..., :3] = (a[..., :3] * (1 - .35 * t)).round()  # 눈빛과 기운이 꺼진다
+    return place(d.frame(Image.fromarray(a)), foot, lean=round(-12 * t))
+
+
 def motions(kind, d, im, base, foot, fall=False):
     p = lambda **k: place(base, foot, **k)
     if kind == "serpent":
@@ -305,16 +396,37 @@ def motions(kind, d, im, base, foot, fall=False):
     return out
 
 
+def pose_motions(name, c):
+    ims = {f[0]: Image.open(CUT / f"{name}_{f[0]}.webp").convert("RGBA") for v in c["poses"].values() for f in v[2]}
+    if len({i.size for i in ims.values()}) != 1:
+        raise SystemExit(f"{name}: 자세 그림의 크기가 서로 다르다")
+    im = ims[c["poses"]["idle"][2][0][0]]
+    d = Dots(im, c["h"] / c["tall"], colors=c.get("colors", 32), sat=c.get("sat", 1.1), sharp=c.get("sharp", 100), lift=c.get("lift", 1.0))
+    idx = {k: d.frame(i) for k, i in ims.items()}
+    foot = round(c["foot"] * d.k)
+    m = {a: (fps, loop, [place(idx[f[0]], foot, **(f[2] if len(f) > 2 else {})) for f in fs], [f[1] for f in fs]) for a, (fps, loop, fs) in c["poses"].items()}
+    return d, idx[c["poses"]["idle"][2][0][0]], foot, m
+
+
 def build_character(name, c):
-    im = Image.open(CUT / f"{name}.webp").convert("RGBA")
+    if c["kind"] == "poses":
+        d, base, foot, m = pose_motions(name, c)
+        return write_sheet(name, c, d, base, foot, m)
+    im = touch_up(Image.open(CUT / f"{name}.webp").convert("RGBA"), c)
     d = Dots(im, c["h"] / im.height, colors=c.get("colors", 32), sat=c.get("sat", 1.1), sharp=c.get("sharp", 100), lift=c.get("lift", 1.0))
     base = d.frame(im)
     low = np.where((base[-max(4, len(base) // 8):] >= 0).any(0))[0]
     foot = round((low.min() + low.max()) / 2)
     m = motions(c["kind"], d, im, base, foot, c.get("fall", False))
+    if "sink" in c:
+        m["death"] = (*m["death"][:2], m["death"][2][:1] + [sink(d, im, foot, c["sink"], t) for t in (.3, .65, .92, 1)], m["death"][3])
     if name.endswith(("_p1", "_p2")):  # 단계가 바뀔 때: 떨다가 몸을 세운다
         p = lambda **k: place(base, foot, **k)
         m["phase"] = (10, False, [p(grow=-6), p(dx=-3, grow=-5), p(dx=3, grow=-4), p(dx=-3, grow=-2), p(grow=8, sway=3, phase=2), p(grow=3)], [2, 1, 1, 1, 5, 2])
+    return write_sheet(name, c, d, base, foot, m)
+
+
+def write_sheet(name, c, d, base, foot, m):
     imgs = {k: [d.image(f) for f in v[2]] for k, v in m.items()}
     on = np.any([f[..., 3] > 0 for v in imgs.values() for f in v], 0)
     ys, xs = np.where(on)
@@ -329,13 +441,16 @@ def build_character(name, c):
     Image.fromarray(sheet).save(OUT / f"characters/{name}.png", optimize=True)
     ys, xs = np.where(np.any([f[..., 3] > 0 for f in imgs["idle"]], 0))
     ox, oy = CANVAS[2] + 1, CANVAS[3] + 1
-    face = [round(c["face"][0] * base.shape[1]) - foot - FACE // 2, round((c["face"][1] - 1) * base.shape[0]) - FACE // 2]
-    face = [max(-r, min(v, size - r - FACE)) for v, r, size in zip(face, root, (w, h))] + [FACE]  # 한 칸을 벗어나면 옆 프레임이 비친다
+    side = c.get("face_size", FACE)
+    face = [round(c["face"][0] * base.shape[1]) - foot - side // 2, round((c["face"][1] - 1) * base.shape[0]) - side // 2]
+    face = [max(-r, min(v, size - r - side)) for v, r, size in zip(face, root, (w, h))] + [side]  # 한 칸을 벗어나면 옆 프레임이 비친다
     meta = {
         "w": w, "h": h, "root": root, "face": face,
         "anims": {k: {"row": r, "fps": v[0], "loop": v[1], "holds": v[3]} for r, (k, v) in enumerate(m.items())},
         "box": [xs.min() - ox, ys.min() - oy, xs.max() - xs.min() + 1, ys.max() - ys.min() + 1],
     }
+    if "muzzle" in c:  # 발밑에서 잰 점
+        meta["muzzle"] = [round(c["muzzle"][0] * d.k) - foot, round(c["muzzle"][1] * d.k) - base.shape[0]]
     print(f"{name}: {sheet.shape[1]}×{sheet.shape[0]}, {len(d.pal)}색, 대기 {meta['box'][2]}×{meta['box'][3]}점")
     return json.loads(json.dumps(meta, default=int))
 
@@ -355,7 +470,7 @@ def main():
     if "--table" in sys.argv:
         return write_table()
     if "--cut" in sys.argv:
-        cut_out(pick)
+        cut_out({n: c for n, c in pick.items() if c["kind"] != "poses"})
     META.mkdir(exist_ok=True)
     with Pool(min(len(pick), 6 if not names else 2)) as pool:
         for n, m in zip(pick, pool.starmap(build_character, pick.items(), chunksize=1)):
