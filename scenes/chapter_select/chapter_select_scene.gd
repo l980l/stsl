@@ -290,7 +290,7 @@ func _hover_card(card: Button, entering: bool) -> void:
 	# Y 트윈 — base_y 기준으로 드리프트 없이 안정적 동작
 	if card.has_meta("_ytween"): card.get_meta("_ytween").kill()
 	var base_y: float = card.get_meta("_base_y") if card.has_meta("_base_y") else card.position.y
-	var target_y := base_y + (-5.0 if entering else 0.0)
+	var target_y := base_y + ((-6.0 if IconUtils.PixelSprite.enabled else -5.0) if entering else 0.0)
 	var yt := create_tween().set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
 	yt.tween_property(card, "position:y", target_y, 0.18)
 	card.set_meta("_ytween", yt)

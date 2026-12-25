@@ -10,6 +10,7 @@ const HUD_DIR := "res://assets/art/ui/hud/"
 const SIGNATURE_DIR := "res://assets/art/ui/signature/"
 const TOAST_DIR := "res://assets/art/ui/toast/"
 const UI_DIR := "res://assets/art/ui/"
+const CARD_TYPE_DIR := "res://assets/art/cards/cardtypes/"
 const PIXEL_DIR := "res://assets/pixel/icons/"  # tools/pixel/icons.py 가 만든다. 있으면 옛 아이콘보다 먼저 쓴다
 const PixelSprite := preload("res://characters/pixel_sprite.gd")
 
@@ -155,7 +156,8 @@ func get_card_type_icon(card_type: int) -> Texture2D:
 	var fname: String = _CARD_TYPE_ICON_FILES.get(card_type, "")
 	if fname == "":
 		return null
-	return _load(INTENT_DIR + fname + ".svg")
+	var pixel := _pixel_icon("card", fname)
+	return pixel if pixel != null else _load(CARD_TYPE_DIR + "card_type_" + fname + ".png")
 
 func get_energy_icon() -> Texture2D:
 	return get_ui_icon("hud/energy")
@@ -215,6 +217,66 @@ func place_icon(rect: TextureRect, box: Rect2, pixel_slot: float) -> void:
 
 func icon_filter(tex: Texture2D) -> CanvasItem.TextureFilter:
 	return CanvasItem.TEXTURE_FILTER_NEAREST if is_pixel_icon(tex) else CanvasItem.TEXTURE_FILTER_PARENT_NODE
+
+# 라벨 글 앞에 작은 그림을 끼운다. parts: [[ui 그림 이름, 옛 글자, 글], ...]. 그림은 라벨이 다시 그려질 때 글자 위치에 맞춰 놓인다.
+func set_label_icons(lbl: Label, parts: Array) -> void:
+	var text := ""
+	var marks: Array = []  # [그림, 앞에 오는 글]
+	for part: Array in parts:
+		if text != "":
+			text += " "
+		var tex := _pixel_icon("ui", part[0])
+		if tex == null:
+			text += part[1] + part[2]
+			continue
+		marks.append([tex, text])
+		var space := _label_text_width(lbl, " ")
+		text += "\u00a0".repeat(ceili((tex.get_width() * 2 + 4) / maxf(space, 1.0))) + part[2].strip_edges()
+	lbl.set_meta("icon_marks", marks)
+	lbl.texture_filter = CanvasItem.TEXTURE_FILTER_PARENT_NODE if marks.is_empty() else CanvasItem.TEXTURE_FILTER_NEAREST
+	lbl.text = text
+	if not marks.is_empty() and not lbl.draw.is_connected(_draw_label_icons):
+		lbl.draw.connect(_draw_label_icons.bind(lbl))
+	lbl.queue_redraw()
+
+func set_gold_text(lbl: Label, amount: int) -> void:
+	set_label_icons(lbl, [["gold", "⛬ ", "%dg" % amount]])
+
+func _label_text_width(lbl: Label, text: String) -> float:
+	return lbl.get_theme_font("font").get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, lbl.get_theme_font_size("font_size")).x
+
+func _draw_label_icons(lbl: Label) -> void:
+	var left := 0.0
+	var free_w := lbl.size.x - _label_text_width(lbl, lbl.text)
+	if lbl.horizontal_alignment == HORIZONTAL_ALIGNMENT_CENTER:
+		left = free_w * 0.5
+	elif lbl.horizontal_alignment == HORIZONTAL_ALIGNMENT_RIGHT:
+		left = free_w
+	var line_h: float = lbl.get_theme_font("font").get_height(lbl.get_theme_font_size("font_size"))
+	var mid := lbl.size.y * 0.5 if lbl.vertical_alignment == VERTICAL_ALIGNMENT_CENTER else line_h * 0.5
+	var m := lbl.modulate
+	var keep := Color(1.0 / maxf(m.r, 0.01), 1.0 / maxf(m.g, 0.01), 1.0 / maxf(m.b, 0.01))  # 글자 색조가 그림에 묻지 않게
+	for mark: Array in lbl.get_meta("icon_marks", []):
+		var size: Vector2 = mark[0].get_size() * 2.0
+		var at := Vector2(left + _label_text_width(lbl, mark[1]), mid - size.y * 0.5).round()
+		lbl.draw_texture_rect(mark[0], Rect2(at, size), false, keep)
+
+# 점 dots 개짜리 둥근 구슬 (카드 비용·희귀도 보석). 색 네 단계, 테두리 한 점.
+func dot_circle(hi: Color, mid: Color, lo: Color, ring: Color, dots: int) -> ImageTexture:
+	var img := Image.create(dots, dots, false, Image.FORMAT_RGBA8)
+	var c := Vector2.ONE * (dots - 1) * 0.5
+	var r := dots * 0.5
+	var inside := func(x: int, y: int) -> bool: return Vector2(x, y).distance_to(c) < r
+	for y in dots:
+		for x in dots:
+			if not inside.call(x, y):
+				continue
+			if not (inside.call(x - 1, y) and inside.call(x + 1, y) and inside.call(x, y - 1) and inside.call(x, y + 1)):
+				img.set_pixel(x, y, ring)
+				continue
+			var t := clampf(Vector2(x, y).distance_to(Vector2(0.32, 0.28) * dots) / (dots * 0.6), 0.0, 1.0)
+			img.set_pixel(x, y, hi if t < 0.2 else (mid if t < 0.6 else mid.lerp(lo, 0.5 if t < 0.85 else 1.0)))
+	return ImageTexture.create_from_image(img)
 
 func _strip(key: String) -> String:
 	var parts := key.split(".")

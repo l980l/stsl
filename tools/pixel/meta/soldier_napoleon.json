@@ -1,0 +1,1 @@
+{"w": 74, "h": 99, "root": [23, 96], "face": [-7, -86, 22], "anims": {"idle": {"row": 0, "fps": 6, "loop": true, "holds": [4, 4]}, "march": {"row": 1, "fps": 12, "loop": true, "holds": [1, 1, 1, 1, 1, 1, 1, 1]}, "fire": {"row": 2, "fps": 14, "loop": false, "holds": [1, 2, 2, 2]}}, "box": [-21, -93, 69, 95], "muzzle": [49, -73]}

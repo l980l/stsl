@@ -134,10 +134,10 @@ func _build_ui() -> void:
 	gold_lbl.name = "GoldLabel"
 	gold_lbl.theme_type_variation = "EyebrowLabel"
 	gold_lbl.add_theme_font_size_override("font_size", 21)
-	gold_lbl.text     = "⛬ %dg" % GameManager.gold
 	gold_lbl.position = Vector2(30, 22)
 	gold_lbl.size     = Vector2(200, 32)
 	add_child(gold_lbl)
+	IconUtils.set_gold_text(gold_lbl, GameManager.gold)
 	LabelUtils.fit_text(gold_lbl, 21, SacredTheme.FS_SMALL)
 
 	var title_div := TextureRect.new()
@@ -205,13 +205,13 @@ func _build_card_section() -> void:
 		node.mouse_exited.connect(func():  _clear_card_hover(captured_node))
 
 		var price_lbl := Label.new()
-		price_lbl.text                 = "⛬ %dg" % price
 		price_lbl.theme_type_variation = "EyebrowLabel"
 		price_lbl.add_theme_font_size_override("font_size", 16)
 		price_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		price_lbl.position             = Vector2(cx, 382)
 		price_lbl.size                 = Vector2(CARD_W, 20)
 		add_child(price_lbl)
+		IconUtils.set_gold_text(price_lbl, price)
 
 		var btn := Button.new()
 		btn.text     = tr("ui.shop.btn_buy_simple")
@@ -338,7 +338,7 @@ func _build_relic_section() -> void:
 		name_lbl.position = Vector2(100, 12)
 		name_lbl.size     = Vector2(288, 30)
 		panel.add_child(name_lbl)
-		LabelUtils.fit_text(name_lbl, 22, SacredTheme.FS_SMALL)
+		LabelUtils.fit_text(name_lbl, 22, SacredTheme.FS_SMALL, 288.0 if IconUtils.PixelSprite.enabled else -1.0)
 
 		# 영웅 전용 태그
 		if relic.owner_hero_id != "":
@@ -372,11 +372,11 @@ func _build_relic_section() -> void:
 		# 가격
 		var price_lbl := Label.new()
 		price_lbl.theme_type_variation = "EyebrowLabel"
-		price_lbl.text     = "⛬ %dg" % relic_price
 		price_lbl.add_theme_font_size_override("font_size", 18)
 		price_lbl.position = Vector2(100, 150)
 		price_lbl.size     = Vector2(120, 34)
 		panel.add_child(price_lbl)
+		IconUtils.set_gold_text(price_lbl, relic_price)
 
 		# 구매 버튼
 		var btn := Button.new()
@@ -414,6 +414,7 @@ func _build_service_section() -> void:
 	var services := [
 		{
 			"glyph":    "♥",
+			"icon":     "svc_heal",
 			"name":     tr("ui.shop.svc_heal_name"),
 			"desc":     tr("ui.shop.svc_heal_desc") % heal_amount,
 			"price":    heal_price,
@@ -423,6 +424,7 @@ func _build_service_section() -> void:
 		},
 		{
 			"glyph":    "✕",
+			"icon":     "svc_remove",
 			"name":     tr("ui.shop.svc_remove_name"),
 			"desc":     tr("ui.shop.svc_remove_desc"),
 			"price":    remove_price,
@@ -432,6 +434,7 @@ func _build_service_section() -> void:
 		},
 		{
 			"glyph":    "✦",
+			"icon":     "svc_upgrade",
 			"name":     tr("ui.shop.svc_upgrade_name"),
 			"desc":     tr("ui.shop.svc_upgrade_desc"),
 			"price":    upgrade_price,
@@ -478,6 +481,15 @@ func _build_service_section() -> void:
 		glyph_lbl.position = Vector2(12, int((SVC_PANEL_H - 40) / 2.0))
 		glyph_lbl.size     = Vector2(48, 40)
 		panel.add_child(glyph_lbl)
+		if IconUtils.PixelSprite.enabled:
+			var svc_icon := TextureRect.new()
+			svc_icon.texture = IconUtils.get_ui_icon(svc["icon"])
+			svc_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			svc_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			svc_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			IconUtils.place_icon(svc_icon, Rect2(glyph_lbl.position, glyph_lbl.size), 32.0)
+			panel.add_child(svc_icon)
+			glyph_lbl.hide()
 
 		# 이름
 		var name_lbl := Label.new()
@@ -510,12 +522,12 @@ func _build_service_section() -> void:
 		# 가격
 		var price_lbl := Label.new()
 		price_lbl.theme_type_variation = "EyebrowLabel"
-		price_lbl.text                 = "⛬ %dg" % svc["price"]
 		price_lbl.add_theme_font_size_override("font_size", 16)
 		price_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		price_lbl.position             = Vector2(260, 14)
 		price_lbl.size                 = Vector2(108, 26)
 		panel.add_child(price_lbl)
+		IconUtils.set_gold_text(price_lbl, svc["price"])
 
 		# 구매 버튼
 		var btn := Button.new()
@@ -617,7 +629,7 @@ func _open_removal(price: int) -> void:
 func _refresh_gold_label() -> void:
 	var lbl := get_node_or_null("GoldLabel")
 	if lbl:
-		lbl.text = "⛬ %dg" % GameManager.gold
+		IconUtils.set_gold_text(lbl, GameManager.gold)
 	_refresh_affordable_btns()
 
 func _refresh_upgrade_btn() -> void:

@@ -4,10 +4,11 @@ extends Node2D
 const EffectRes = preload("res://resources/effect_resource.gd")
 const IntentRes = preload("res://resources/intent_resource.gd")
 const _INTENT_GRAD_SHADER = preload("res://assets/shaders/intent_gradient.gdshader")
-const SoldierScene = preload("res://characters/summons/soldier/soldier.tscn")
+const SoldierSquad := preload("res://scenes/battle/soldier_squad.gd")
 const CARD_SCENE := preload("res://scenes/card/card_scene_v2.tscn")
 const CardReadout := preload("res://scenes/battle/battle_card_readout.gd")
 const PixelSprite := preload("res://characters/pixel_sprite.gd")
+const BattleDots := preload("res://scenes/battle/battle_dots.gd")
 const _PixelFx := preload("res://scenes/vfx/pixel_fx.gd")
 const _PIXEL_PASS_SHADER := preload("res://assets/shaders/pixel_pass.gdshader")
 const _Z_VFX := 1150  # 이펙트 — 캐릭터(~1080) 위, 화면 픽셀화(1199)와 캐릭터 UI(1200) 아래
@@ -296,6 +297,20 @@ func _build_debug_tooltip() -> void:
 # UI 빌드
 # ─────────────────────────────────────────────
 
+var _banner_eyebrow: Label = null
+var _banner_bg: TextureRect = null
+
+# 픽셀 배너: 어두운 띠가 막·층 글자까지 덮고(글자는 띠 위로), 띠 끝이 회색으로 뜨지 않게 검정으로 사라진다.
+func _dress_banner() -> void:
+	var on := PixelSprite.enabled
+	_banner_eyebrow.z_index = 1 if on else 0
+	_banner_eyebrow.position.y = 3.0 if on else 6.0
+	_banner_bg.position.y = 0.0 if on else 18.0
+	_banner_bg.size.y = 66.0 if on else 48.0
+	var grad: Gradient = (_banner_bg.texture as GradientTexture1D).gradient
+	for i in [0, 2]:
+		grad.set_color(i, Color(0, 0, 0, 0) if on else Color.TRANSPARENT)
+
 func _build_ui() -> void:
 	var background_started := Time.get_ticks_usec()
 	# 배경 — M7.5 v2 SVG 컴포지션 + 무작위 환경(시각/날씨) + critters + weather 입자
@@ -340,6 +355,8 @@ func _build_ui() -> void:
 	banner_eyebrow.size = Vector2(600, 18)
 	banner_eyebrow.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	banner.add_child(banner_eyebrow)
+	BattleDots.attach_text(banner_eyebrow)
+	_banner_eyebrow = banner_eyebrow
 
 	var msg_bg_grad := Gradient.new()
 	msg_bg_grad.offsets = PackedFloat32Array([0.0, 0.5, 1.0])
@@ -356,6 +373,7 @@ func _build_ui() -> void:
 	msg_bg.stretch_mode = TextureRect.STRETCH_SCALE
 	msg_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	banner.add_child(msg_bg)
+	_banner_bg = msg_bg
 
 	_message_label = Label.new()
 	_message_label.theme_type_variation = "TitleLabel"
@@ -364,6 +382,8 @@ func _build_ui() -> void:
 	_message_label.position = Vector2(0, 24)
 	_message_label.size = Vector2(600, 36)
 	banner.add_child(_message_label)
+	BattleDots.attach_text(_message_label, true)
+	_dress_banner()
 	_build_card_readout()
 
 	var banner_grad := Gradient.new()
@@ -421,6 +441,7 @@ func _build_ui() -> void:
 	_energy_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_energy_label.text = "0/3"
 	_energy_hbox.add_child(_energy_label)
+	BattleDots.attach_text(_energy_label, true)
 
 	# 덱 보기(에너지 위) / 턴 종료(에너지 아래) — 중심 x 정렬, 세로로 분리해 클릭 실수 방지
 	var _icon_x: int = _ENERGY_CENTER_X - int(_ICON_BTN_PX / 2.0)
@@ -606,6 +627,9 @@ func _make_hero_slot(index: int) -> Dictionary:
 	_outline_hud_label(block_lbl, Color.WHITE)
 	block_lbl.z_index = 2
 	block_lbl.visible = false
+	for l: Label in [name_lbl, hp_lbl, block_lbl]:
+		BattleDots.attach_text(l)
+	hp_lbl.set_meta("dot_beside", block_lbl)  # 방어 숫자 자리를 비켜 HP 를 쓴다
 
 	var status_box := HBoxContainer.new()
 	# HP 바 아래 — 기존 42 (너무 가까움) 와 56 (너무 멈) 의 중간
@@ -701,6 +725,10 @@ func _make_enemy_slot(index: int, total: int) -> Dictionary:
 	block_lbl.modulate = Color(0.5, 0.8, 1.0)
 	_outline_hud_label(block_lbl, Color.WHITE)
 	block_lbl.z_index = 2
+	for l: Label in [intent_lbl, name_lbl, hp_lbl, block_lbl]:
+		BattleDots.attach_text(l)
+	intent_lbl.set_meta("dot_color", Color.WHITE)  # 색은 modulate 가 정한다
+	hp_lbl.set_meta("dot_beside", block_lbl)  # 방어 숫자 자리를 비켜 HP 를 쓴다
 
 	var status_box := HBoxContainer.new()
 	var status_y: float = pos.y + (74.0 if is_boss else 66.0)
@@ -966,6 +994,7 @@ func _make_hp_bar(pos: Vector2, width: float, is_boss: bool = false) -> Control:
 	bstyle.set_border_width_all(1)
 	border.add_theme_stylebox_override("panel", bstyle)
 	wrapper.add_child(border)
+	BattleDots.attach_bar(wrapper, is_boss, notch_percents)
 
 	add_child(wrapper)
 	return wrapper
@@ -1104,6 +1133,10 @@ func _connect_signals() -> void:
 	BattleManager.synergy_ally_vfx.connect(_on_synergy_ally_vfx)
 	BattleManager.synergy_drain_vfx.connect(_on_synergy_drain_vfx)
 	BattleManager.enemy_damaged.connect(_on_enemy_damaged)
+	_soldiers = SoldierSquad.new()
+	add_child(_soldiers)
+	_soldiers.setup(self)
+	BattleManager.token_squad_called.connect(_on_token_squad_called)
 	BattleManager.token_attack_fired.connect(_on_token_attack_fired)
 	TeamManager.hero_healed.connect(_on_hero_healed)
 	BattleManager.enemy_died.connect(_on_enemy_died)
@@ -1224,6 +1257,8 @@ func _on_signature_fired(enemy_index: int, signature_name: String, target_hero_i
 	sig_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	sig_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	toast.add_child(sig_lbl)
+	sig_lbl.set_meta("dot_color", Color.WHITE)
+	BattleDots.attach_text(sig_lbl)
 	add_child(toast)
 	var tw := create_tween()
 	tw.tween_property(toast, "modulate:a", 1.0, 0.225)
@@ -1250,6 +1285,15 @@ func _on_cards_exhausted_by_enemy(card_names: Array) -> void:
 	toast.position = Vector2(WINDOW_W / 2.0 - 300, 320)
 	toast.size = Vector2(600, 80)
 	toast.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	if PixelSprite.enabled:  # 글 속 ❌ 대신 도트 그림을 글 위에 놓는다
+		toast.text = msg.trim_prefix("❌ ")
+		var mark := TextureRect.new()
+		mark.texture = IconUtils.get_ui_icon("svc_remove")
+		mark.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		IconUtils.place_icon(mark, Rect2(toast.size.x * 0.5 - 14.0, -30.0, 28, 28), 28.0)
+		toast.add_child(mark)
+	BattleDots.attach_text(toast)
 	add_child(toast)
 	var tw := create_tween()
 	tw.tween_property(toast, "modulate:a", 1.0, 0.225)
@@ -1323,6 +1367,7 @@ func _on_enemy_spawned(enemy_index: int) -> void:
 	entry["sig_icon"] = sig_node_spawn
 	if sig_node_spawn != null:
 		entry["base_positions"]["sig_icon"] = sig_node_spawn.position
+		entry["name_lbl"].set_meta("dot_avoid", sig_node_spawn)
 	var slot_pos: Vector2 = _enemy_slot_pos(enemy_index, total)
 	if enemy.character_scene != null:
 		var char_node = enemy.character_scene.instantiate()
@@ -1533,6 +1578,7 @@ func _setup_enemies() -> void:
 		entry["sig_icon"] = sig_node_setup
 		if sig_node_setup != null:
 			entry["base_positions"]["sig_icon"] = sig_node_setup.position
+			entry["name_lbl"].set_meta("dot_avoid", sig_node_setup)
 
 		var slot_pos: Vector2 = _enemy_slot_pos(i, total)
 		if enemy.character_scene != null:
@@ -1578,9 +1624,12 @@ func _update_hero_ui(hero_id: String) -> void:
 		_apply_hp_change(_bar, _ratio)
 		_apply_shield(_bar, _ratio, block, hero.max_hp)
 		entry["hp_lbl"].text = "%d / %d" % [cur_hp, hero.max_hp]
-		var block_str: String = "🛡%d " % block if block > 0 else ""
-		var morale_str: String = "★%d" % morale if morale > 0 else ""
-		entry["block_lbl"].text = block_str + morale_str
+		var gains: Array = []
+		if block > 0:
+			gains.append(["block", "🛡", str(block)])
+		if morale > 0 and not PixelSprite.enabled:  # 픽셀 화면은 바로 아래 상태 줄의 깃발이 사기를 보여 준다
+			gains.append(["morale", "★", str(morale)])
+		IconUtils.set_label_icons(entry["block_lbl"], gains)
 		entry["block_lbl"].tooltip_text = tr("keyword.block.lifetime") if block > 0 else ""
 		entry["block_lbl"].mouse_filter = Control.MOUSE_FILTER_PASS if block > 0 else Control.MOUSE_FILTER_IGNORE
 		if not TeamManager.is_alive(hero_id):
@@ -1619,7 +1668,7 @@ func _update_enemy_ui(index: int) -> void:
 		entry["hp_lbl"].text = "%d / %d  (-%d)" % [cur_hp, enemy.max_hp, pending]
 	else:
 		entry["hp_lbl"].text = "%d / %d" % [cur_hp, enemy.max_hp]
-	entry["block_lbl"].text = "🛡%d" % block if block > 0 else ""
+	IconUtils.set_label_icons(entry["block_lbl"], [["block", "🛡", str(block)]] if block > 0 else [])
 	if doomed:
 		entry["panel"].modulate = Color(0.5, 0.5, 0.5, 1.0)
 		entry["btn"].disabled = true
@@ -1767,6 +1816,8 @@ func _make_intent_chip(enemy_index: int, intent: Resource) -> Control:
 		lbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		hbox.add_child(lbl)
+		lbl.set_meta("dot_color", Color.WHITE)
+		BattleDots.attach_text(lbl)
 	return hbox
 
 # 숫자 없는 단일 아이콘 칩 (사망 skull / 카운터 경고 등)
@@ -2487,6 +2538,10 @@ func _attach_icon_hover_anim(btn: TextureButton) -> void:
 	btn.mouse_entered.connect(func() -> void:
 		if tw_ref[0] != null:
 			(tw_ref[0] as Tween).kill()
+		if PixelSprite.enabled:  # 확대하면 점 크기가 어긋난다. 두 점 올리고 밝게
+			btn.position = base_pos + Vector2(0, -4)
+			btn.modulate = Color(1.25, 1.25, 1.25)
+			return
 		var tw := btn.create_tween().set_parallel(true).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
 		tw.tween_property(btn, "position", base_pos + Vector2(0, -3), 0.12)
 		tw.tween_property(btn, "scale", Vector2(1.08, 1.08), 0.12)
@@ -2495,6 +2550,7 @@ func _attach_icon_hover_anim(btn: TextureButton) -> void:
 	btn.mouse_exited.connect(func() -> void:
 		if tw_ref[0] != null:
 			(tw_ref[0] as Tween).kill()
+		btn.modulate = Color.WHITE
 		var tw := btn.create_tween().set_parallel(true).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_CUBIC)
 		tw.tween_property(btn, "position", base_pos, 0.12)
 		tw.tween_property(btn, "scale", Vector2.ONE, 0.12)
@@ -2647,6 +2703,7 @@ func _fit_slot_to_art(entry: Dictionary, char_node: Node2D) -> void:
 
 # 디버그 Shift+J — 픽셀 그림과 옛 일러스트를 그 자리에서 바꿔 본다.
 func refresh_pixel_look() -> void:
+	_dress_banner()
 	_scene_bg.rebuild()
 	_weather_fx.setup(_scene_bg.current_env.get("weather", "clear"))
 	for entry in _hero_nodes:
@@ -2677,6 +2734,9 @@ func refresh_pixel_look() -> void:
 	_refresh_all_hero_ui()
 	_refresh_hud()
 	_dress_hud_icons()
+	for card in _card_buttons:
+		if is_instance_valid(card):
+			card.refresh()
 	_on_active_powers_changed()
 	for btn_name in ["SettingsButton", "CodexButton"]:
 		var corner_btn := get_node_or_null(btn_name)
@@ -2839,7 +2899,29 @@ const _POPUP_HALO_LAYERS := [
 	{"outline":  6, "alpha": 0.40},
 ]
 
+func _popup_main_label(container: Node2D, text: String, font_size: int) -> Label:
+	var lbl: Label
+	if PixelSprite.enabled:
+		lbl = Label.new()
+		lbl.text = text
+		lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		lbl.add_theme_font_size_override("font_size", font_size)
+		lbl.add_theme_color_override("font_color", Color.WHITE)
+		lbl.add_theme_color_override("font_outline_color", container.get_meta("edge"))
+		BattleDots.attach_text(lbl, false, true)
+	else:
+		lbl = Label.new()
+		lbl.text = text
+		lbl.label_settings = _get_popup_main_ls(font_size)
+	container.add_child(lbl)
+	lbl.reset_size()
+	lbl.position = -lbl.size * lbl.scale / 2.0
+	return lbl
+
 func _add_popup_halo(container: Node2D, text: String, font_size: int, color: Color) -> void:
+	if PixelSprite.enabled:
+		container.set_meta("edge", color.darkened(0.7))  # 번지는 빛 대신 한 점 외곽선
+		return
 	for layer in _POPUP_HALO_LAYERS:
 		var halo := Label.new()
 		halo.text = text
@@ -2888,13 +2970,8 @@ func _spawn_popup(base_pos: Vector2, text: String, color: Color, font_size: int,
 	# 글로우 halo — N장 outline 겹침 (글자 윤곽 부드럽게 퍼짐)
 	_add_popup_halo(container, text, font_size, color)
 	# 메인 Label — 흰 톤 + 작은 outline
-	var lbl := Label.new()
-	lbl.text = text
+	var lbl := _popup_main_label(container, text, font_size)
 	lbl.modulate = tint * 1.4
-	lbl.label_settings = _get_popup_main_ls(font_size)
-	container.add_child(lbl)
-	lbl.reset_size()
-	lbl.position = -lbl.size / 2.0
 	# 위치 — base_pos 를 중심으로
 	var spawn_pos := Vector2(base_pos.x + randf_range(-15.0, 15.0), base_pos.y + count * 32.0)
 	container.position = spawn_pos
@@ -2936,13 +3013,8 @@ func _spawn_status_popup(world_pos: Vector2, status_type: String, stack_key: Str
 	var fsize: int = int(info[2]) if info.size() >= 3 else 32
 	var text: String = tr(info[0]) + ("!" if status_type == "stun" else "")
 	_add_popup_halo(container, text, fsize, status_color)
-	var lbl := Label.new()
-	lbl.text = text
+	var lbl := _popup_main_label(container, text, fsize)
 	lbl.modulate = tint * 1.4
-	lbl.label_settings = _get_popup_main_ls(fsize)
-	container.add_child(lbl)
-	lbl.reset_size()
-	lbl.position = -lbl.size / 2.0
 	var spawn_pos := Vector2(world_pos.x + randf_range(-15.0, 15.0), world_pos.y + count * 32.0)
 	container.position = spawn_pos
 	container.scale = Vector2.ZERO
@@ -2977,6 +3049,14 @@ func _start_target_bloom(panel: ColorRect, bloom_color: Color) -> void:
 		tw_c.tween_property(br, "modulate", Color.WHITE,  0.35).set_trans(Tween.TRANS_SINE)
 		br.set_meta("_bloom_tween_c", tw_c)
 		# 간격 진동: 코너 바깥으로 5px 왕복
+		if PixelSprite.enabled:  # 두 점씩 끊어 벌린다. 굵기는 그대로
+			var side := Vector2(signf(dir.x), signf(dir.y)) * 2.0
+			var tw_px := br.create_tween().set_loops()
+			for step: float in [1.0, 2.0, 3.0, 2.0, 1.0, 0.0]:
+				tw_px.tween_property(br, "position", orig_pos + side * step, 0.0)
+				tw_px.tween_interval(0.7 / 6.0)
+			br.set_meta("_bloom_tween_p", tw_px)
+			continue
 		var tw_p := br.create_tween().set_loops()
 		tw_p.tween_property(br, "position", orig_pos + dir * 5.0, 0.35).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 		tw_p.tween_property(br, "position", orig_pos,              0.35).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
@@ -3322,8 +3402,8 @@ func _on_hero_turn_skipped(hero_id: String) -> void:
 	var hero_name: String = hero_id
 	if TeamManager != null:
 		var hero_res = TeamManager.get_hero(hero_id)
-		if hero_res != null and hero_res.get("display_name_key") != null:
-			hero_name = tr(hero_res.display_name_key)
+		if hero_res != null and hero_res.get("hero_name") != null:
+			hero_name = tr(hero_res.hero_name)
 	var toast := Label.new()
 	toast.text = _trf("battle.toast.stunned", hero_name)
 	toast.theme_type_variation = "TitleLabel"
@@ -3335,6 +3415,7 @@ func _on_hero_turn_skipped(hero_id: String) -> void:
 	toast.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	toast.position = Vector2(WINDOW_W / 2.0 - 250, 300)
 	toast.size = Vector2(500, 50)
+	BattleDots.attach_text(toast)
 	add_child(toast)
 	var tw := create_tween()
 	tw.tween_property(toast, "modulate:a", 1.0, 0.225)
@@ -4079,20 +4160,8 @@ func _spawn_summon_burst(hero_id: String, caster_pos: Vector2, count: int) -> vo
 	var effective_count: int = mini(count, max_stack - cur)
 	if effective_count <= 0:
 		return  # 만석 — VFX·모션 skip
-	var soldier_spawn_positions: Array = []  # 병사 노드 좌상단 spawn 위치 (_animate_token_shot 와 동일)
-	var pillar_positions: Array = []         # VFX pillar 발치 위치 (병사 발치)
 	var area_pos := _summon_area_pos(_SHARED_TOKEN_GRID_AREA_IDX)
-	for i in range(effective_count):
-		var idx: int = cur + i
-		@warning_ignore("integer_division")
-		var col: int = int(idx / TOKEN_ROWS)
-		var row: int = idx % TOKEN_ROWS
-		var tile_x: int = int(area_pos.x) + col * (TOKEN_TILE_W + TOKEN_TILE_GAP)
-		var tile_y: int = int(area_pos.y) + row * (TOKEN_TILE_H + TOKEN_TILE_GAP)
-		var soldier_pos := Vector2(tile_x + TOKEN_TILE_W / 2.0 - 40.0, tile_y + TOKEN_TILE_H / 4.0)
-		soldier_spawn_positions.append(soldier_pos)
-		# pillar 발치 = 병사 스프라이트 중심 X + 발 Y (sprite 40x50 × scale 2.0)
-		pillar_positions.append(soldier_pos + Vector2(40.0, 100.0))
+	var pillar_positions: Array = range(effective_count).map(func(i: int) -> Vector2: return SoldierSquad.slot(area_pos, cur + i, hero_id))  # 빛기둥 발치 = 병사 발치
 	var fx := _VFX_SUMMON_BURST.new()
 	fx.set_spawn_positions(pillar_positions)
 	add_child(fx)
@@ -4102,27 +4171,9 @@ func _spawn_summon_burst(hero_id: String, caster_pos: Vector2, count: int) -> vo
 	fx.screen_effect.connect(func() -> void:
 		_play_screen_flash()
 		AudioManager.play_sfx("summon")
-		for i in range(effective_count):
-			_animate_soldier_summon_motion(hero_node, soldier_spawn_positions[i])
+		_soldiers.summon(hero_id, cur, effective_count)
 	)
 	fx.play(caster_pos, pillar_positions[0])
-
-# 병사 등장 모션 — 영웅 위치에서 페이드인+이동으로 슬롯에 도착,
-# 잠시 머문 뒤 영웅으로 페이드아웃 복귀 (영구 토큰 그리드 폐기 정책 일관성).
-func _animate_soldier_summon_motion(hero_node: Node2D, grid_pos: Vector2) -> void:
-	var soldier = SoldierScene.instantiate()
-	soldier.scale = Vector2(2.0, 2.0)
-	soldier.position = hero_node.position
-	soldier.modulate.a = 0.0
-	soldier.z_index = hero_node.z_index + 1
-	add_child(soldier)
-	var tw := create_tween()
-	tw.tween_property(soldier, "modulate:a", 1.0, 0.18)
-	tw.parallel().tween_property(soldier, "position", grid_pos, 0.35).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	tw.tween_interval(0.35)
-	tw.tween_property(soldier, "modulate:a", 0.0, 0.25)
-	tw.parallel().tween_property(soldier, "position", hero_node.position, 0.25).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-	tw.tween_callback(soldier.queue_free)
 
 # 보스 phase 전환 — 보스 위치 build-up → core erupt + 6겹 shockwave + 화면 flash·shake + cinematic title + letterbox
 func _spawn_boss_phase_change(target_pos: Vector2, foot_pos: Vector2, _phase_num: int) -> void:
@@ -4201,6 +4252,7 @@ func _spawn_boss_phase_cinematic(phase_num: int) -> void:
 	title.modulate = Color(1, 1, 1, 0)
 	title.scale = Vector2(0.7, 0.7)
 	title.pivot_offset = title.size / 2.0
+	BattleDots.attach_text(title)
 	add_child(title)
 	var tw_title := create_tween()
 	tw_title.tween_property(title, "modulate:a", 1.0, 0.25)
@@ -4636,8 +4688,10 @@ const _SHARED_TOKEN_GRID_AREA_IDX := 1  # SummonArea2 (중앙) 공유
 # 직후 _on_enemy_damaged 가 데미지 정보를 채운 뒤 비운다. VFX 명중 콜백이 그 dict 를 읽는다.
 var _token_hit_slot = null
 
+var _soldiers: SoldierSquad
+
 func _on_token_attack_fired(hero_id: String, token_index: int, enemy_index: int) -> void:
-	# 병사 토큰 동적 모션 — 영웅에서 spawn → 공유 그리드 → bullet → 영웅 복귀 → free
+	# 병사는 _on_token_squad_called 때 이미 나와 서 있다. 일제 사격 카드처럼 갑자기 쏘면 이때 달려 나온다.
 	if enemy_index < 0 or enemy_index >= _enemy_char_nodes.size():
 		return
 	var target_node = _enemy_char_nodes[enemy_index]
@@ -4649,26 +4703,7 @@ func _on_token_attack_fired(hero_id: String, token_index: int, enemy_index: int)
 	if not is_instance_valid(hero_node):
 		return
 	_play_pixel(hero_node, "cast")  # 병사에게 사격 신호
-	# 카메라 줌아웃 (적이 화면 밖에 있으면 bullet 안 보임) — VFX 종료 시 자동 복귀
-	if _cam_state == CamState.HERO_FOCUS:
-		_cam_state = CamState.VFX_PLAYING
-		_cam_zoom_out()
-		_start_enemy_sidebar_transition(0.0)
-	# 토큰 노드 spawn (영웅 위치, 영웅 뒤 z)
-	var soldier = SoldierScene.instantiate()
-	soldier.scale = Vector2(2.0, 2.0)
-	soldier.position = hero_node.position
-	soldier.z_index = hero_node.z_index - 1
-	add_child(soldier)
-	# 공유 그리드 슬롯 좌표 (SummonArea2 기준)
-	var area_pos := _summon_area_pos(_SHARED_TOKEN_GRID_AREA_IDX)
-	@warning_ignore("integer_division")
-	var col: int = int(token_index / TOKEN_ROWS)
-	var row: int = token_index % TOKEN_ROWS
-	var tile_x: int = int(area_pos.x) + col * (TOKEN_TILE_W + TOKEN_TILE_GAP)
-	var tile_y: int = int(area_pos.y) + row * (TOKEN_TILE_H + TOKEN_TILE_GAP)
-	var grid_pos := Vector2(tile_x + TOKEN_TILE_W / 2.0 - 40.0, tile_y + TOKEN_TILE_H / 4.0)
-	# 모션: 영웅 → 그리드 (0.15s, 그 후 z 앞으로) → 발사 → 대기 → 영웅 복귀 → free
+	_show_soldier_stage()
 	# 병사 토큰 발사 VFX·SFX — 영웅별 분기 (나폴레옹: 총탄 / 이순신: 함포 폭발 / 칭기즈칸: 화살)
 	var token_vfx = _VFX_BULLET_SHOT
 	var token_dtype := "bullet"
@@ -4682,20 +4717,28 @@ func _on_token_attack_fired(hero_id: String, token_index: int, enemy_index: int)
 	# _on_enemy_damaged 가 직후 이 dict 를 채우고, 명중 콜백이 읽어 _apply_enemy_hit_feedback 호출.
 	var hit_info: Dictionary = {}
 	_token_hit_slot = hit_info
-	var tw := create_tween()
-	tw.tween_property(soldier, "position", grid_pos, 0.15).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	tw.tween_callback(func():
-		soldier.z_index = hero_node.z_index + 1
-		# 발사 위치 = 병사 스프라이트 중앙 (origin 좌상단 → scale 2.0 적용 시 +40, +50 offset)
-		var muzzle_pos: Vector2 = soldier.global_position + Vector2(40, 50)
-		_spawn_caster_beam(token_vfx, muzzle_pos, target_node.global_position, token_dtype, func() -> void:
+	var aim_time: float = token_vfx.DRAW_TIME if "DRAW_TIME" in token_vfx else 0.0  # 포탄은 조준선 없이 바로 난다
+	_soldiers.fire(hero_id, token_index, aim_time, func(muzzle: Vector2) -> void:
+		if token_vfx == _VFX_EXPLOSION_BLAST:
+			_soldiers.cannon_blast(muzzle)
+			muzzle.y += 30.0  # 이 효과는 손으로 던지는 높이(+30)에서 시작한다
+		var aim: Vector2 = target_node.global_position if is_instance_valid(target_node) else muzzle + Vector2(700.0, 0.0)
+		_spawn_caster_beam(token_vfx, muzzle, aim, token_dtype, func() -> void:
 			if not hit_info.is_empty():
 				_apply_enemy_hit_feedback(hit_info["index"], hit_info["amount"], hit_info["dtype"], hit_info["is_crit"])
 		)
 	)
-	tw.tween_interval(0.25)
-	tw.tween_property(soldier, "position", hero_node.position, 0.15).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-	tw.tween_callback(soldier.queue_free)
+
+# 병사와 적이 함께 보이게 카메라를 뺀다 — VFX 종료 시 자동 복귀
+func _show_soldier_stage() -> void:
+	if _cam_state == CamState.HERO_FOCUS:
+		_cam_state = CamState.VFX_PLAYING
+		_cam_zoom_out()
+		_start_enemy_sidebar_transition(0.0)
+
+func _on_token_squad_called(hero_id: String, count: int) -> void:
+	_show_soldier_stage()
+	_soldiers.deploy(hero_id, count)
 
 func _on_enemy_damaged(index: int, amount: int, dtype: String = "", is_crit: bool = false) -> void:
 	_update_enemy_ui(index)
@@ -5810,6 +5853,7 @@ func _make_status_label(key: String, val: int, status: Dictionary) -> Control:
 			lbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 			lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			hbox.add_child(lbl)
+			BattleDots.attach_text(lbl)
 
 		return hbox
 
@@ -5998,6 +6042,8 @@ func _make_power_item(base_key: String, v: int, owner_id: String = "", params: D
 	lbl.modulate = Color(0.75, 0.45, 1.0)
 	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hbox.add_child(lbl)
+	lbl.set_meta("dot_color", Color.WHITE)
+	BattleDots.attach_text(lbl, true)
 	return hbox
 
 func _on_status_applied(target: String, status_type: String, _stacks: int) -> void:
@@ -6519,6 +6565,7 @@ func _show_discard_pick_overlay() -> void:
 	lbl.add_theme_color_override("font_color", SacredPalette.BRASS_300)
 	lbl.add_theme_font_size_override("font_size", 18)
 	vbox.add_child(lbl)
+	BattleDots.attach_text(lbl)
 
 	var btn := Button.new()
 	btn.text = tr("ui.battle.modal.discard_pick.confirm")
@@ -7021,6 +7068,14 @@ func _update_drag_chevrons() -> void:
 		var scale_factor: float = lerp(0.08, 0.5, t_raw)
 		var chev: Sprite2D = _drag_chevrons[i]
 		chev.position = p.round()
+		if PixelSprite.enabled:
+			chev.texture = BattleDots.chevron(roundi(lerpf(3.0, 11.0, t_raw)), tangent.angle())
+			chev.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+			chev.position = (p * 0.5).round() * 2.0
+			chev.rotation = 0.0
+			chev.scale = Vector2(2, 2)
+			chev.modulate = Color(base.r, base.g, base.b, minf(alpha * 1.4, 1.0))
+			continue
 		chev.rotation = tangent.angle()
 		chev.scale = Vector2.ONE * scale_factor * ARROW_CHEVRON_TEX.get_width() / chev.texture.get_width()
 		chev.modulate = Color(base.r, base.g, base.b, alpha)

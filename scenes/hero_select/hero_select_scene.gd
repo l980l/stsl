@@ -138,6 +138,13 @@ func _build_ui() -> void:
 		name_lbl.text = tr(info.get("name", hid) as String)
 		name_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		name_lbl.custom_minimum_size = Vector2(0, 26)
+		if PixelSprite.enabled:  # 도트 글자는 줄이 낮아 위 테두리에 붙는다. 긴 이름은 모서리 장식을 피한다
+			name_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+			var pad := StyleBoxEmpty.new()
+			pad.content_margin_left = 18.0
+			pad.content_margin_right = 18.0
+			pad.content_margin_top = 4.0
+			name_lbl.add_theme_stylebox_override("normal", pad)
 		if inactive:
 			name_lbl.modulate = Color(1, 1, 1, 0.45)
 		card_vbox.add_child(name_lbl)
@@ -167,6 +174,8 @@ func _build_ui() -> void:
 			if inactive:
 				bust.modulate = Color(1, 1, 1, 0.45)
 			window.add_child(bust)
+			window.resized.connect(func() -> void:  # 이름이 길어 카드가 넓어져도 가운데
+				bust.position.x = roundf((window.size.x - bust.texture.get_width() * 3) * 0.5))
 			card_vbox.add_child(window)
 		elif ResourceLoader.exists(illust_path):
 			# 전신 일러스트 → 위 8% 건너뛰고 35% (얼굴/상체) 영역 crop 으로 표시 (스캔 영역 아래로)
@@ -221,6 +230,9 @@ func _build_ui() -> void:
 			IconUtils.place_icon(lock_tex, Rect2(CARD_W / 2.0 - 25, 120, 50, 50), 48.0)
 			lock_tex.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			bracket_overlay.add_child(lock_tex)
+			if PixelSprite.enabled:
+				bracket_overlay.resized.connect(func() -> void:
+					lock_tex.position.x = roundf((bracket_overlay.size.x - lock_tex.size.x) * 0.5))
 		if not inactive:
 			SacredTheme.animate_button(btn)
 

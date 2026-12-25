@@ -7,6 +7,8 @@ signal lesson_completed
 signal step_changed  # 현재 스텝이 바뀔 때마다 (battle_scene 이 카드 게이팅 재적용)
 signal exit_requested
 
+const BattleDots := preload("res://scenes/battle/battle_dots.gd")
+
 var _steps: Array = []
 var _idx: int = -1
 var _completed: bool = false
@@ -63,6 +65,7 @@ func _ready() -> void:
 	_progress_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_progress_label.visible = false
 	add_child(_progress_label)
+	BattleDots.attach_text(_progress_label)
 	# 상단 중앙 안내 문구 — 흰색↔황금 breathe 애니메이션.
 	_label = Label.new()
 	_label.theme_type_variation = "TitleLabel"
@@ -79,6 +82,7 @@ func _ready() -> void:
 	_label.offset_bottom = 284
 	_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_label)
+	BattleDots.attach_text(_label, true)
 	_label.visible = false
 
 	_exit_button = Button.new()

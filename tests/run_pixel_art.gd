@@ -59,6 +59,8 @@ func _check_sheets() -> void:
 				if not Rect2i(Vector2i.ZERO, img.get_size()).encloses(at) or img.get_region(at).is_invisible():
 					empty.append("%s:%d" % [anim, i])
 		_check(empty.is_empty(), "%s — 모든 프레임이 시트 안에 있고 비어 있지 않다 (got %s)" % [id, str(empty)])
+		if id.begins_with("soldier_"):
+			continue  # 병사는 동작이 다르다 (run_soldiers)
 		_check(MOTIONS.all(func(k: String) -> bool: return m["anims"].has(k)) and m["anims"]["idle"]["loop"], "%s — 다섯 동작이 있고 대기만 되풀이한다" % id)
 		var face := Rect2i(m["root"][0] + m["face"][0], m["root"][1] + m["face"][1], m["face"][2], m["face"][2])
 		_check(cell.encloses(face), "%s — 얼굴 칸이 첫 프레임 안에 있다" % id)
@@ -97,7 +99,17 @@ func _check_icons() -> void:
 	var kept: Array = [icons.get_relic_icon("relic.hourglass.name"), icons.get_status_icon("poison"), icons.get_power_icon("power.block_per_turn"),
 			icons.get_intent_named("warning"), icons.get_signature_icon("karma"), icons.get_toast_icon("victory"), icons.get_room_icon(0),
 			icons.get_synergy_icon("synergy.joan_yi.name"), icons.get_energy_icon(), icons.get_counter_icon(), icons.get_ui_icon("icons/deck-fan")]
+	for t in 3:
+		kept.append(icons.get_card_type_icon(t))
 	_check(kept.all(func(t: Texture2D) -> bool: return t != null and not icons.is_pixel_icon(t)), "끄면 모든 종류가 옛 아이콘으로 돌아간다")
+	var lbl := Label.new()
+	root.add_child(lbl)
+	icons.set_gold_text(lbl, 75)
+	_check(lbl.text == "⛬ 75g", "끄면 금화 표시가 옛 글자로 돌아간다 (got %s)" % lbl.text)
+	PixelSprite.enabled = true
+	icons.set_gold_text(lbl, 75)
+	_check(lbl.text.replace("\u00a0", "") == "75g" and lbl.get_meta("icon_marks").size() == 1, "켜면 금화가 도트 그림으로 나온다 (got %s)" % lbl.text)
+	lbl.free()
 	PixelSprite.enabled = true
 
 # 픽셀 아이콘 파일이 종류마다 정한 크기이고, 이름이 같은 옛 아이콘이 있다 (이름이 틀리면 조용히 옛 그림이 나온다)
@@ -123,7 +135,63 @@ func _check_icon_files(icons: Node) -> void:
 	for room in 6:
 		if not icons.is_pixel_icon(icons.get_room_icon(room)):
 			missing.append("방 %d" % room)
-	_check(missing.is_empty(), "의도·상태·방마다 픽셀 아이콘이 있다 (빠짐 %s)" % str(missing))
+	for st in ["", "strength", "block"]:
+		for at in [0, 1, 2, 6]:
+			if not icons.is_pixel_icon(icons.get_intent_icon_for({"action_type": at, "status_type": st, "target": 0})):
+				missing.append("한 명 의도 %d %s" % [at, st])
+	for n in ["warning", "dead"]:
+		if not icons.is_pixel_icon(icons.get_intent_named(n)):
+			missing.append("의도 " + n)
+	for n in ["poison_dmg", "counter_pending", "duel_lock"]:
+		if not icons.is_pixel_icon(icons.get_status_icon(n)):
+			missing.append("상태 " + n)
+	for n in ["hubris", "ragnarok", "karma", "kekkai", "egyptian_curse", "yin_yang"]:
+		if not icons.is_pixel_icon(icons.get_signature_icon(n)):
+			missing.append("시그니처 " + n)
+	for n in ["victory", "defeat"]:
+		if not icons.is_pixel_icon(icons.get_toast_icon(n)):
+			missing.append("토스트 " + n)
+	for t in 3:
+		if not icons.is_pixel_icon(icons.get_card_type_icon(t)):
+			missing.append("카드 종류 %d" % t)
+	for n in ["icons/deck-fan", "icons/end-turn-skip", "hud/energy", "clock", "lock_icon", "back_arrow", "arrow_chevron", "icon_codex", "icon_settings",
+			"chapter1_crest", "chapter2_crest", "gold", "block", "check", "svc_heal", "svc_remove", "svc_upgrade"]:
+		if not icons.is_pixel_icon(icons.get_ui_icon(n)):
+			missing.append("화면 " + n)
+	# 코드가 쓰는 시너지·지속 효과 이름을 그대로 모아, 옛 그림이 있는 것은 모두 도트 그림도 있어야 한다
+	var names := RegEx.create_from_string("synergy\\.\\w+\\.name|power\\.[a-z_]+")
+	var used := {}
+	for path in _scripts("res://autoload") + _scripts("res://resources"):
+		for m in names.search_all(FileAccess.get_file_as_string(path)):
+			used[m.get_string()] = true
+	_check(used.keys().filter(func(k: String) -> bool: return k.begins_with("synergy")).size() >= 15, "시너지 15가지를 모두 살핀다")
+	for k: String in used:
+		if k.begins_with("synergy"):
+			if not icons.is_pixel_icon(icons.get_synergy_icon(k)):
+				missing.append(k)
+		elif k != "power.sacrifice_bank" and icons.get_power_icon(k) != null and not icons.is_pixel_icon(icons.get_power_icon(k)):
+			missing.append(k)
+	for f in ResourceLoader.list_directory("res://assets/art/scenes/"):
+		if f.begins_with("rest_") and not ResourceLoader.exists("res://assets/pixel/bg/" + f):
+			missing.append("휴식처 " + f)
+	_check(missing.is_empty(), "의도·상태·방·시너지·시그니처·토스트·카드 종류·화면 그림마다 픽셀 아이콘이 있다 (빠짐 %s)" % str(missing))
+
+	# 전투 밖 화면의 입자는 도트 처리를 거치지 않으므로 새로 생기면 여기서 걸린다
+	var loose: Array = _scripts("res://scenes").filter(func(p: String) -> bool:
+		if p.contains("/battle/") or p.contains("/vfx/") or p.contains("/debug/") or p.ends_with("weather_particles.gd"):
+			return false
+		var code := FileAccess.get_file_as_string(p)
+		return code.contains("Particles2D") or code.contains("scenes/vfx/"))
+	_check(loose.is_empty(), "전투 밖 화면에는 도트 처리를 안 거치는 이펙트가 없다 (got %s)" % str(loose))
+
+func _scripts(dir: String) -> Array:
+	var out: Array = []
+	for f in DirAccess.get_files_at(dir):
+		if f.get_extension() == "gd":
+			out.append(dir + "/" + f)
+	for d in DirAccess.get_directories_at(dir):
+		out.append_array(_scripts(dir + "/" + d))
+	return out
 
 func _enemy(id: String) -> Node2D:
 	var node: Node2D = load("res://characters/enemies/enemy_placeholder.tscn").instantiate()

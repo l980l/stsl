@@ -89,7 +89,7 @@ func _build_ui() -> void:
 
 	var head_rule := ColorRect.new()
 	head_rule.color = P.LINE_2
-	head_rule.custom_minimum_size = Vector2(0, 1)
+	head_rule.custom_minimum_size = Vector2(0, 2 if IconUtils.PixelSprite.enabled else 1)
 	var head_rule_mc := MarginContainer.new()
 	head_rule_mc.add_theme_constant_override("margin_top", 26)
 	head_rule_mc.add_theme_constant_override("margin_bottom", 8)
@@ -146,11 +146,22 @@ func _add_index_row(parent: VBoxContainer, data: Dictionary) -> void:
 	label.theme_type_variation = "TitleLabel"
 	label.add_theme_font_size_override("font_size", 38)
 	label.add_theme_color_override("font_color", P.BONE_100 if not locked else P.FG_4)
-	label.text = tr(data["name"]) + ("   ✓" if done else "")
-	label.custom_minimum_size = Vector2(360, 0)
+	label.text = tr(data["name"]) + ("   ✓" if done and not IconUtils.PixelSprite.enabled else "")
+	label.custom_minimum_size = Vector2(_name_column_width(), 0)
 	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hb.add_child(label)
+	if done and IconUtils.PixelSprite.enabled:
+		var mark := TextureRect.new()
+		mark.texture = IconUtils.get_ui_icon("check")
+		mark.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		mark.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		mark.size = mark.texture.get_size() * 3.0
+		mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		label.add_child(mark)
+		label.draw.connect(func() -> void:  # 글꼴·크기가 바뀌어도 이름 바로 뒤에 온다
+			var text_w := label.get_theme_font("font").get_string_size(label.text, HORIZONTAL_ALIGNMENT_LEFT, -1, label.get_theme_font_size("font_size")).x
+			mark.position = Vector2(text_w + 24.0, (label.size.y - mark.size.y) * 0.5).round())
 
 	var desc := Label.new()
 	desc.add_theme_font_size_override("font_size", 17)
@@ -177,7 +188,7 @@ func _add_index_row(parent: VBoxContainer, data: Dictionary) -> void:
 	rule.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_child(rule)
 	rule.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
-	rule.offset_top = -1.0
+	rule.offset_top = -2.0 if IconUtils.PixelSprite.enabled else -1.0
 	rule.offset_bottom = 0.0
 
 	if locked:
@@ -195,6 +206,16 @@ func _add_index_row(parent: VBoxContainer, data: Dictionary) -> void:
 			return
 		_opening_lesson = true
 		GameManager.start_tutorial(lesson_id))
+
+# 레슨 이름 칸의 폭. 도트 글꼴은 넓어 독일어 이름 뒤 완료 표시가 설명을 덮으므로, 가장 긴 이름 + 표시 자리에 맞춘다.
+func _name_column_width() -> float:
+	if not IconUtils.PixelSprite.enabled:
+		return 360.0
+	var width := 360.0
+	for l in LESSONS:
+		var text_w := SacredTheme.pixel_font(38).get_string_size(tr(l["name"]), HORIZONTAL_ALIGNMENT_LEFT, -1, SacredTheme.pixel_size(38)).x
+		width = maxf(width, text_w + 60.0)
+	return width
 
 func _on_back() -> void:
 	SceneTransition.go("res://scenes/main_menu/main_menu_scene.tscn")

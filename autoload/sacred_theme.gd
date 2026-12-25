@@ -93,11 +93,16 @@ const _LATIN_FILE_ROLES := {
 # 글꼴에 그 문자가 하나도 없어 단어 전체가 대체 글꼴로 넘어가므로 섞이지 않는다(2026-12-21 확인).
 const _LOCALES_AVOIDING_LATIN_FILES: Array[String] = ["el"]
 
+# 픽셀 모양 (tools/pixel/UI_KIT.md) — PixelSprite.enabled 가 false 면 전부 옛 모양 그대로다.
+const PixelSprite := preload("res://characters/pixel_sprite.gd")
+const PixelBox := preload("res://assets/pixel/ui/pixel_box.gd")
+const PixelUi := preload("res://assets/pixel/ui/pixel_ui.gd")
+const DOT := 2  # 도트 하나 = 화면 2px
+const _PIXEL_UI_DIR := "res://assets/pixel/ui/"
+
 var theme: Theme
-var _cached_halo_shader: Shader = null
-var _cached_line_shader: Shader = null
-var _cached_btn_glow_shader: Shader = null
-var _cached_card_glow_shader: Shader = null
+var _pixel_look := false                      # 지금 화면에 적용된 모양
+var _ui_shaders: Dictionary = {}              # 이름 → {shader, old: 옛 코드}
 var _country_font_cache: Dictionary = {}
 var _file_font_cache: Dictionary = {}         # 역할 → Font (지금 언어 기준, 언어가 바뀌면 비운다)
 var _cursor_base_images: Dictionary = {}      # name → Image (32×32 베이스)
@@ -131,17 +136,150 @@ func _ready() -> void:
 	_setup_buttons()
 	_setup_panels()
 	_setup_labels()
+	_pixel_look = PixelSprite.enabled
+	_setup_widgets(_pixel_look)
 	_setup_cursor()
 	LocaleManager.locale_changed.connect(_on_locale_changed)
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	get_tree().node_added.connect(_on_node_added)
 
 func _on_locale_changed(_locale: String) -> void:
 	_file_font_cache.clear()
 	_setup_fonts()
 	theme.changed.emit()
+	_dress_all()
+
+# ── 픽셀 모양 ─────────────────────────────────────────────────────────
+
+func _on_node_added(node: Node) -> void:
+	if PixelSprite.enabled:
+		PixelUi.dress(node, LocaleManager.current_locale)
+
+# Shift+J 로 PixelSprite.enabled 가 바뀌면 화면 전체를 그 자리에서 갈아입힌다.
+func _process(_delta: float) -> void:
+	if _pixel_look != PixelSprite.enabled:
+		_pixel_look = PixelSprite.enabled
+		for id in _ui_shaders:
+			_ui_shaders[id].shader.code = _shader_code(id)
+		_setup_widgets(_pixel_look)
+		_cursor_base_images.clear()
+		_setup_cursor()
+		_dress_all()
+
+func _dress_all() -> void:
+	var todo: Array[Node] = [get_tree().root]
+	while not todo.is_empty():
+		var node: Node = todo.pop_back()
+		PixelUi.dress(node, LocaleManager.current_locale)
+		if node.has_meta("_px_redo"):  # 브라켓처럼 다시 놓아야 하는 장식
+			(node.get_meta("_px_redo") as Callable).call()
+		if node is CanvasItem:
+			node.queue_redraw()
+		todo.append_array(node.get_children())
+
+## 화면 코드가 글자를 직접 그릴 때(draw_string·Label3D 등) 쓰는 도트 글꼴. 픽셀 모양이 꺼져 있으면 테마 글꼴.
+## 크기도 pixel_size(px) 로 같이 바꿔야 또렷하다.
+func pixel_size(px: int) -> int:
+	return PixelUi.snap_size(px, LocaleManager.current_locale) if PixelSprite.enabled else px
+
+func pixel_font(px: int) -> Font:
+	return PixelUi.font(px, LocaleManager.current_locale) if PixelSprite.enabled else theme.default_font
+
+## StyleBox 를 직접 그리거나(draw_style_box) 테마 밖에 둘 때 쓴다. 노드에 덧씌운 StyleBoxFlat 은 저절로 바뀐다.
+func pixel_box(sb: StyleBox) -> StyleBox:
+	return PixelBox.wrap(sb)
+
+## assets/shaders/pixel_ui_<id>.gdshader 와 옛 셰이더 코드 중 지금 모양에 맞는 것. 켜고 끄면 같이 바뀐다.
+func _ui_shader(id: String, old_code: String) -> Shader:
+	if not _ui_shaders.has(id):
+		_ui_shaders[id] = {"shader": Shader.new(), "old": old_code}
+		_ui_shaders[id].shader.code = _shader_code(id)
+	return _ui_shaders[id].shader
+
+func _shader_code(id: String) -> String:
+	if PixelSprite.enabled:
+		return (load("res://assets/shaders/pixel_ui_%s.gdshader" % id) as Shader).code
+	return _ui_shaders[id].old
+
+# 엔진 기본(회색) 모양 그대로이던 부품들. 끄면 지워서 엔진 기본으로 되돌린다.
+func _setup_widgets(on: bool) -> void:
+	var P := SacredPalette
+	var field := _make_box(P.INK_1000, P.BRASS_700, 1, 10, 6)
+	var field_on := _make_box(P.INK_900, P.BRASS_400, 1, 10, 6)
+	var track := _make_box(P.INK_1000, P.BRASS_700, 1, 0, 4)
+	var fill := _make_box(P.BRASS_600, P.BRASS_400, 1, 0, 4)
+	var bar := _make_box(P.INK_1000, P.BRASS_700, 0, 4, 4)
+	var grab := _make_box(P.BRASS_600, P.BRASS_400, 0, 4, 4)
+	var grab_on := _make_box(P.BRASS_400, P.BRASS_200, 0, 4, 4)
+	var popup := _make_box(P.INK_900, P.BRASS_500, 1, 8, 8)
+	var pick := _make_box(P.INK_700, P.BRASS_700, 1, 8, 4)
+	var tab_off := _make_box(P.INK_1000, P.BRASS_700, 1, 16, 6)
+	var tab_on := _make_box(P.INK_700, P.BRASS_400, 1, 16, 6)
+	var none := StyleBoxEmpty.new()
+	var boxes := {
+		"LineEdit": {"normal": field, "focus": field_on, "read_only": field},
+		"TextEdit": {"normal": field, "focus": field_on, "read_only": field},
+		"HSlider": {"slider": track, "grabber_area": fill, "grabber_area_highlight": fill},
+		"VSlider": {"slider": track, "grabber_area": fill, "grabber_area_highlight": fill},
+		"HScrollBar": {"scroll": bar, "scroll_focus": bar, "grabber": grab, "grabber_highlight": grab_on, "grabber_pressed": grab_on},
+		"VScrollBar": {"scroll": bar, "scroll_focus": bar, "grabber": grab, "grabber_highlight": grab_on, "grabber_pressed": grab_on},
+		"ProgressBar": {"background": track, "fill": fill},
+		"PopupMenu": {"panel": popup, "hover": pick},
+		"PopupPanel": {"panel": popup},
+		"AcceptDialog": {"panel": popup},
+		"ItemList": {"panel": field, "focus": none, "selected": pick, "selected_focus": pick, "hovered": pick},
+		"TabContainer": {"panel": popup, "tab_selected": tab_on, "tab_hovered": tab_on, "tab_unselected": tab_off, "tab_disabled": tab_off, "tab_focus": none},
+		"CheckBox": {"normal": none, "hover": none, "pressed": none, "hover_pressed": none, "disabled": none, "focus": none},
+		"CheckButton": {"normal": none, "hover": none, "pressed": none, "hover_pressed": none, "disabled": none, "focus": none},
+	}
+	var icons := {
+		"CheckBox": {"checked": "check_on", "unchecked": "check_off", "checked_disabled": "check_on", "unchecked_disabled": "check_off",
+			"radio_checked": "radio_on", "radio_unchecked": "radio_off"},
+		"CheckButton": {"checked": "switch_on", "unchecked": "switch_off", "checked_disabled": "switch_on", "unchecked_disabled": "switch_off"},
+		"PopupMenu": {"checked": "check_on", "unchecked": "check_off", "radio_checked": "radio_on", "radio_unchecked": "radio_off"},
+		"HSlider": {"grabber": "knob", "grabber_highlight": "knob_on", "grabber_disabled": "knob"},
+		"VSlider": {"grabber": "knob", "grabber_highlight": "knob_on", "grabber_disabled": "knob"},
+		"OptionButton": {"arrow": "arrow_down"},
+		"SpinBox": {"updown": "updown"},
+		"Window": {"close": "close", "close_pressed": "close_on"},
+	}
+	for type in boxes:
+		for slot in boxes[type]:
+			if on:
+				theme.set_stylebox(slot, type, PixelBox.wrap(boxes[type][slot]))
+			elif theme.has_stylebox(slot, type):
+				theme.clear_stylebox(slot, type)
+	# 창(확인·고르기) 제목 줄. 상자는 제목 높이만큼 위로 넓힌다
+	if on:
+		var frame := _make_box(P.INK_1000, P.BRASS_700, 1, 0, 0)
+		frame.set_expand_margin_all(6)
+		frame.expand_margin_top = 36
+		theme.set_stylebox("embedded_border", "Window", PixelBox.wrap(frame))
+		theme.set_stylebox("embedded_unfocused_border", "Window", PixelBox.wrap(frame))
+		theme.set_color("title_color", "Window", P.BRASS_300)
+		theme.set_constant("close_h_offset", "Window", 22)
+		theme.set_constant("close_v_offset", "Window", 24)
+	elif theme.has_stylebox("embedded_border", "Window"):
+		theme.clear_stylebox("embedded_border", "Window")
+		theme.clear_stylebox("embedded_unfocused_border", "Window")
+		theme.clear_color("title_color", "Window")
+		theme.clear_constant("close_h_offset", "Window")
+		theme.clear_constant("close_v_offset", "Window")
+	# 꺼진 버튼의 글자는 어두운 바탕에서 읽히게 덜 어둡게 한다
+	for type in _button_text:
+		theme.set_color("font_disabled_color", type, (_button_text[type] as Color).darkened(0.3 if on else 0.5))
+	for type in icons:
+		for slot in icons[type]:
+			if on:
+				theme.set_icon(slot, type, load(_PIXEL_UI_DIR + icons[type][slot] + ".png"))
+			elif theme.has_icon(slot, type):
+				theme.clear_icon(slot, type)
+	# 툴팁은 global_theme.tres 의 상자를 감싼다 (끄면 스스로 원래대로 그린다)
+	theme.set_stylebox("panel", "TooltipPanel", PixelBox.wrap(theme.get_stylebox("panel", "TooltipPanel")))
 
 @warning_ignore("shadowed_variable_base_class")
 func _setup_cursor() -> void:
-	if _cursor_base_images.is_empty():
+	if _cursor_base_images.is_empty() and not PixelSprite.enabled:
 		for name in _CURSOR_MAP.keys():
 			var tex: Texture2D = load(_CURSORS_DIR + name + ".svg") as Texture2D
 			if tex != null:
@@ -150,17 +288,22 @@ func _setup_cursor() -> void:
 
 @warning_ignore("shadowed_variable_base_class")
 func apply_cursor_size(px: int) -> void:
-	if _cursor_base_images.is_empty():
+	var pixel: bool = PixelSprite.enabled
+	if _cursor_base_images.is_empty() and not pixel:
 		_setup_cursor()
 		return
 	for name in _CURSOR_MAP.keys():
-		if not _cursor_base_images.has(name):
+		if not pixel and not _cursor_base_images.has(name):
 			continue
 		var info: Dictionary = _CURSOR_MAP[name]
 		var visual_scale: float = float(info.get("scale", 1.0))
 		var actual_px: int = int(round(float(px) * visual_scale))
-		var img := (_cursor_base_images[name] as Image).duplicate() as Image
-		img.resize(actual_px, actual_px, Image.INTERPOLATE_LANCZOS)
+		var img: Image
+		if pixel:
+			img = _pixel_cursor(name, px, actual_px)
+		else:
+			img = (_cursor_base_images[name] as Image).duplicate() as Image
+			img.resize(actual_px, actual_px, Image.INTERPOLATE_LANCZOS)
 		var tex := ImageTexture.create_from_image(img)
 		var hotspot: Vector2 = (info["hotspot"] as Vector2) * (float(actual_px) / float(_CURSOR_BASE_PX))
 		_cursor_textures_cache[name] = tex
@@ -168,6 +311,19 @@ func apply_cursor_size(px: int) -> void:
 		var shape: int = int(info["shape"])
 		if shape >= 0:
 			Input.set_custom_mouse_cursor(tex, shape, hotspot)
+
+# 커서 도트는 설정의 크기(32·48·64·96)마다 따로 있다 — 어느 크기에서도 점 하나가 2px.
+func _pixel_cursor(cursor: String, px: int, actual_px: int) -> Image:
+	var best := 32
+	for size in [32, 48, 64, 96]:
+		if absi(size - px) < absi(best - px):
+			best = size
+	var img := (load(_PIXEL_UI_DIR + "cursors/%s_%d.png" % [cursor, best]) as Texture2D).get_image()
+	img = img.duplicate() as Image
+	if img.is_compressed():
+		img.decompress()
+	img.resize(actual_px, actual_px, Image.INTERPOLATE_NEAREST)
+	return img
 
 # 임시 커서 오버라이드 — 카드 드래그 → 아군 타겟팅 등 컨텍스트별 수동 적용.
 # CURSOR_ARROW 슬롯에 일시 덮어쓰기 후 clear_named_cursor 로 기본 매핑 복원.
@@ -328,18 +484,23 @@ func _make_box(bg: Color, border: Color, bw: int = 1,
 
 # ── 버튼 ──────────────────────────────────────────────────────────────
 
+var _button_text := {}  # 버튼 종류 → 글자색
+
 func _apply_button_styles(type: String, normal: StyleBoxFlat, hover: StyleBoxFlat,
 		pressed: StyleBoxFlat, font_col: Color, font_sz: int = FS_TEXT) -> void:
 	var focus := normal.duplicate() as StyleBoxFlat
 	focus.border_color = SacredPalette.BRASS_500
 	var disabled := normal.duplicate() as StyleBoxFlat
 	disabled.bg_color.a = 0.4
+	if normal.bg_color.a > 0.5:
+		disabled.set_meta("_px_bg", SacredPalette.INK_1000.lerp(Color(normal.bg_color, 1.0), 0.4))
+	_button_text[type] = font_col
 
-	theme.set_stylebox("normal",   type, normal)
-	theme.set_stylebox("hover",    type, hover)
-	theme.set_stylebox("pressed",  type, pressed)
-	theme.set_stylebox("focus",    type, focus)
-	theme.set_stylebox("disabled", type, disabled)
+	theme.set_stylebox("normal",   type, PixelBox.wrap(normal))
+	theme.set_stylebox("hover",    type, PixelBox.wrap(hover))
+	theme.set_stylebox("pressed",  type, PixelBox.wrap(pressed))
+	theme.set_stylebox("focus",    type, PixelBox.wrap(focus))
+	theme.set_stylebox("disabled", type, PixelBox.wrap(disabled))
 	theme.set_color("font_color",          type, font_col)
 	theme.set_color("font_hover_color",    type, font_col.lightened(0.25))
 	theme.set_color("font_pressed_color",  type, font_col)
@@ -440,8 +601,8 @@ func _setup_buttons() -> void:
 func _setup_panels() -> void:
 	var P := SacredPalette
 	var panel_style := _make_box(P.INK_900, P.BRASS_700, 1, 16, 16)
-	theme.set_stylebox("panel", "Panel", panel_style)
-	theme.set_stylebox("panel", "PanelContainer", panel_style)
+	theme.set_stylebox("panel", "Panel", PixelBox.wrap(panel_style))
+	theme.set_stylebox("panel", "PanelContainer", PixelBox.wrap(panel_style))
 
 # ── 라벨 기본색 ───────────────────────────────────────────────────────
 
@@ -514,11 +675,14 @@ func _on_tip_enter(ctrl: Control) -> void:
 		_gt_label.size = Vector2(MAX_W, 0)
 		w = MAX_W
 		# autowrap 적용 후 wrap 된 높이 — 줄 수 × line_height
-		var line_h: float = _gt_label.get_theme_default_font().get_height(_gt_label.get_theme_default_font_size())
+		var line_h: float = _gt_label.get_line_height() if PixelSprite.enabled \
+			else _gt_label.get_theme_default_font().get_height(_gt_label.get_theme_default_font_size())
 		var line_count: int = _gt_label.get_line_count()
 		if line_count <= 0:
 			line_count = max(1, ceili(_gt_label.get_total_character_count() / 30.0))
 		h = line_h * line_count + 4.0
+		if PixelSprite.enabled:  # 도트 글꼴은 줄 사이(line_spacing)를 따로 둔다
+			h += (line_count - 1) * _gt_label.get_theme_constant("line_spacing")
 	_gt_panel.size = Vector2(w + 24.0, h + 16.0)
 	var mp := _gt_panel.get_viewport().get_mouse_position()
 	var pos := mp + Vector2(16, 24)
@@ -556,12 +720,13 @@ func add_corner_brackets(node: Control,
 		inset: int = 6,
 		thickness: int = 1) -> void:
 	_place_brackets(node, color, bracket_len, inset, thickness)
-	node.resized.connect(func():
+	var redo := func() -> void:
 		for child in node.get_children():
 			if child.get_meta("_corner_bracket", false):
 				child.queue_free()
 		_place_brackets(node, color, bracket_len, inset, thickness)
-	)
+	node.resized.connect(redo)
+	node.set_meta("_px_redo", redo)
 
 func _place_brackets(node: Control, color: Color,
 		bl: int, inset: int, t: int) -> void:
@@ -569,6 +734,12 @@ func _place_brackets(node: Control, color: Color,
 	var h := node.size.y
 	if w <= 0 or h <= 0:
 		return
+	if PixelSprite.enabled:  # 점 굵기(2px)와 짝수 자리에 맞춘다
+		w = floorf(w)
+		h = floorf(h)
+		t = maxi(DOT, roundi(t / float(DOT)) * DOT)
+		bl = maxi(DOT * 3, roundi(bl / float(DOT)) * DOT)
+		inset = roundi(inset / float(DOT)) * DOT
 	var specs: Array[Array] = [
 		# TL
 		[Vector2(inset,         inset        ), Vector2(bl, t )],
@@ -642,12 +813,13 @@ func add_popup_brackets(node: Control,
 		tick_gap: int = 3,
 		tick_len: int = 4) -> void:
 	_place_popup_brackets(node, color, bracket_len, inset, thickness, tick_gap, tick_len)
-	node.resized.connect(func():
+	var redo := func() -> void:
 		for child in node.get_children():
 			if child.get_meta("_popup_bracket", false):
 				child.queue_free()
 		_place_popup_brackets(node, color, bracket_len, inset, thickness, tick_gap, tick_len)
-	)
+	node.resized.connect(redo)
+	node.set_meta("_px_redo", redo)
 
 func _place_popup_brackets(node: Control, color: Color,
 		bl: int, inset: int, t: int, tg: int, tl: int) -> void:
@@ -655,6 +827,14 @@ func _place_popup_brackets(node: Control, color: Color,
 	var h := node.size.y
 	if w <= 0 or h <= 0:
 		return
+	if PixelSprite.enabled:  # 점 굵기(2px)와 짝수 자리에 맞춘다
+		w = floorf(w)
+		h = floorf(h)
+		t = maxi(DOT, roundi(t / float(DOT)) * DOT)
+		bl = maxi(DOT * 3, roundi(bl / float(DOT)) * DOT)
+		inset = roundi(inset / float(DOT)) * DOT
+		tg = DOT * 2
+		tl = DOT * 2
 	var specs: Array[Array] = [
 		# TL — H바, V바, H틱, V틱
 		[Vector2(inset,                   inset                  ), Vector2(bl, t )],
@@ -689,23 +869,14 @@ func _place_popup_brackets(node: Control, color: Color,
 # ── 버튼 ::before/::after 장식선 + 호버 트랜지션 ────────────────────
 
 func _get_line_shader() -> Shader:
-	if _cached_line_shader == null:
-		_cached_line_shader = Shader.new()
-		# CSS: linear-gradient(90deg, transparent, brass-700, transparent)
-		_cached_line_shader.code = "shader_type canvas_item;\nvoid fragment() {\n\tfloat fade = smoothstep(0.0, 0.5, UV.x) * smoothstep(1.0, 0.5, UV.x);\n\tCOLOR = vec4(0.478, 0.361, 0.118, fade);\n}\n"
-	return _cached_line_shader
+	# CSS: linear-gradient(90deg, transparent, brass-700, transparent)
+	return _ui_shader("line", "shader_type canvas_item;\nvoid fragment() {\n\tfloat fade = smoothstep(0.0, 0.5, UV.x) * smoothstep(1.0, 0.5, UV.x);\n\tCOLOR = vec4(0.478, 0.361, 0.118, fade);\n}\n")
 
 func _get_btn_glow_shader() -> Shader:
-	if _cached_btn_glow_shader == null:
-		_cached_btn_glow_shader = Shader.new()
-		_cached_btn_glow_shader.code = "shader_type canvas_item;\nuniform float opacity : hint_range(0.0, 1.0) = 0.0;\nuniform float radius : hint_range(0.0, 1.0) = 1.0;\nuniform vec2 edge_uv = vec2(0.1, 0.25);\nvoid fragment() {\n\tvec2 d2 = abs(UV - vec2(0.5)) - (vec2(0.5) - edge_uv);\n\tfloat outside = step(0.0, max(d2.x, d2.y));\n\tvec2 dn = max(d2, vec2(0.0)) / edge_uv;\n\tfloat t = clamp(length(dn), 0.0, 1.0);\n\tfloat g1 = exp(-pow(t / 0.20, 2.0));\n\tfloat g2 = exp(-pow(t / 0.50, 2.0)) * 0.60;\n\tfloat g3 = exp(-pow(t / 0.95, 2.0)) * 0.30;\n\tfloat falloff = (g1 + g2 + g3) / 1.90;\n\tfloat reveal = smoothstep(radius + 0.20, radius - 0.20, t);\n\tfloat alpha = falloff * reveal * opacity * 0.65 * outside;\n\tCOLOR = vec4(0.788, 0.659, 0.298, alpha);\n}\n"
-	return _cached_btn_glow_shader
+	return _ui_shader("btn_glow", "shader_type canvas_item;\nuniform float opacity : hint_range(0.0, 1.0) = 0.0;\nuniform float radius : hint_range(0.0, 1.0) = 1.0;\nuniform vec2 edge_uv = vec2(0.1, 0.25);\nvoid fragment() {\n\tvec2 d2 = abs(UV - vec2(0.5)) - (vec2(0.5) - edge_uv);\n\tfloat outside = step(0.0, max(d2.x, d2.y));\n\tvec2 dn = max(d2, vec2(0.0)) / edge_uv;\n\tfloat t = clamp(length(dn), 0.0, 1.0);\n\tfloat g1 = exp(-pow(t / 0.20, 2.0));\n\tfloat g2 = exp(-pow(t / 0.50, 2.0)) * 0.60;\n\tfloat g3 = exp(-pow(t / 0.95, 2.0)) * 0.30;\n\tfloat falloff = (g1 + g2 + g3) / 1.90;\n\tfloat reveal = smoothstep(radius + 0.20, radius - 0.20, t);\n\tfloat alpha = falloff * reveal * opacity * 0.65 * outside;\n\tCOLOR = vec4(0.788, 0.659, 0.298, alpha);\n}\n")
 
 func _get_card_glow_shader() -> Shader:
-	if _cached_card_glow_shader == null:
-		_cached_card_glow_shader = Shader.new()
-		_cached_card_glow_shader.code = "shader_type canvas_item;\nuniform float opacity : hint_range(0.0, 1.0) = 0.0;\nuniform float radius  : hint_range(0.0, 1.0) = 0.0;\nuniform vec2  edge_uv = vec2(0.110, 0.080);\nuniform vec4  glow_color : source_color = vec4(0.788, 0.659, 0.298, 1.0);\nvoid fragment() {\n\tvec2 d2 = abs(UV - vec2(0.5)) - (vec2(0.5) - edge_uv);\n\t// round 모서리 거리 — max 대신 length(max(d2,0)) + min(0, max(d2.x,d2.y)) 으로 둥근 외곽\n\tvec2 dpos = max(d2, vec2(0.0));\n\tfloat ext = length(dpos) + min(0.0, max(d2.x, d2.y));\n\tfloat outside = smoothstep(-0.004, 0.012, ext);\n\tvec2 dn = dpos / edge_uv;\n\tfloat t = clamp(length(dn), 0.0, 1.0);\n\tfloat g1 = exp(-pow(t / 0.15, 2.0));\n\tfloat g2 = exp(-pow(t / 0.40, 2.0)) * 0.60;\n\tfloat g3 = exp(-pow(t / 0.70, 2.0)) * 0.30;\n\tfloat falloff = (g1 + g2 + g3) / 1.90;\n\tfloat reveal = smoothstep(radius + 0.20, radius - 0.20, t);\n\tfloat alpha = min(1.0, falloff * reveal * opacity * 1.6) * outside;\n\tCOLOR = vec4(glow_color.rgb, alpha);\n}\n"
-	return _cached_card_glow_shader
+	return _ui_shader("card_glow", "shader_type canvas_item;\nuniform float opacity : hint_range(0.0, 1.0) = 0.0;\nuniform float radius  : hint_range(0.0, 1.0) = 0.0;\nuniform vec2  edge_uv = vec2(0.110, 0.080);\nuniform vec4  glow_color : source_color = vec4(0.788, 0.659, 0.298, 1.0);\nvoid fragment() {\n\tvec2 d2 = abs(UV - vec2(0.5)) - (vec2(0.5) - edge_uv);\n\t// round 모서리 거리 — max 대신 length(max(d2,0)) + min(0, max(d2.x,d2.y)) 으로 둥근 외곽\n\tvec2 dpos = max(d2, vec2(0.0));\n\tfloat ext = length(dpos) + min(0.0, max(d2.x, d2.y));\n\tfloat outside = smoothstep(-0.004, 0.012, ext);\n\tvec2 dn = dpos / edge_uv;\n\tfloat t = clamp(length(dn), 0.0, 1.0);\n\tfloat g1 = exp(-pow(t / 0.15, 2.0));\n\tfloat g2 = exp(-pow(t / 0.40, 2.0)) * 0.60;\n\tfloat g3 = exp(-pow(t / 0.70, 2.0)) * 0.30;\n\tfloat falloff = (g1 + g2 + g3) / 1.90;\n\tfloat reveal = smoothstep(radius + 0.20, radius - 0.20, t);\n\tfloat alpha = min(1.0, falloff * reveal * opacity * 1.6) * outside;\n\tCOLOR = vec4(glow_color.rgb, alpha);\n}\n")
 
 func animate_button(btn: Button) -> void:
 	var P := SacredPalette
@@ -826,10 +997,7 @@ func attach_outer_glow(btn: Button, pad: float = 24.0, default_opacity: float = 
 # ── 챕터 카드 halo (방사형 금빛 후광) ────────────────────────────────
 
 func _get_halo_shader() -> Shader:
-	if _cached_halo_shader == null:
-		_cached_halo_shader = Shader.new()
-		_cached_halo_shader.code = "shader_type canvas_item;\nuniform float opacity : hint_range(0.0, 1.0) = 0.0;\nuniform float radius : hint_range(0.0, 1.0) = 1.0;\nvoid fragment() {\n\tvec2 focus = vec2(0.5, 0.35);\n\tfloat t = clamp(length((UV - focus) * vec2(1.0, 1.5)) / 0.55, 0.0, 1.0);\n\tfloat g1 = exp(-pow(t / 0.20, 2.0));\n\tfloat g2 = exp(-pow(t / 0.50, 2.0)) * 0.60;\n\tfloat g3 = exp(-pow(t / 0.95, 2.0)) * 0.30;\n\tfloat falloff = (g1 + g2 + g3) / 1.90;\n\tfloat reveal = smoothstep(radius + 0.20, radius - 0.20, t);\n\tCOLOR = vec4(0.788, 0.659, 0.298, falloff * reveal * 0.40 * opacity);\n}\n"
-	return _cached_halo_shader
+	return _ui_shader("halo", "shader_type canvas_item;\nuniform float opacity : hint_range(0.0, 1.0) = 0.0;\nuniform float radius : hint_range(0.0, 1.0) = 1.0;\nvoid fragment() {\n\tvec2 focus = vec2(0.5, 0.35);\n\tfloat t = clamp(length((UV - focus) * vec2(1.0, 1.5)) / 0.55, 0.0, 1.0);\n\tfloat g1 = exp(-pow(t / 0.20, 2.0));\n\tfloat g2 = exp(-pow(t / 0.50, 2.0)) * 0.60;\n\tfloat g3 = exp(-pow(t / 0.95, 2.0)) * 0.30;\n\tfloat falloff = (g1 + g2 + g3) / 1.90;\n\tfloat reveal = smoothstep(radius + 0.20, radius - 0.20, t);\n\tCOLOR = vec4(0.788, 0.659, 0.298, falloff * reveal * 0.40 * opacity);\n}\n")
 
 func make_halo() -> ColorRect:
 	var halo := ColorRect.new()
@@ -881,8 +1049,7 @@ func make_center_bright_v_tex(color: Color = SacredPalette.BRASS_300, mid_alpha:
 	return tex
 
 func make_top_ellipse_bloom(focus_y: float = 0.0, aspect: Vector2 = Vector2(1.0, 2.5)) -> ColorRect:
-	var sh := Shader.new()
-	sh.code = "shader_type canvas_item;\nuniform float opacity : hint_range(0.0, 1.0) = 1.0;\nuniform float focus_y : hint_range(0.0, 1.0) = 0.0;\nuniform vec2 aspect = vec2(1.0, 2.5);\nvoid fragment() {\n\tvec2 focus = vec2(0.5, focus_y);\n\tfloat d = length((UV - focus) * aspect);\n\tfloat a = smoothstep(0.7, 0.0, d) * 0.18 * opacity;\n\tCOLOR = vec4(0.722, 0.565, 0.165, a);\n}\n"
+	var sh := _ui_shader("bloom", "shader_type canvas_item;\nuniform float opacity : hint_range(0.0, 1.0) = 1.0;\nuniform float focus_y : hint_range(0.0, 1.0) = 0.0;\nuniform vec2 aspect = vec2(1.0, 2.5);\nvoid fragment() {\n\tvec2 focus = vec2(0.5, focus_y);\n\tfloat d = length((UV - focus) * aspect);\n\tfloat a = smoothstep(0.7, 0.0, d) * 0.18 * opacity;\n\tCOLOR = vec4(0.722, 0.565, 0.165, a);\n}\n")
 	var rect := ColorRect.new()
 	rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var mat := ShaderMaterial.new()
@@ -895,8 +1062,7 @@ func make_top_ellipse_bloom(focus_y: float = 0.0, aspect: Vector2 = Vector2(1.0,
 
 func make_crosshatch_overlay(opacity: float = 1.0, line_alpha: float = 0.025,
 		period: float = 36.0) -> ColorRect:
-	var sh := Shader.new()
-	sh.code = "shader_type canvas_item;\n" \
+	var sh := _ui_shader("crosshatch", "shader_type canvas_item;\n" \
 		+ "uniform float opacity : hint_range(0.0, 1.0) = 1.0;\n" \
 		+ "uniform float line_alpha : hint_range(0.0, 0.2) = 0.025;\n" \
 		+ "uniform float period : hint_range(8.0, 96.0) = 36.0;\n" \
@@ -911,7 +1077,7 @@ func make_crosshatch_overlay(opacity: float = 1.0, line_alpha: float = 0.025,
 		+ "    float a2 = smoothstep(h - 0.5, h, d2) - smoothstep(h + 1.0, h + 1.5, d2);\n" \
 		+ "    float a = max(a1, a2) * line_alpha * opacity;\n" \
 		+ "    COLOR = vec4(line_color.rgb, a);\n" \
-		+ "}\n"
+		+ "}\n")
 	var rect := ColorRect.new()
 	rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var mat := ShaderMaterial.new()
@@ -957,6 +1123,7 @@ func style_sacred_scrollbar(scroll: ScrollContainer) -> void:
 		var sbt := StyleBoxTexture.new()
 		sbt.texture = _make_grabber_line_tex(bright)
 		vsb.add_theme_stylebox_override(state, sbt)
+	PixelUi.scrollbar(vsb)
 
 func _make_grabber_line_tex(bright: bool) -> GradientTexture2D:
 	var g := Gradient.new()

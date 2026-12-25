@@ -47,6 +47,7 @@ const _VFX_STEAL_CARD     = preload("res://scenes/vfx/steal_card_gpu.gd")
 
 const TOKEN_DMG_PER_STACK: int = 25
 const TOKEN_MAX_STACK: int = 6
+const SOLDIER_MARCH_TIME: float = 0.55  # 병사가 걸어 나오는 시간 (scenes/battle/soldier_squad.gd 의 MARCH)
 const CHARM_THRESHOLD_BASE: int = 100
 
 # Resources already use the selected units; never divide incoming card/intent
@@ -179,6 +180,7 @@ signal enemy_spawned(enemy_index: int)  # T3-SUMMON: 런타임 적 추가 알림
 @warning_ignore("unused_signal")
 signal signature_fired(enemy_index: int, signature_name: String, target_hero_id: String)  # 신화 시그니처 발동 알림 (UI 토스트용). target_hero_id: 영웅 대상 시그니처(저주 등)의 타겟, 없으면 ""
 signal counter_triggered(hero_id: String, enemy_index: int, is_major: bool)  # 카운터 발동 — VFX 트리거 (major = charge 보스 무효)
+signal token_squad_called(hero_id: String, count: int)  # 병사들이 공격하러 나온다 — 화면이 줄을 세운다
 signal token_attack_fired(hero_id: String, token_index: int, enemy_index: int)  # 토큰 (병사) 발사 — VFX/SFX 시각 처리용
 signal passive_buff_applied(enemy_index: int, status_type: String, value: int)  # phase_buffs / 시그너처 등 intent 외 자동 BUFF — battle_scene 이 VFX spawn 용도
 signal hero_turn_skipped(hero_id: String)  # 스턴 등으로 영웅 차례 자동 종료 — 토스트·VFX 용
@@ -980,6 +982,13 @@ func _token_dtype_for(owner: String) -> String:
 @warning_ignore("shadowed_variable_base_class")
 func _run_token_attacks(owner: String, count: int) -> bool:
 	var did: bool = false
+	if _enemy_alive.has(true):
+		token_squad_called.emit(owner, count)
+		if is_inside_tree() and turn_interval > 0.0:  # 다 나와 선 뒤에 쏜다
+			var gs := get_node_or_null("/root/GameSettings")
+			await get_tree().create_timer(SOLDIER_MARCH_TIME / maxf(gs.anim_speed_multiplier if gs else 1.0, 0.01)).timeout
+			if not is_battle_active:
+				return did
 	for _ti in range(count):
 		if not _fire_token(owner, _ti):
 			break

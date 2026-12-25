@@ -324,10 +324,10 @@ func _build_ui() -> void:
 	gold_lbl.name = "GoldLabel"
 	gold_lbl.theme_type_variation = "EyebrowLabel"
 	gold_lbl.add_theme_font_size_override("font_size", 21)
-	gold_lbl.text     = "⛬ %dg" % GameManager.gold
 	gold_lbl.position = Vector2(30, 22)
 	gold_lbl.size     = Vector2(200, 32)
 	add_child(gold_lbl)
+	IconUtils.set_gold_text(gold_lbl, GameManager.gold)
 	LabelUtils.fit_text(gold_lbl, 21, SacredTheme.FS_SMALL)
 
 	# 릴릭 표시
@@ -465,8 +465,9 @@ func _make_map_hp_bar(bar_w: float, ratio: float) -> Control:
 	sb.set_border_width_all(1)
 	outer.add_theme_stylebox_override("panel", sb)
 
-	var inner_w := bar_w - 2.0
-	var inner_h := height - 2.0
+	var inset := 2.0 if IconUtils.PixelSprite.enabled else 1.0  # 도트 테두리는 2px
+	var inner_w := bar_w - inset * 2.0
+	var inner_h := height - inset * 2.0
 
 	var g := Gradient.new()
 	if ratio <= 0.15:
@@ -483,8 +484,10 @@ func _make_map_hp_bar(bar_w: float, ratio: float) -> Control:
 	tex.gradient = g
 
 	var fill_w := maxf(ratio * inner_w, 1.0 if ratio > 0.0 else 0.0)
+	if IconUtils.PixelSprite.enabled:
+		fill_w = ceilf(fill_w / 2.0) * 2.0
 	var fill := TextureRect.new()
-	fill.position     = Vector2(1.0, 1.0)
+	fill.position     = Vector2(inset, inset)
 	fill.texture      = tex
 	fill.expand_mode  = TextureRect.EXPAND_IGNORE_SIZE
 	fill.stretch_mode = TextureRect.STRETCH_SCALE
@@ -516,12 +519,24 @@ func _draw_connections() -> void:
 		var from := _node_center(node)
 		for conn_id in node.connections:
 			var to := _node_center(GameManager.run_map[conn_id])
+			if IconUtils.PixelSprite.enabled:
+				_map_content.add_child(_dot_line(from, to))
+				continue
 			var line := Line2D.new()
 			line.add_point(from)
 			line.add_point(to)
 			line.width = 2.0
 			line.default_color = Color(SacredPalette.BRASS_700.r, SacredPalette.BRASS_700.g, SacredPalette.BRASS_700.b, 0.4)
 			_map_content.add_child(line)
+
+# 2픽셀 점을 계단처럼 이은 선 (비스듬한 선이 매끈하지 않게)
+func _dot_line(from: Vector2, to: Vector2) -> Node2D:
+	var line := Node2D.new()
+	var steps := int(maxf(absf(to.x - from.x), absf(to.y - from.y)) / 2.0)
+	line.draw.connect(func() -> void:
+		for i in steps + 1:
+			line.draw_rect(Rect2((from.lerp(to, float(i) / maxi(steps, 1)) / 2.0).round() * 2.0, Vector2(2, 2)), Color(SacredPalette.BRASS_700, 0.4)))
+	return line
 
 func _create_node_button(node: Resource) -> void:
 	var btn := Button.new()
@@ -558,14 +573,22 @@ func _create_node_button(node: Resource) -> void:
 		_:                          bracket_color = SacredPalette.BONE_300
 	SacredTheme.add_corner_brackets(btn, bracket_color, 8, 2, 1)
 	# visited 체크마크 — 우측 하단 작은 ✓, 초기 비활성
-	var check := Label.new()
-	check.text = "✓"
-	check.add_theme_color_override("font_color", SacredPalette.BONE_100)
-	check.add_theme_font_size_override("font_size", 22)
-	check.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	check.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	var check: Control
+	if IconUtils.PixelSprite.enabled:
+		var mark := TextureRect.new()
+		mark.texture = IconUtils.get_ui_icon("check")
+		mark.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		check = mark
+	else:
+		var mark := Label.new()
+		mark.text = "✓"
+		mark.add_theme_color_override("font_color", SacredPalette.BONE_100)
+		mark.add_theme_font_size_override("font_size", 22)
+		mark.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		mark.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		check = mark
 	check.position = Vector2(NODE_SIZE - 22, NODE_SIZE - 24)
-	check.size = Vector2(22, 22)
+	check.size = Vector2(22, 18) if IconUtils.PixelSprite.enabled else Vector2(22, 22)
 	check.visible = false
 	check.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	check.set_meta("_visited_check", true)
@@ -590,7 +613,7 @@ func _refresh_map() -> void:
 
 		# 체크마크 (visited) 토글
 		for child in btn.get_children():
-			if child is Label and child.has_meta("_visited_check") and child.get_meta("_visited_check"):
+			if child.has_meta("_visited_check") and child.get_meta("_visited_check"):
 				child.visible = node.visited
 				break
 
@@ -801,7 +824,8 @@ func _show_deck_viewer() -> void:
 	title_lbl.text = _trf("ui.map.deck_list_title", all_cards.size())
 	title_lbl.add_theme_font_size_override("font_size", 22)
 	vbox.add_child(title_lbl)
-	LabelUtils.fit_text(title_lbl, 22, 14)
+	# 자리 잡기 전 너비로 재면 도트 글자가 작게 줄어든다
+	LabelUtils.fit_text(title_lbl, 22, 14, 1180.0 if IconUtils.PixelSprite.enabled else -1.0)
 
 	var close_btn := Button.new()
 	close_btn.theme_type_variation = "IconButton"
