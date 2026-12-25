@@ -49,10 +49,11 @@ func _build_ui() -> void:
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.text = tr("ui.chapter_clear.title_chapter") % roman if has_next \
 			else tr("ui.chapter_clear.title_all_complete")
-	title.position = Vector2(560, 138)
-	title.size = Vector2(800, 80)
+	# 굵은 도트 글꼴에서 그리스어 제목은 1155px 이다. 칸보다 길면 Label 이 오른쪽으로만 늘어나 가운데를 벗어난다.
+	title.position = Vector2(320, 138)
+	title.size = Vector2(1280, 80)
 	add_child(title)
-	LabelUtils.fit_text(title, 60, 28)
+	LabelUtils.fit_text(title, 60, 28, 1280.0)
 
 	# 디바이더
 	var div := TextureRect.new()

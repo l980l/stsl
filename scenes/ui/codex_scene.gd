@@ -1323,14 +1323,12 @@ func _monster_phase_path(base: String, ph: int) -> String:
 		return ENEMY_ART_DIR + base + ".png"
 	return ENEMY_ART_DIR + "%s_p%d.png" % [base, ph - 1]
 
-# 사용 가능한 일러스트 수 (기본 + _p1, _p2, ...)
+# 보여 줄 수 있는 페이즈 수 (기본 + _p1, _p2, ...). 배포판에는 큰 원본이 없어 도트 시트를 먼저 본다.
 func _monster_phase_count(base: String) -> int:
-	var n := 1 if ResourceLoader.exists(ENEMY_ART_DIR + base + ".png") else 0
-	var k := 1
-	while ResourceLoader.exists(ENEMY_ART_DIR + "%s_p%d.png" % [base, k]):
+	var n := 1
+	while PixelSprite.has("%s_p%d" % [base, n]) or ResourceLoader.exists(_monster_phase_path(base, n + 1)):
 		n += 1
-		k += 1
-	return maxi(n, 1)
+	return n
 
 # 몬스터 셀 — 일러스트 + 이름 + (페이즈 있으면) 페이즈 선택. 일러스트는 가상 스크롤로 지연 생성.
 func _make_monster_cell(mon) -> Control:
@@ -1640,6 +1638,10 @@ func _card_back(disp: Vector2) -> Control:
 	stamp.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
 	stamp.offset_top = -22.0
 	stamp.offset_bottom = -8.0
+	if PixelSprite.enabled and SacredTheme.pixel_size(SacredTheme.FS_SMALL) > 15:
+		# 유니폰트(중국어·그리스어·러시아어)는 글자가 아래로 처져 테두리를 덮는다
+		stamp.offset_top -= 4.0
+		stamp.offset_bottom -= 4.0
 	panel.add_child(stamp)
 	return panel
 
@@ -1703,6 +1705,10 @@ func _make_relic_cell(relic) -> Control:
 		if PixelSprite.enabled:  # 두 줄을 넘으면 글자 중간이 아니라 말줄임표로 끝낸다
 			desc.max_lines_visible = 2
 			desc.text_overrun_behavior = TextServer.OVERRUN_TRIM_WORD_ELLIPSIS
+			desc.custom_minimum_size.y = 54.0  # 이름이 두 줄이어도 설명 두 줄 자리는 남긴다
+			desc.mouse_filter = Control.MOUSE_FILTER_PASS
+			desc.resized.connect(func() -> void:  # 말줄임된 설명은 올려 두면 전체가 보인다
+				desc.tooltip_text = desc.text if desc.get_line_count() > desc.max_lines_visible else "")
 		desc.size_flags_vertical = Control.SIZE_EXPAND_FILL
 		cell.add_child(desc)
 

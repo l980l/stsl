@@ -86,7 +86,8 @@ static func font(px: int, locale: String) -> Font:
 			break
 	var v := FontVariation.new()
 	var spare: Array[Font] = []
-	if size >= 24 and _BOLD.has(file):
+	# 중국어용 굵은 유니폰트에는 그리스·키릴 글자가 없어, 쓰면 문장 부호만 굵어진다
+	if size >= 24 and _BOLD.has(file) and not (file == uni and locale in ["ru", "el"]):
 		for more: String in _BOLD[file].slice(1) + [file]:
 			spare.append(_dots(more))
 		file = _BOLD[file][0]
@@ -168,6 +169,9 @@ static func _dots(file: String, fixed: int = 0, card: bool = false) -> FontFile:
 	f.subpixel_positioning = TextServer.SUBPIXEL_POSITIONING_DISABLED
 	f.disable_embedded_bitmaps = true
 	f.fixed_size = fixed
+	if file.begins_with("bold_"):  # 모자란 글자(폴란드 글자, 한글 옆의 − 등)만 담겨 있어 엔진이 라틴·한글을 모르는 글꼴로 보고 건너뛴다
+		for script: String in ["Latn", "Hang"]:
+			f.set_script_support_override(script, true)
 	_data_cache[key] = f
 	return f
 

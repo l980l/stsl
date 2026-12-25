@@ -312,15 +312,17 @@ func _build_card_grid(cx: float) -> void:
 			halo_lbl.add_theme_font_size_override("font_size", 28)
 		else:
 			halo_lbl.name = "ArchetypeTag"
-			halo_lbl.text = tr("ui.reward.archetype_owned") % [tally["label"], tally["owned"]]
-			halo_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-			halo_lbl.add_theme_font_size_override("font_size", SacredTheme.FS_TEXT)
 			if IconUtils.PixelSprite.enabled:
-				# 긴 말은 줄이지 않고 두 줄로
-				halo_lbl.position.y = 4.0
-				halo_lbl.size.y = 48.0
+				# 긴 말은 줄이지 않고 두 줄로. 글자보다 먼저 켜야 칸이 글자 길이만큼 넓어지지 않는다.
+				# 말줄임은 켜지 않는다 (둘째 줄로 넘기지 않고 첫 줄에서 끊는다)
 				halo_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-			else:
+				halo_lbl.position = Vector2(20.0, 4.0)  # 모서리 장식을 피한다
+				halo_lbl.size = Vector2(cell_w - 40.0, 48.0)
+				halo_lbl.add_theme_constant_override("line_spacing", -3)  # 둘째 줄이 카드 테두리에 붙지 않게
+			halo_lbl.text = tr("ui.reward.archetype_owned") % [tally["label"], tally["owned"]]
+			halo_lbl.add_theme_font_size_override("font_size", SacredTheme.FS_TEXT)
+			if not IconUtils.PixelSprite.enabled:
+				halo_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 				LabelUtils.fit_text(halo_lbl, SacredTheme.FS_TEXT, SacredTheme.FS_SMALL, cell_w - 16.0)
 
 		var wrapper := Control.new()
@@ -392,6 +394,8 @@ func _build_skip(cx: float) -> void:
 	skip_btn.size = Vector2(280.0, 40.0)
 	skip_btn.pressed.connect(_on_skip)
 	SacredTheme.animate_button(skip_btn)
+	# 글자가 길면(그리스어) 단추가 오른쪽으로만 넓어진다 — 넓어진 만큼 다시 가운데로
+	skip_btn.resized.connect(func() -> void: skip_btn.position.x = roundf(cx - skip_btn.size.x * 0.5))
 	add_child(skip_btn)
 
 func _process(_dt: float) -> void:
