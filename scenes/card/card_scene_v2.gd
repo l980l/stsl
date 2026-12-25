@@ -47,6 +47,7 @@ const CARD_ART_DIR := "res://assets/art/cards/"
 const PIXEL_ART_DIR := "res://assets/pixel/art/cards/"
 # 도트 삽화 한 장에 세로로 이어 붙인 크기들 [가로, 세로, 시작 줄] (점). tools/pixel/art.py 의 CARD 와 같아야 한다.
 const ART_SIZES := [[60, 50, 243], [84, 70, 173], [90, 75, 98], [118, 98, 0]]
+const LIFTS := [0.0, 10.0, 20.0, 30.0, 40.0]  # 작은 카드에서 그림을 접는 높이 (화면 px)
 static var _card_art_cache: Dictionary = {}
 # Bounded by the six fixed palettes and five rarities; shared textures are read-only.
 static var _cost_texture_cache: Dictionary = {}
@@ -419,9 +420,12 @@ func _layout_pixel() -> void:
 	var sharp: bool = not _laid_for[1]
 	CardFace.place(_face, Rect2(0, 0, 196, 280), self, k, sharp)
 	_face.k = k
+	var locale := TranslationServer.get_locale()
+	var lift := _desc_lift(k, locale)
+	_face.lift = lift
 	_face.queue_redraw()
 	if _art_texture != null and _art_texture.resource_path.begins_with(PIXEL_ART_DIR):
-		_layout_art(k, sharp)
+		_layout_art(k, sharp, lift)
 	# 구슬과 종류 표시는 점 하나가 화면 2px 이 되는 크기
 	var dots := _orb_dots(29.4, k)
 	_cost_bg.texture = _orb_texture(false, dots)
@@ -429,21 +433,32 @@ func _layout_pixel() -> void:
 	_orb_scale = _cost_bg.scale.x
 	dots = _orb_dots(14.0, k)
 	_gem_tr.texture = _orb_texture(true, dots)
-	_place_middle(_gem_tr, Vector2(98.0, 192.5), dots * 2.0, k, sharp)
+	_place_middle(_gem_tr, Vector2(98.0, 192.5 - lift), dots * 2.0, k, sharp)
 	var icon := 16.0 * maxf(1.0, roundf(k))
-	CardFace.place(_type_icon, Rect2(Vector2(182.0, 201.0) - Vector2.ONE * (icon + 2.0) / k, Vector2.ONE * icon / k), self, k, sharp)
+	CardFace.place(_type_icon, Rect2(Vector2(182.0, 201.0 - lift) - Vector2.ONE * (icon + 2.0) / k, Vector2.ONE * icon / k), self, k, sharp)
 	_type_icon.modulate = Color(1.5, 1.5, 1.5, 0.9)
-	var locale := TranslationServer.get_locale()
 	_fit_label(_cost_label, Rect2(9.8, 9.8, 29.4, 29.4), 17.0, k, sharp, locale)
 	_text_scale = _cost_label.scale.x
 	_cost_home = [_cost_bg.position, _cost_label.position]
-	_fit_label(_title_label, Rect2(43.0, 11.0, 138.0, 28.0), 15.0, k, sharp, locale)
-	_fit_label(_desc_label, Rect2(10.0, 200.0, 176.0, 72.0), 14.0, k, sharp, locale)
+	_fit_label(_title_label, Rect2(47.0, 11.0, 134.0, 28.0), 15.0, k, sharp, locale)
+	_fit_label(_desc_label, _desc_box(lift), 14.0, k, sharp, locale)
+
+func _desc_box(lift: float) -> Rect2:
+	return Rect2(10.0, 200.0 - lift, 176.0, 72.0 + lift)
+
+# 상점처럼 작은 카드에서 설명이 10px 글자로 안 들어가면, 들어갈 때까지 그림 아래쪽을 5점씩(최대 20점) 접는다.
+func _desc_lift(k: float, locale: String) -> float:
+	if k >= 0.9:
+		return 0.0
+	for px: float in LIFTS:
+		if not CardFace.pick(_desc_label.text, locale, 14.0 * k * 1.2 + 0.4, (_desc_box(px / k).size * k).floor(), true, locale != "ko", 10).is_empty():
+			return px / k
+	return LIFTS[-1] / k
 
 # 삽화: 칸을 채우는 가장 작은 크기를 골라, 남는 가장자리를 잘라 점 하나를 화면 2px 로 맞춘다.
-func _layout_art(k: float, sharp: bool) -> void:
+func _layout_art(k: float, sharp: bool, lift: float) -> void:
 	var box := Rect2((CardFace.ART.position * k).round(), Vector2.ZERO)
-	box.end = (CardFace.ART.end * k).round()
+	box.end = ((CardFace.ART.end - Vector2(0, lift)) * k).round()
 	CardFace.place(_art_rect, Rect2(box.position / k, box.size / k), self, k, sharp)
 	var need := box.size / 2.0
 	var pick: Array = ART_SIZES[-1]
@@ -455,7 +470,7 @@ func _layout_art(k: float, sharp: bool) -> void:
 	var part := need.min(whole) if need.x > whole.x * 0.92 and need.x <= whole.x + 0.6 else whole
 	var view := AtlasTexture.new()
 	view.atlas = _art_texture
-	view.region = Rect2(Vector2(0, pick[2]) + ((whole - part) * 0.5).floor(), part)
+	view.region = Rect2(Vector2(0, pick[2]) + ((whole - part) * Vector2(0.5, 0.35)).floor(), part)
 	_art_rect.texture = view
 	_art_rect.stretch_mode = TextureRect.STRETCH_SCALE
 	_art_rect.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST

@@ -88,6 +88,8 @@ var first_elite_recruit_done: bool = false      # 영입 완료 여부 (run 내 
 # 이 층부터 아직 혼자면 휴식처에서 동료를 맞을 수 있다(2026-12-25 사용자 결정).
 # 봇 기록에서 혼자 1~6단계 전투는 거의 지지 않고 7단계부터 절반 가까이 졌다.
 const REST_RECRUIT_FLOOR := 6
+# 동료가 없으면 일반 전투는 쉬운 쪽 여섯 조합(열 가운데)에서만 나온다(2026-12-25 사용자 결정).
+const SOLO_ENCOUNTER_STAGES := 6
 var _last_boss_enemy_id: String = ""    # 직전 보스 enemy_id (해금 훅용)
 # 보상 씬 TALLY 표시용 — complete_battle에서 채워짐
 var last_battle_turns: int = 0
@@ -834,7 +836,24 @@ func _normal_encounter_weights(count: int, floor_idx: int) -> Array[float]:
 	return weights
 
 func _pick_weighted_encounter(encounters: Array, floor_idx: int, scope: String = "normal:generic") -> Array:
-	return _pick_fresh_encounter(encounters, _normal_encounter_weights(encounters.size(), floor_idx), scope)
+	var weights := _normal_encounter_weights(encounters.size(), floor_idx)
+	var tm := _get_tm()
+	if tm != null and tm.heroes.size() == 1:
+		weights = _solo_encounter_weights(weights)
+	return _pick_fresh_encounter(encounters, weights, scope)
+
+# 혼자 감당하기 어려운 뒤쪽 조합을 뺀다. 층이 높아 앞쪽 조합의 무게가 모두 0이면 남은 가장 센 쪽을 고른다.
+func _solo_encounter_weights(weights: Array[float]) -> Array[float]:
+	var out: Array[float] = []
+	for i in range(weights.size()):
+		if i < SOLO_ENCOUNTER_STAGES:
+			out.append(maxf(weights[i], 0.0))
+		else:
+			out.append(0.0)
+	if out.all(func(w: float) -> bool: return w <= 0.0):
+		for i in range(mini(out.size(), SOLO_ENCOUNTER_STAGES)):
+			out[i] = float(i + 1)
+	return out
 
 func _encounter_key(scope: String, encounter: Array) -> String:
 	var names: Array = encounter.duplicate()
