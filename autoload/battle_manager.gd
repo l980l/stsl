@@ -129,6 +129,18 @@ var _team_healed_battle: int = 0
 # 람세스의 방패: 이번 영웅 차례에 취약한 적 공격으로 클레오파트라가 방어를 얻은 횟수.
 var _vulnerable_guard_hits: int = 0
 const VULNERABLE_GUARD_LIMIT: int = 3
+# ── 파티 연결 개편 (resources/cards/party_link_revision.gd) ──
+# 수호 천사: 이번 영웅 차례에 넘친 회복으로 준 방어. 십자군의 신앙: 이번 영웅 차례의 회복 횟수.
+var _overheal_block_turn: int = 0
+var _vulnerable_heal_hits: int = 0
+const VULNERABLE_HEAL_LIMIT: int = 3
+# 황제의 군단: 차례 시작 때 병사가 이만큼 있으면 사기를 얻는다. 정복 칙령: 방어로 세는 사기 상한.
+const LEGION_MORALE_SOLDIERS: int = 3
+const MORALE_GUARD_CAP: int = 5
+# 황제의 포위령: '다음 카드 비용 0'을 기존 비용 할인 예약으로 표현하는 값.
+const FREE_CARD_REDUCTION: int = 99
+# 포격 리듬: 이번 적 행동에서 이미 반격했는가.
+var _full_block_counter_fired: bool = false
 var _hero_status: Dictionary = {}
 
 # 지속 효과 (권능 카드): { "<key>": { "value": int, "owner_id": String, "params": Dictionary }, ... }
@@ -402,7 +414,7 @@ func _card_has_damage(card: Resource) -> bool:
 # target_enemy_index >= 0 시 그 적의 vulnerable/황제의무도 추가 반영. -1 면 hero 측만.
 # DAMAGE 아니면 effect.value 그대로.
 # 치명타·dnd 는 미포함 (실제 경로 _apply_card_effects 와 동일 버킷, 비치명타 기준)
-func estimate_effect_damage(effect: Resource, owner_id: String, target_enemy_index: int = -1) -> int:
+func estimate_effect_damage(effect: Resource, owner_id: String, target_enemy_index: int = -1, card: Resource = null) -> int:
 	if effect.rule_id == "poison_tick_now":
 		return _card_effect_base_damage(effect, owner_id, target_enemy_index, true)
 	if effect.rule_id == "paired_draw_damage":
@@ -426,6 +438,8 @@ func estimate_effect_damage(effect: Resource, owner_id: String, target_enemy_ind
 	ctx.base = _card_effect_base_damage(effect, owner_id, target_enemy_index, true)
 	# strength → flat
 	ctx.flat = _hero_strength(owner_id)
+	# 검사의 결의 — 카드를 넘겨받았고 그 카드가 이번 차례 첫 공격이 될 때만 반영
+	ctx.out_pct += _attack_pct_preview(card)
 	# weak → out_pct -0.25
 	if owner_status.get("weak", 0) > 0:
 		ctx.out_pct -= 0.25
@@ -454,10 +468,13 @@ func _card_effect_base_damage(effect: Resource, owner_id: String, target: int, b
 				spent += mini(int(enemy_st.get(key, 0)), int(p.consume_cap))
 			return effect.value + spent * effect.bonus_value
 		"marked_cash_all": return effect.value + (effect.bonus_value if owner_id in enemy_st.get("marked_by", []) else 0)
-		"duel_status_damage": return effect.bonus_value if _get_living_enemy_count() == 1 and enemy_st.get(p.status, 0) >= int(p.consume) else effect.value
+		"duel_status_damage": return effect.bonus_value if _solo_condition_met(owner_id) and enemy_st.get(p.status, 0) >= int(p.consume) else effect.value
 		"paired_draw_damage": return _paired_draw_damage(owner_id, p)
 		"morale_spend_damage": return effect.bonus_value if st.get("morale", 0) >= int(p.consume) else effect.value
 		"block_damage_all": return effect.value + _hero_block.get(owner_id, 0)
+		"cards_played_damage_all":
+			var played: int = (deck_mgr.get_cards_played_this_turn(owner_id) if deck_mgr else 0) + (1 if before_play else 0)
+			return effect.value + maxi(1, played) * effect.bonus_value
 		"heal_turn_damage", "heal_battle_damage": return _heal_cash_damage(effect)
 		"consume_own_block": return effect.value + int(mini(_hero_block.get(owner_id, 0), p.consume_cap) * float(p.multiplier))
 		"consume_own_tokens", "consume_own_tokens_all": return effect.value + mini(st.get("tokens", 0), p.get("consume_cap", p.get("consume", 0))) * effect.bonus_value
@@ -502,7 +519,7 @@ func _card_effect_base_damage(effect: Resource, owner_id: String, target: int, b
 				if enemy_st.get("poison_dmg", 0) >= gate:
 					return effect.bonus_value
 			"enemy_count_1":
-				if _get_living_enemy_count() == 1:
+				if _solo_condition_met(owner_id):
 					return effect.bonus_value
 			"has_debuffs_3":
 				var count := int(enemy_st.get("weak", 0) > 0) + int(enemy_st.get("vulnerable", 0) > 0) + int(enemy_st.get("poison_dmg", 0) > 0)
@@ -547,7 +564,7 @@ func _estimate_card_damage(card: Resource, target_enemy_index: int) -> Dictionar
 	var result: Dictionary = {}
 	var owner_status: Dictionary = _hero_status.get(card.owner_id, {})
 	var _str_flat: int = _hero_strength(card.owner_id)
-	var _base_out_pct: float = 0.0
+	var _base_out_pct: float = _attack_pct_bonus(card)
 	if owner_status.get("weak", 0) > 0:
 		_base_out_pct -= 0.25
 	for effect in card.effects:
@@ -695,6 +712,9 @@ func setup_battle(enemies: Array, is_tutorial: bool = false) -> void:
 	_enemy_strength_remainders.clear()
 	_team_healed_turn = 0
 	_vulnerable_guard_hits = 0
+	_overheal_block_turn = 0
+	_vulnerable_heal_hits = 0
+	_full_block_counter_fired = false
 	_team_healed_battle = 0
 	damage_taken_this_battle = 0
 	_enemies = enemies.duplicate()
@@ -719,6 +739,7 @@ func setup_battle(enemies: Array, is_tutorial: bool = false) -> void:
 			team_mgr.hero_revived.connect(_on_hero_revived_clear_state)
 		if not team_mgr.hero_died.is_connected(_on_hero_died_queue):
 			team_mgr.hero_died.connect(_on_hero_died_queue)
+		team_mgr.death_guard = _death_guard_hp
 	for ei in range(_enemies.size()):
 		var trig = _enemies[ei].get("card_count_trigger")
 		if trig != null and trig is Dictionary and trig.size() > 0:
@@ -1032,13 +1053,145 @@ func _vulnerable_guard(source_owner: String) -> void:
 	var hitter: String = source_owner
 	if hitter == "" and _current_actor_id.begins_with("hero:"):
 		hitter = _current_actor_id.substr(5)
-	if hitter == "" or team_mgr == null or not team_mgr.is_alive("cleopatra"):
+	if hitter == "" or team_mgr == null:
 		return
 	var power: Dictionary = _active_powers.get("power.vulnerable_hit_block:cleopatra", {})
-	if power.is_empty() or _vulnerable_guard_hits >= VULNERABLE_GUARD_LIMIT:
+	if team_mgr.is_alive("cleopatra") and not power.is_empty() and _vulnerable_guard_hits < VULNERABLE_GUARD_LIMIT:
+		_vulnerable_guard_hits += 1
+		_gain_block("cleopatra", int(power.get("value", 0)))
+	# 십자군의 신앙: 같은 순간에 체력 비율이 가장 낮은 아군을 회복시킨다 (차례당 3회).
+	for key in _active_powers.keys():
+		if not key.begins_with("power.vulnerable_hit_heal:") or _vulnerable_heal_hits >= VULNERABLE_HEAL_LIMIT:
+			continue
+		if not team_mgr.is_alive(_active_powers[key].get("owner_id", "")):
+			continue
+		var heal_id: String = _lowest_hp_hero()
+		if heal_id != "":
+			_vulnerable_heal_hits += 1
+			_heal_hero_safe(heal_id, int(_active_powers[key].get("value", 0)))
+
+# 체력 비율이 가장 낮은 생존 영웅 (없으면 "").
+func _lowest_hp_hero() -> String:
+	var best: String = ""
+	var min_ratio: float = 2.0
+	if team_mgr == null:
+		return best
+	for hero in team_mgr.get_living_heroes():
+		var ratio: float = float(team_mgr.get_current_hp(hero.hero_id)) / float(max(1, hero.max_hp))
+		if ratio < min_ratio:
+			min_ratio = ratio
+			best = hero.hero_id
+	return best
+
+# 운명의 결투: 이 영웅이 결투 중이면 '적이 1명' 조건을 채운 것으로 본다.
+func _solo_condition_met(hero_id: String) -> bool:
+	if _get_living_enemy_count() == 1:
+		return true
+	for i in range(_enemies.size()):
+		if _enemy_alive[i] and _enemy_status[i].get("duel_lock", 0) > 0 and _enemy_status[i].get("duel_lock_owner", "") == hero_id:
+			return true
+	return false
+
+# 다음 차례에 받을 보너스를 예약한다. 받는 영웅의 권능 목록에 보이고, 그 영웅 차례가 시작될 때 쓰이고 사라진다.
+func _queue_turn_bonus(key: String, hero_id: String, amount: int, additive: bool = false) -> void:
+	var power_key: String = key + ":" + hero_id
+	var current: int = int(_active_powers.get(power_key, {}).get("value", 0))
+	_active_powers[power_key] = {"value": current + amount if additive else maxi(current, amount), "owner_id": hero_id, "params": {}}
+	active_powers_changed.emit()
+
+# 차례당 limit 번까지만 쓰는 효과 (_use_turn_effect 의 횟수판).
+func _use_turn_effect_limited(owner_id: String, key: String, limit: int) -> bool:
+	if not _turn_effect_uses.has(owner_id):
+		_turn_effect_uses[owner_id] = {}
+	var used: int = int(_turn_effect_uses[owner_id].get(key, 0))
+	if used >= limit:
+		return false
+	_turn_effect_uses[owner_id][key] = used + 1
+	return true
+
+# 황제의 의지: 내 차례에 내 사기를 소비할 때마다 카드 1장 (차례당 권능 값만큼).
+func _on_morale_spent(hero_id: String) -> void:
+	var power: Dictionary = _active_powers.get("power.morale_spend_draw:" + hero_id, {})
+	if power.is_empty() or deck_mgr == null or get_current_hero_id() != hero_id:
 		return
-	_vulnerable_guard_hits += 1
-	_gain_block("cleopatra", int(power.get("value", 0)))
+	if _use_turn_effect_limited(hero_id, "morale_spend_draw", int(power.get("value", 0))):
+		deck_mgr.draw_cards_h(hero_id, 1)
+
+# 검사의 결의: 이번 차례 첫 공격 카드를 해결하는 동안의 피해 배율 보너스.
+func _attack_pct_bonus(card: Resource) -> float:
+	if card == null:
+		return 0.0
+	var power: Dictionary = _active_powers.get("power.first_attack_bonus:" + card.owner_id, {})
+	if power.is_empty() or int(_turn_effect_uses.get(card.owner_id, {}).get("first_attack_card", 0)) != card.get_instance_id():
+		return 0.0
+	return float(power.get("value", 0)) / 100.0
+
+# 피해 계산식을 거치지 않고 바로 피해를 넣는 옛 효과(방어 비례·무작위 연타)에도 같은 보너스를 준다.
+func _with_attack_bonus(card: Resource, amount: int) -> int:
+	return int(floor(amount * (1.0 + _attack_pct_bonus(card))))
+
+# 손에 든 카드 미리보기: 아직 이번 차례에 공격 카드를 내지 않았다면 이 카드가 첫 공격이 된다.
+func _attack_pct_preview(card: Resource) -> float:
+	if card == null or int(card.card_type) != CardRes.CardType.ATTACK:
+		return 0.0
+	var power: Dictionary = _active_powers.get("power.first_attack_bonus:" + card.owner_id, {})
+	if power.is_empty() or _turn_effect_uses.get(card.owner_id, {}).has("first_attack_card"):
+		return 0.0
+	return float(power.get("value", 0)) / 100.0
+
+# 불사조: 손에 든 채 쓰러질 피해를 받으면 대신 버틴다. 남길 체력을 돌려준다 (0이면 쓰러진다).
+func _death_guard_hp(hero_id: String) -> int:
+	if not is_battle_active or deck_mgr == null or team_mgr == null:
+		return 0
+	var hero: Resource = team_mgr.get_hero(hero_id)
+	if hero == null:
+		return 0
+	for card in deck_mgr.get_hand(hero_id):
+		for effect in card.effects:
+			if effect.rule_id != "in_hand_revive":
+				continue
+			deck_mgr.exhaust_card(card)
+			var saved: int = maxi(1, int(hero.max_hp * int(effect.rule_params.get("revive_percent", 40)) / 100.0))
+			synergy_ally_vfx.emit("heal", [hero_id], saved, 0)
+			return saved
+	return 0
+
+# 신호 나팔: 도감의 카드를 복사해 손에 넣는다. 만든 카드는 쓰거나 차례가 끝나면 사라진다.
+func _add_generated_card(hero_id: String, card_name: String, count: int) -> void:
+	if deck_mgr == null:
+		return
+	for definition in preload("res://resources/card_catalog.gd").get_all_cards():
+		if definition.owner_id != hero_id or definition.card_name != card_name:
+			continue
+		for _i in range(count):
+			var copy: Resource = definition.duplicate(true)
+			# 작은 수 전투인데 도감이 옛 단위 카드를 준 환경(시뮬레이션·검사)에서는 전투와 같은 단위로 바꾼다.
+			var profile := preload("res://resources/balance/small_number_profile.gd")
+			if combat_unit_divisor > 1 and not profile.is_candidate(copy):
+				copy = profile.candidate_pair(definition).base
+			copy.is_exhaust = true
+			copy.is_ethereal = true
+			deck_mgr.add_temp_card_to_hand(hero_id, copy)
+		return
+
+# 무심검: 카드 효과로 손에서 버려지면 비용 없이 발동한다. 대상은 도발한 적, 없으면 체력이 가장 낮은 적.
+func _trigger_discard_play(card: Resource) -> void:
+	if card == null or not is_battle_active or (team_mgr != null and not team_mgr.is_alive(card.owner_id)):
+		return
+	var has_rule := false
+	for effect in card.effects:
+		if effect.rule_id == "on_discard_play":
+			has_rule = true
+			break
+	if not has_rule:
+		return
+	var target: int = _get_taunt_lock_target(card.owner_id)
+	if target < 0:
+		for i in range(_enemies.size()):
+			if _enemy_alive[i] and not is_enemy_doomed(i) and (target < 0 or _enemy_hp[i] < _enemy_hp[target]):
+				target = i
+	if target >= 0:
+		_start_card_effects(card, target, "")
 
 # 매혹 저항을 반영한 반함 임계치 (모든 영웅의 power.charm_threshold_minus 합산 차감).
 func charm_threshold_for_resistance(resistance: int) -> int:
@@ -1071,6 +1224,8 @@ func _phase_hero_pre(hid: String) -> bool:
 		return false
 	_team_healed_turn = 0
 	_vulnerable_guard_hits = 0
+	_overheal_block_turn = 0
+	_vulnerable_heal_hits = 0
 	var did_work: bool = false
 	var token_count: int = _hero_status.get(hid, {}).get("tokens", 0)
 	# 본인 병사가 있을 때만 토큰 공격 — 본인 병사가 없으면 파트너 병사도 합류하지 않음
@@ -1248,6 +1403,8 @@ func end_player_turn() -> void:
 	var _gm_pte = _get_gm()
 	if _gm_pte and _gm_pte.is_inside_tree():
 		_gm_pte.trigger_relics(RelicRes.TriggerType.PLAYER_TURN_END, {"hero_id": hid})
+	if hid != "" and (team_mgr == null or team_mgr.is_alive(hid)):
+		_trigger_active_powers("player_turn_end", {"hero_id": hid})
 	if deck_mgr and hid != "":
 		deck_mgr.end_hero_turn(hid)
 	var post_did: bool = _phase_hero_post(hid)
@@ -1290,13 +1447,15 @@ func _spend_hero_resource(owner_id: String, key: String, cap: int) -> int:
 	status_applied.emit(owner_id, key, _hero_status[owner_id][key])
 	if key == "morale":
 		morale_changed.emit(owner_id, _hero_status[owner_id][key])
+		if spent > 0:
+			_on_morale_spent(owner_id)
 	return spent
 
 func _revision_damage(card: Resource, effect: Resource, target: int, amount: int, all: bool = false, first_bonus: int = 0) -> void:
 	var ctx := DamageContext.new()
 	ctx.base = amount
 	ctx.flat = _hero_strength(card.owner_id) + first_bonus
-	var base_out_pct := 0.0
+	var base_out_pct := _attack_pct_bonus(card)
 	if _hero_status.get(card.owner_id, {}).get("weak", 0) > 0:
 		base_out_pct -= 0.25
 	var targets: Array = range(_enemies.size()) if all else [target]
@@ -1315,6 +1474,61 @@ func _apply_revision_effect(card: Resource, effect: Resource, target: int, ally:
 	var ally_id: String = ally if ally != "" else hid
 	var target_alive: bool = target >= 0 and target < _enemies.size() and _enemy_alive[target]
 	match effect.rule_id:
+		# ── 파티 연결 개편 ──
+		"ally_attack_discount":
+			if _hero_status.get(hid, {}).get("morale", 0) >= int(p.consume) and team_mgr.is_alive(ally_id):
+				_spend_hero_resource(hid, "morale", p.consume)
+				if ally_id == hid:
+					deck_mgr.reserve_cost_reduction(hid, p.amount, 1, true)
+				else:
+					_queue_turn_bonus("power.queued_attack_discount", ally_id, p.amount)
+		"ally_next_card_free":
+			if team_mgr.is_alive(ally_id):
+				if ally_id == hid:
+					deck_mgr.reserve_cost_reduction(hid, FREE_CARD_REDUCTION, 1)
+				else:
+					_queue_turn_bonus("power.queued_card_free", ally_id, 1)
+		"allies_next_turn_energy":
+			for hero in team_mgr.get_living_heroes():
+				if hero.hero_id != hid:
+					_queue_turn_bonus("power.queued_energy", hero.hero_id, p.amount, true)
+		"next_turn_energy":
+			_queue_turn_bonus("power.queued_energy", hid, p.amount, true)
+		"cards_played_damage_all":
+			var played: int = maxi(1, deck_mgr.get_cards_played_this_turn(hid)) if deck_mgr else 1
+			_revision_damage(card, effect, target, effect.value + played * effect.bonus_value, true, first_bonus)
+		"add_card_to_hand":
+			_add_generated_card(hid, str(p.card), int(p.get("count", 1)))
+		"target_low_hp_draw":
+			# 처치한 것도 '절반 이하'로 친다: 죽였다고 보상이 사라지면 안 된다.
+			if target >= 0 and target < _enemies.size() and (not _enemy_alive[target] or _enemy_hp[target] * 2 <= _enemies[target].max_hp):
+				deck_mgr.draw_cards_h(hid, p.draw)
+		"purge_to_poison":
+			var stacks := 0
+			for hero in team_mgr.get_living_heroes():
+				var hero_st: Dictionary = _hero_status.get(hero.hero_id, {})
+				stacks += maxi(0, int(hero_st.get("weak", 0))) + maxi(0, int(hero_st.get("vulnerable", 0)))
+				if int(hero_st.get("charm", 0)) > 0:
+					stacks += 1
+				if int(hero_st.get("poison_dmg", 0)) > 0 and int(hero_st.get("poison_dur", 0)) > 0:
+					stacks += ceili(float(hero_st.poison_dmg) / float(_combat_literal(10)))
+				var removed := false
+				for debuff in ["weak", "vulnerable", "poison_dmg", "poison_dur", "charm"]:
+					if hero_st.has(debuff):
+						hero_st.erase(debuff)
+						removed = true
+				if removed:
+					# 수치 0·이름 없는 상태로 알린다: 아이콘만 새로 그리고, 디버프가 걸린 듯한 번쩍임은 내지 않는다.
+					status_applied.emit(hero.hero_id, "purged", 0)
+			var poison: int = clampi(stacks * int(p.per_stack), int(p.min), int(p.cap))
+			poison += _active_powers.get("power.debuff_amplify:" + hid, {}).get("value", 0)
+			if _active_powers.has("power.poison_double_application:" + hid):
+				poison *= 2
+			for i in range(_enemies.size()):
+				if _enemy_alive[i]:
+					_apply_status_to_enemy(i, "poison", poison)
+		"duel_counts_solo", "on_discard_play", "in_hand_revive":
+			pass  # 낼 때는 아무 일도 하지 않는다: 결투 상태·버림·쓰러짐에서 따로 본다.
 		"morale_if_survives":
 			if target_alive:
 				_apply_status_to_hero(hid, "morale", p.amount)
@@ -1466,13 +1680,13 @@ func _apply_revision_effect(card: Resource, effect: Resource, target: int, ally:
 				if not _in_echo_replay and team_mgr.is_alive(hid):
 					_trigger_damage_rhythm(card, effect, target)
 		"duel_preparation":
-			var amount: int = p.solo_amount if _get_living_enemy_count() == 1 else p.amount
+			var amount: int = p.solo_amount if _solo_condition_met(hid) else p.amount
 			if not _hero_status.has(hid):
 				_hero_status[hid] = {}
 			_hero_status[hid]["next_attack_first_hit_bonus"] = maxi(_hero_status[hid].get("next_attack_first_hit_bonus", 0), amount)
 		"duel_status_damage":
 			if target_alive:
-				var empowered: bool = _get_living_enemy_count() == 1 and _enemy_status[target].get(p.status, 0) >= int(p.consume)
+				var empowered: bool = _solo_condition_met(hid) and _enemy_status[target].get(p.status, 0) >= int(p.consume)
 				if empowered:
 					_spend_enemy_status(target, p.status, p.consume)
 				_revision_damage(card, effect, target, effect.bonus_value if empowered else effect.value, false, first_bonus)
@@ -1765,6 +1979,8 @@ func resolve_pending_discard_pick(picked_card: Resource) -> void:
 		deck_mgr.discard_card(picked_card)
 	if picked_card != null or not reward_requires_discard:
 		_apply_discard_pick_reward(draw_count, energy_gain, owner_id)
+	# 보상(드로우)까지 끝난 손패를 기준으로 발동한다: 연출 대기 유무와 상관없이 같은 결과가 나온다.
+	_trigger_discard_play(picked_card)
 
 func _register_power(key: String, owner_id: String, value: int, params: Dictionary = {}) -> void:
 	var power_key: String = key + ":" + owner_id
@@ -1804,7 +2020,7 @@ func _trigger_active_powers(phase: String, ctx: Dictionary = {}) -> void:
 		var owner_id: String = power.get("owner_id", "")
 		var v: int = power.get("value", 0)
 		# player_turn_start 시 본인 영웅 power 만 발동 (다른 영웅 차례에는 skip)
-		if phase == "player_turn_start" and target_hero != "" and owner_id != "" and owner_id != target_hero:
+		if phase in ["player_turn_start", "player_turn_end"] and target_hero != "" and owner_id != "" and owner_id != target_hero:
 			continue
 		if phase == "player_turn_start" and key in ["power.poison_per_turn", "power.block_per_turn", "power.heal_team_per_turn"]:
 			var params: Dictionary = power.get("params", {})
@@ -1855,6 +2071,25 @@ func _trigger_active_powers(phase: String, ctx: Dictionary = {}) -> void:
 					var cur_tok: int = _hero_status[owner_id].get("tokens", 0)
 					_hero_status[owner_id]["tokens"] = min(cur_tok + v, TOKEN_MAX_STACK)
 					status_applied.emit(owner_id, "tokens", v)
+				# ── 파티 연결 개편: 예약 보너스는 받는 영웅의 차례가 시작될 때 쓰이고 사라진다 ──
+			"power.queued_attack_discount":
+				if phase == "player_turn_start" and deck_mgr:
+					deck_mgr.reserve_cost_reduction(owner_id, v, 1, true)
+					_active_powers.erase(power_key)
+			"power.queued_card_free":
+				if phase == "player_turn_start" and deck_mgr:
+					deck_mgr.reserve_cost_reduction(owner_id, FREE_CARD_REDUCTION, 1)
+					_active_powers.erase(power_key)
+			"power.queued_energy":
+				if phase == "player_turn_start" and deck_mgr:
+					deck_mgr.add_energy_h(owner_id, v)
+					_active_powers.erase(power_key)
+			"power.soldier_morale":
+				if phase == "player_turn_start" and int(_hero_status.get(owner_id, {}).get("tokens", 0)) >= LEGION_MORALE_SOLDIERS:
+					_grant_morale(owner_id, v)
+			"power.morale_end_block":
+				if phase == "player_turn_end":
+					_gain_block(owner_id, mini(int(_hero_status.get(owner_id, {}).get("morale", 0)), MORALE_GUARD_CAP) * v)
 			"power.on_enthrall_strength":
 				if phase == "on_enthrall":
 					var _oes_id: String = power.get("owner_id", "")
@@ -1907,6 +2142,12 @@ func _apply_card_effects(card: Resource, target_enemy_index: int, target_hero_id
 	# 카드 소유 영웅이 사망 상태면 효과 없음
 	if team_mgr and not team_mgr.is_alive(card.owner_id):
 		return
+	# 검사의 결의: 이번 차례 첫 공격 카드를 기록한다 (예측 피해보다 먼저).
+	if card.card_type == CardRes.CardType.ATTACK and not _in_echo_replay:
+		if not _turn_effect_uses.has(card.owner_id):
+			_turn_effect_uses[card.owner_id] = {}
+		if not _turn_effect_uses[card.owner_id].has("first_attack_card"):
+			_turn_effect_uses[card.owner_id]["first_attack_card"] = card.get_instance_id()
 	# VFX 차지 시작 — battle_scene 이 받아 owner→target VFX 재생
 	card_vfx_charge_start.emit(card, target_enemy_index, target_hero_id)
 	# 차지 중 카드의 예측 데미지 즉시 누적 — 다음 카드 입력 시 사망 예정 적 차단/UI 갱신
@@ -1974,8 +2215,8 @@ func _apply_card_effects(card: Resource, target_enemy_index: int, target_hero_id
 				var owner_status: Dictionary = _hero_status.get(card.owner_id, {})
 				# power.strength_player: 영웅 측 strength 플랫 보너스
 				var _str_flat: int = _hero_strength(card.owner_id)
-				# 공격자 out_pct 기본값 — weak(-0.25)
-				var _base_out_pct: float = 0.0
+				# 공격자 out_pct 기본값 — weak(-0.25), 검사의 결의(첫 공격 카드)
+				var _base_out_pct: float = _attack_pct_bonus(card)
 				if owner_status.get("weak", 0) > 0:
 					_base_out_pct -= 0.25
 				# power.bonus_per_hit: 히트당 추가 피해
@@ -2125,6 +2366,8 @@ func _apply_card_effects(card: Resource, target_enemy_index: int, target_hero_id
 					var new_morale: int = morale - effect.value
 					_hero_status[card.owner_id]["morale"] = new_morale
 					morale_changed.emit(card.owner_id, new_morale)
+					if effect.value > 0:
+						_on_morale_spent(card.owner_id)
 					if target_enemy_index >= 0 and target_enemy_index < _enemies.size():
 						_deal_damage_to_enemy(target_enemy_index, effect.bonus_value, effect.damage_type)
 			EffectRes.EffectType.POISON_BURST:
@@ -2214,7 +2457,7 @@ func _apply_card_effects(card: Resource, target_enemy_index: int, target_hero_id
 									dc += 1
 								condition_met = dc >= 3
 							"enemy_count_1":
-								condition_met = _get_living_enemy_count() == 1
+								condition_met = _solo_condition_met(card.owner_id)
 							"hand_size_0":
 								condition_met = deck_mgr != null and deck_mgr.get_hand(card.owner_id).is_empty()
 							"cards_played_before":
@@ -2331,7 +2574,7 @@ func _apply_card_effects(card: Resource, target_enemy_index: int, target_hero_id
 				var block: int = _hero_block.get(card.owner_id, 0)
 				var dmg: int = int(block * effect.value / 100.0)
 				if target_enemy_index >= 0 and dmg > 0:
-					_deal_damage_to_enemy(target_enemy_index, dmg)
+					_deal_damage_to_enemy(target_enemy_index, _with_attack_bonus(card, dmg))
 			EffectRes.EffectType.DAMAGE_PER_DEAD_ALLY:
 				if target_enemy_index >= 0 and team_mgr:
 					var dead_count: int = 0
@@ -2412,6 +2655,7 @@ func _apply_card_effects(card: Resource, target_enemy_index: int, target_hero_id
 								_hero_status[h.hero_id] = {}
 							_hero_status[h.hero_id]["morale"] = _ctm_m - _ctm_take
 							morale_changed.emit(h.hero_id, _ctm_m - _ctm_take)
+							_on_morale_spent(h.hero_id)
 							_ctm_spent += _ctm_take
 					if _ctm_spent > 0:
 						var _ctm_block: int = _ctm_spent * effect.bonus_value
@@ -2495,7 +2739,7 @@ func _apply_card_effects(card: Resource, target_enemy_index: int, target_hero_id
 					if _mhr_living.is_empty():
 						break
 					var _rand_e: int = _mhr_living[randi() % _mhr_living.size()]
-					_deal_damage_to_enemy(_rand_e, effect.value, effect.damage_type)
+					_deal_damage_to_enemy(_rand_e, _with_attack_bonus(card, effect.value), effect.damage_type)
 					_last_attacker[_rand_e] = card.owner_id
 					_mhr_living.clear()
 					for i in range(_enemies.size()):
@@ -2623,8 +2867,9 @@ func _apply_card_effects(card: Resource, target_enemy_index: int, target_hero_id
 							var echo_ctx := DamageContext.new()
 							echo_ctx.base = effect.value
 							echo_ctx.flat = _hero_strength(card.owner_id)
+							echo_ctx.out_pct = _attack_pct_bonus(card)
 							if _os2.get("weak", 0) > 0:
-								echo_ctx.out_pct = -0.25
+								echo_ctx.out_pct -= 0.25
 							dmg2 = _outgoing_damage(echo_ctx)
 						else:
 							if _os2.get("weak", 0) > 0:
@@ -2646,6 +2891,9 @@ func _apply_card_effects(card: Resource, target_enemy_index: int, target_hero_id
 										_deal_damage_to_enemy(target_enemy_index, _bph2, effect.damage_type)
 									_last_attacker[target_enemy_index] = card.owner_id
 			_in_echo_replay = false
+	# 검사의 결의: 첫 공격 카드의 해결이 끝났다. 같은 카드를 이번 차례에 다시 내도 보너스는 없다.
+	if int(_turn_effect_uses.get(card.owner_id, {}).get("first_attack_card", 0)) == card.get_instance_id():
+		_turn_effect_uses[card.owner_id]["first_attack_card"] = 0
 	_apply_synergy_bonus(card, target_enemy_index)
 
 ## dnd 플래그 존재 여부 확인 후 소진 — ×2는 적용하지 않음.
@@ -2802,6 +3050,15 @@ func _deal_damage_to_hero(hero_id: String, incoming_amount: float, damage_type: 
 			_gm_hd.trigger_relics(RelicRes.TriggerType.ON_HERO_DAMAGED,
 				{"hero_id": hero_id, "amount": amount})
 	hero_damaged.emit(hero_id, amount, damage_type, is_crit)
+	# 포격 리듬: 아군이 적의 공격을 방어로 전부 막으면 그 적에게 반격 (적 행동당 1회).
+	if absorbed > 0 and amount == 0 and from_enemy_index >= 0 and from_enemy_index < _enemies.size() and not _full_block_counter_fired:
+		for _fbc_key in _active_powers.keys():
+			if not _fbc_key.begins_with("power.full_block_counter:") or not _enemy_alive[from_enemy_index]:
+				continue
+			var _fbc_owner: String = _active_powers[_fbc_key].get("owner_id", "")
+			if team_mgr.is_alive(_fbc_owner):
+				_full_block_counter_fired = true
+				_deal_damage_to_enemy(from_enemy_index, int(_active_powers[_fbc_key].get("value", 0)), "explosive", false, _fbc_owner)
 	# 영웅 사망 시 보유 토큰 전멸
 	if not team_mgr.is_alive(hero_id) and _hero_status.has(hero_id):
 		_hero_status[hero_id]["tokens"] = 0
@@ -2982,6 +3239,16 @@ func _heal_hero_safe(hero_id: String, amount: int) -> bool:
 	var healed: int = team_mgr.get_current_hp(hero_id) - before_hp
 	_team_healed_turn += healed
 	_team_healed_battle += healed
+	# 수호 천사: 넘친 회복량만큼 그 아군에게 방어 (영웅 차례당 권능 값까지).
+	if amount > healed and team_mgr.is_alive(hero_id):
+		for _ohb_key in _active_powers.keys():
+			if not _ohb_key.begins_with("power.overheal_block:") or not team_mgr.is_alive(_active_powers[_ohb_key].get("owner_id", "")):
+				continue
+			var _ohb_grant: int = mini(amount - healed, int(_active_powers[_ohb_key].get("value", 0)) - _overheal_block_turn)
+			if _ohb_grant > 0:
+				_overheal_block_turn += _ohb_grant
+				_gain_block(hero_id, _ohb_grant)
+				hero_block_vfx.emit(hero_id)
 	# 성전 (잔다르크×나폴레옹): 잔다르크 차례에 실제로 회복시키면 나폴레옹 사기 +1 (차례당 1회)
 	if healed > 0 and get_current_hero_id() == "joan_of_arc" and team_mgr.is_alive("napoleon") and _use_turn_effect("joan_of_arc", "synergy_holy_war"):
 		_grant_morale("napoleon", 1)
@@ -3225,9 +3492,23 @@ func _execute_intent(enemy_index: int, intent: Resource) -> void:
 	# separate next intent. Local state also keeps overlapping death triggers
 	# from clearing another action's targets.
 	var action_block: Dictionary = {}
+	_begin_enemy_action()
 	await _execute_intent_effects(enemy_index, intent, action_block)
+	_expire_action_block(action_block)
+
+# 적 행동 하나가 시작될 때 행동당 1회짜리 효과를 되돌린다 (시뮬레이션용 전투 관리자도 이 함수를 쓴다).
+func _begin_enemy_action() -> void:
+	_full_block_counter_fired = false
+
+# 적 행동이 끝난 뒤, 공격 전에 쌓아 둔 방어 가운데 남은 것을 없애고 없앤 양을 돌려준다.
+func _expire_action_block(action_block: Dictionary) -> int:
+	var expired := 0
 	for hero_id: String in action_block:
-		_spend_block(hero_id, int(action_block[hero_id]))
+		# 거북의 권능: 공격 뒤 남은 방어 가운데 권능 값(%)만큼은 사라지지 않는다.
+		var leftover: int = int(action_block[hero_id])
+		var keep_pct: int = int(_active_powers.get("power.block_retain:" + hero_id, {}).get("value", 0))
+		expired += _spend_block(hero_id, leftover - int(leftover * keep_pct / 100.0))
+	return expired
 
 func _execute_intent_effects(enemy_index: int, intent: Resource, action_block: Dictionary) -> void:
 	# 단일 타겟 인텐트는 시그널 emit 전에 영웅 타겟 미리 결정 — battle_scene 이 정확한 영웅 위치에 VFX 표시
@@ -3941,9 +4222,9 @@ func _evaluate_condition(cond: String, card: Resource) -> bool:
 		"team_count_3":
 			return team_mgr != null and team_mgr.get_living_heroes().size() >= 3
 		"enemy_count_1":
-			return _get_living_enemy_count() == 1
+			return _solo_condition_met(card.owner_id)
 		"not_enemy_count_1":
-			return _get_living_enemy_count() != 1
+			return not _solo_condition_met(card.owner_id)
 		"team_hp_below_30":
 			if team_mgr:
 				for h in team_mgr.heroes:

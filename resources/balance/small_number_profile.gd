@@ -47,6 +47,11 @@ const HP_POWER_STATUS := {
 	"power.on_enthrall_strength": true,
 	"power.charm_threshold_minus": true,
 	"power.vulnerable_hit_block": true,
+	# 파티 연결 개편: 방어·피해·회복 수치를 값으로 갖는 권능.
+	"power.morale_end_block": true,
+	"power.full_block_counter": true,
+	"power.overheal_block": true,
+	"power.vulnerable_hit_heal": true,
 }
 
 static func candidate_pair(card: Resource, game_manager: Object = null) -> Dictionary:
@@ -164,6 +169,7 @@ static func _effect_bonus_is_hp_like(effect: Resource) -> bool:
 		"team_morale_damage",
 		"team_token_damage",
 		"damage_per_debuff_type",
+		"cards_played_damage_all",
 	]
 
 static func _convert_rule_params(rule_id: String, params: Dictionary) -> void:
@@ -208,6 +214,8 @@ static func _convert_rule_params(rule_id: String, params: Dictionary) -> void:
 			_scale_keys(params, ["base", "per_morale"])
 		"block_per_prior_card":
 			_scale_keys(params, ["per_card", "cap"])
+		"purge_to_poison":
+			_scale_keys(params, ["per_stack", "min", "cap"])
 		_:
 			pass
 
@@ -262,7 +270,7 @@ static func _apply_monotonic_upgrade_guard(base: Resource, upgraded: Resource) -
 static func _apply_candidate_rounding_tuning(base: Resource, upgraded: Resource) -> void:
 	# New authored synergy contracts have exact integer upgrades; old per-card
 	# compensation must not assume their former effect order or effect count.
-	if base.has_meta("archetype_synergy_revision"):
+	if base.has_meta("archetype_synergy_revision") or base.has_meta("party_link_revision"):
 		return
 	match base.card_name:
 		"card.cleopatra.nile_mist.name":
@@ -388,6 +396,8 @@ static func _known_numeric_param(rule_id: String, status_type: String, key: Stri
 		"damage_per_debuff_type": return key == "cap"
 		"poison_burst_multiplier": return key == "multiplier"
 		"next_attack_cost_reduction", "next_cards_cost_reduction", "hand_empty_energy_once": return key == "amount"
+		"ally_attack_discount", "allies_next_turn_energy", "next_turn_energy": return key == "amount"
+		"purge_to_poison": return key in ["per_stack", "min", "cap"]
 	return false
 
 static func _hazards(card: Resource) -> Array:

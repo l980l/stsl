@@ -221,6 +221,36 @@ static func evaluate(bm: Object, card: Resource, target: int, ally: String) -> D
 			"marked_scout": score += 8.0
 			"combo_energy_once": score += 8.0 if before >= int(p.threshold) else 4.0
 			"discard_for_draw": score += 4.0 if bm.deck_mgr.get_hand(hid).size() > 1 and int(p.draw) > 0 else 0.0
+			# 파티 연결 개편 규칙.
+			"ally_attack_discount":
+				if int(state.get("morale", 0)) >= int(p.consume):
+					if ally != hid: score += 10.0; reason = "discount_for_ally"
+					elif _followup(bm, card, [], true, int(p.amount)): score += 15.0; reason = "discount_before_attack"
+			"ally_next_card_free":
+				if ally != hid: score += 14.0; reason = "free_card_for_ally"
+				elif _followup(bm, card): score += 12.0; reason = "free_card_before_followup"
+			"allies_next_turn_energy": score += 8.0 * maxi(0, bm.team_mgr.get_living_heroes().size() - 1)
+			"next_turn_energy": score += 7.0 * int(p.amount)
+			"add_card_to_hand": score += 6.0 * int(p.get("count", 1))
+			"cards_played_damage_all":
+				# 낸 카드 수만큼 강해지므로, 더 낼 카드가 남았으면 뒤로 미룬다.
+				if _followup(bm, card): score -= 6.0; reason = "play_more_cards_first"
+			"target_low_hp_draw":
+				if bm.is_enemy_alive(target) and (bm.get_enemy_hp(target) - int(damage_total * 10.0 / float(bm.combat_unit_divisor))) * 2 <= bm._enemies[target].max_hp:
+					score += 3.0 * int(p.draw)
+			"purge_to_poison":
+				var stacks := 0
+				for hero in bm.team_mgr.get_living_heroes():
+					var hero_status: Dictionary = bm._hero_status.get(hero.hero_id, {})
+					stacks += int(hero_status.get("weak", 0)) + int(hero_status.get("vulnerable", 0))
+					score += 5.0 * (int(hero_status.get("weak", 0)) + int(hero_status.get("vulnerable", 0)))
+					if int(hero_status.get("poison_dur", 0)) > 0:
+						stacks += int(ceil(float(hero_status.get("poison_dmg", 0)) / float(bm._combat_literal(10))))
+						score += _unit(bm, int(hero_status.get("poison_dmg", 0)) * int(hero_status.get("poison_dur", 0))) * 3.0
+				score += _unit(bm, clampi(stacks * int(p.per_stack), int(p.min), int(p.cap))) * 2.5 * bm._get_living_enemy_count()
+			"in_hand_revive":
+				# 손에 들고 있는 것이 보험이다: 체력이 넉넉할 때는 내지 않는다.
+				if bm.team_mgr.get_current_hp(hid) * 100 > bm.team_mgr.get_hero(hid).max_hp * 40: score -= 12.0; reason = "keep_revive_in_hand"
 	# Safety gate uses total printed self-cost: no deliberately fatal sacrifice.
 	if sacrifice >= bm.team_mgr.get_current_hp(hid): return {"score": -1000.0, "reason": "avoid_fatal_sacrifice"}
 	if damage_total >= _unit(bm, bm.get_enemy_hp(target)) and bm._get_living_enemy_count() == 1:
@@ -234,6 +264,8 @@ static func discard_choice(bm: Object, hero_id: String) -> Resource:
 	var worst: Resource = null
 	var score := INF
 	for card in bm.deck_mgr.get_hand(hero_id):
+		# 버려질 때 발동하는 카드는 버리는 쪽이 이득이다.
+		if card.effects.any(func(effect: Resource) -> bool: return effect.rule_id == "on_discard_play"): return card
 		var target := 0
 		while target < bm._enemy_alive.size() and not bm.is_enemy_alive(target): target += 1
 		if target >= bm._enemy_alive.size(): return null

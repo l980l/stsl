@@ -161,9 +161,10 @@ func _test_powers_and_death() -> void:
 	_check(bm.get_hero_status("napoleon").get("morale", 0) == 1, "morale power waits for owner turn")
 	bm._trigger_active_powers("player_turn_start", {"hero_id": "napoleon"})
 	_check(bm.get_hero_status("napoleon").morale == 2, "morale power adds one next owner turn")
-	_apply(bm, "card.joan_of_arc.crusaders_faith.name", true)
-	_apply(bm, "card.joan_of_arc.crusaders_faith.name")
+	# 십자군의 신앙은 파티 연결 개편으로 힘 권능이 아니게 됐다: 같은 합산 규칙을 순교의 힘과 다른 출처 하나로 확인한다.
+	_apply(bm, "card.joan_of_arc.martyr_strength.name", true)
 	_apply(bm, "card.joan_of_arc.martyr_strength.name")
+	bm._register_power("power.strength_player", "joan_of_arc", 11, {"card_name": "test.other_strength_power"})
 	_check(bm._hero_strength("joan_of_arc") == 34, "distinct powers add but lower duplicate does not overwrite")
 	for hero in bm.team_mgr.heroes:
 		bm.team_mgr.take_damage(hero.hero_id, 500)

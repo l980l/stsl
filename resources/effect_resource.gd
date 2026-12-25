@@ -305,6 +305,15 @@ func _revision_display_text() -> String:
 			values["upgrade_suffix"] = _revision_format("draw_pairs_upgrade", {"amount": int(rule_params.get("upgrade_bonus", 0))}) if int(rule_params.get("upgrade_bonus", 0)) > 0 else ""
 			return _revision_format("draw_pairs", values)
 		"morale_spend_damage": return _revision_format("morale_spend", values)
+		# 파티 연결 개편 규칙: 번역 키가 규칙 이름과 같다.
+		"ally_attack_discount", "ally_next_card_free", "allies_next_turn_energy", "next_turn_energy", \
+		"cards_played_damage_all", "target_low_hp_draw", "duel_counts_solo", "on_discard_play", \
+		"in_hand_revive", "purge_to_poison":
+			return _revision_format(rule_id, values)
+		"add_card_to_hand":
+			values["card"] = tr(str(rule_params.get("card", "")))
+			values["count"] = int(rule_params.get("count", 1))
+			return _revision_format(rule_id, values)
 		"soldier_volley": return _revision_format("soldier_volley", values)
 		"heal_turn_damage", "heal_battle_damage": return _revision_format(rule_id, values)
 		"weak_enemy_draw": return _revision_format("weak_enemy_draw", values)

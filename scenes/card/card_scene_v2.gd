@@ -193,7 +193,7 @@ func _build_desc() -> String:
 			# autoload 를 트리 안 root 에서 상대경로 조회 — 카드가 트리 밖(setup)일 때도 안전(절대경로 오류 방지)
 			var _ml = Engine.get_main_loop()
 			var bm = _ml.root.get_node_or_null("BattleManager") if _ml else null
-			var v: int = bm.estimate_effect_damage(eff, _card_res.owner_id, _target_enemy_index) if bm else int(eff.value)
+			var v: int = bm.estimate_effect_damage(eff, _card_res.owner_id, _target_enemy_index, _card_res) if bm else int(eff.value)
 			lines.append(eff.display_text(v))
 		else:
 			lines.append(eff.display_text())
