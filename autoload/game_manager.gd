@@ -82,8 +82,12 @@ var pending_event_battle_reward: Dictionary = {}
 var card_rewards_pick_count: int = 1  # 카드픽 화면에서 선택 가능한 카드 수
 var pending_boss_upgrade: bool = false  # 보스 후 카드 강화 대기 여부
 var pending_boss_recruit: bool = false  # 보스 후 영웅 영입 대기 여부 (Act1 한정)
-var first_elite_recruit_pending: bool = false  # 첫 ELITE 클리어 후 영입 대기 (run 내 1회)
-var first_elite_recruit_done: bool = false      # 첫 ELITE 영입 발동 여부 (run 내 1회 제한)
+# 1막의 두 번째 영웅은 첫 ELITE 승리나 휴식처(can_recruit_at_rest) 가운데 먼저 오는 쪽에서 한 번만 온다.
+var first_elite_recruit_pending: bool = false  # 영입 화면 대기 (run 내 1회)
+var first_elite_recruit_done: bool = false      # 영입 완료 여부 (run 내 1회 제한, 저장됨)
+# 이 층부터 아직 혼자면 휴식처에서 동료를 맞을 수 있다(2026-12-25 사용자 결정).
+# 봇 기록에서 혼자 1~6단계 전투는 거의 지지 않고 7단계부터 절반 가까이 졌다.
+const REST_RECRUIT_FLOOR := 6
 var _last_boss_enemy_id: String = ""    # 직전 보스 enemy_id (해금 훅용)
 # 보상 씬 TALLY 표시용 — complete_battle에서 채워짐
 var last_battle_turns: int = 0
@@ -491,6 +495,23 @@ func complete_rest() -> void:
 	_advance_nodes_from(current_node_id)
 	change_state(GameState.MAP)
 	_request_scene("res://scenes/map/map_scene.tscn")
+
+## 엘리트를 늦게 만나는 지도에서 혼자 보스까지 가지 않게, 1막 휴식처가 동료를 내준다.
+func can_recruit_at_rest() -> bool:
+	if current_act != 1 or current_floor < REST_RECRUIT_FLOOR or first_elite_recruit_done:
+		return false
+	var tm := _get_tm()
+	return tm != null and tm.heroes.size() == 1 and not _recruit_hero_pool().is_empty()
+
+## 회복·강화 대신 고른다. 영웅을 고르면 complete_hero_recruit 가 지도로 돌려보낸다.
+func recruit_at_rest() -> void:
+	if not can_recruit_at_rest():
+		complete_rest()
+		return
+	_advance_nodes_from(current_node_id)
+	first_elite_recruit_pending = true
+	change_state(GameState.HERO_RECRUIT)
+	_request_scene("res://scenes/hero_select/hero_select_scene.tscn")
 
 # ── 비밀룸 ─────────────────────────────────────────────
 
@@ -1088,6 +1109,7 @@ func to_dict() -> Dictionary:
 		"battles_completed": battles_completed,
 		"enemies_killed_this_run": enemies_killed_this_run,
 		"current_node_id": current_node_id,
+		"first_elite_recruit_done": first_elite_recruit_done,
 		"available_node_ids": available_node_ids.duplicate(),
 		"run_map": map_data,
 	}
@@ -1130,6 +1152,8 @@ func from_dict(data: Dictionary) -> void:
 	battles_completed = data.get("battles_completed", 0)
 	enemies_killed_this_run = data.get("enemies_killed_this_run", 0)
 	current_node_id = data.get("current_node_id", -1)
+	first_elite_recruit_pending = false
+	first_elite_recruit_done = data.get("first_elite_recruit_done", false)
 	available_node_ids = data.get("available_node_ids", [])
 	run_map.clear()
 	for nd in data.get("run_map", []):

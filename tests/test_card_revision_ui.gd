@@ -87,14 +87,7 @@ func _run() -> void:
 	_check(scene._card_target_type(cards["card.joan_of_arc.shield_prayer.name"]) == "ally", "prayer targets living ally")
 	_check(scene._card_target_type(cards["card.genghis_khan.horde_volley.name"]) == "none", "area volley does not require a single target")
 	_check(scene._is_counter_card(cards["card.counter.name"]), "counter retains charge highlight classification")
-	scene._show_enemy_ally_target_dialog(cards["card.yi_sun_sin.bloody_battle.name"], 0)
-	await process_frame
-	var found := false
-	for child in scene.get_children():
-		if child is ConfirmationDialog:
-			found = true
-			child.canceled.emit()
-	_check(found, "actual dual-target dialog opens and cancels")
+	await _check_ally_step(scene, bm, dm, cards["card.yi_sun_sin.bloody_battle.name"].duplicate(true))
 	bm.is_battle_active = false
 	current_scene.queue_free()
 	await process_frame
@@ -109,3 +102,55 @@ func _run() -> void:
 	await process_frame
 	print("Card revision UI: %d passed, %d failed" % [passed, failed])
 	quit(1 if failed else 0)
+
+# 혈전 — 적에게 놓은 뒤 창 없이 아군을 바로 클릭한다. 클릭은 실제 입력으로 넣는다.
+func _check_ally_step(scene: Node, bm: Node, dm: Node, card: Resource) -> void:
+	var tm: Node = root.get_node("TeamManager")
+	var ids: Array = tm.heroes.map(func(h: Resource) -> String: return h.hero_id)
+	var owner_id: String = ids[0]
+	var ally_id: String = ids[1]
+	card.owner_id = owner_id
+	bm._current_actor_id = "hero:" + owner_id
+	bm.is_player_turn = true
+	scene._cam_zoom_out()
+	scene._start_enemy_sidebar_transition(0.0)
+	await create_timer(4.0).timeout
+	var give := func() -> void:
+		dm._heroes[owner_id]["hand"] = [card]
+		dm.set_energy_h(owner_id, 3)
+		scene._refresh_hand()
+	var center := func(entry: Dictionary) -> Vector2: return entry["panel"].get_global_rect().get_center()
+	var enemy_pos: Vector2 = center.call(scene._enemy_nodes[0])
+	var ally_entry: Dictionary = scene._hero_nodes.filter(func(e: Dictionary) -> bool: return e["hero_id"] == ally_id)[0]
+	var drop := func() -> void:
+		scene._on_card_drag_started(card, Vector2(960, 950))
+		scene._on_card_drag_released(card, enemy_pos)
+	var press := func(pos: Vector2, button: MouseButton) -> void:
+		var ev := InputEventMouseButton.new()
+		ev.button_index = button
+		ev.pressed = true
+		ev.position = pos
+		ev.global_position = pos
+		root.push_input(ev, true)
+	give.call()
+	_check(not scene._needs_ally_step(card), "본인 체력이 절반보다 많으면(회복 없음) 아군을 묻지 않는다")
+	tm._hero_hp[owner_id] = int(tm.get_hero(owner_id).max_hp * 0.4)
+	tm._hero_hp[ally_id] = int(tm.get_hero(ally_id).max_hp * 0.4)
+	var ally_hp: int = tm.get_current_hp(ally_id)
+	drop.call()
+	_check(scene._ally_step_enemy == 0 and dm.get_hand(owner_id).has(card), "적에게 놓으면 아군 고르기로 넘어가고 카드는 손에 남는다")
+	_check(not scene.get_children().any(func(n: Node) -> bool: return n is Window), "선택 창이 뜨지 않는다")
+	_check(scene._drag_cursor_for(center.call(ally_entry)) == "ally" and scene._drag_cursor_for(enemy_pos) == "denied", "아군 위에서만 고를 수 있다고 보인다")
+	for case in [["우클릭", center.call(ally_entry), MOUSE_BUTTON_RIGHT], ["빈 곳 클릭", Vector2(960, 200), MOUSE_BUTTON_LEFT]]:
+		if scene._ally_step_enemy < 0:
+			drop.call()
+		press.call(case[1], case[2])
+		_check(scene._ally_step_enemy < 0 and scene._drag_card == null and dm.get_hand(owner_id).has(card) and dm.get_energy(owner_id) == 3,
+			"%s — 취소되고 손패와 에너지가 그대로다" % case[0])
+	drop.call()
+	press.call(center.call(ally_entry), MOUSE_BUTTON_LEFT)
+	_check(scene._ally_step_enemy < 0 and not dm.get_hand(owner_id).has(card), "아군을 클릭하면 카드를 쓴다")
+	var deadline := Time.get_ticks_msec() + 8000
+	while tm.get_current_hp(ally_id) == ally_hp and Time.get_ticks_msec() < deadline:
+		await process_frame
+	_check(tm.get_current_hp(ally_id) > ally_hp, "고른 아군이 회복된다 (%d → %d)" % [ally_hp, tm.get_current_hp(ally_id)])

@@ -137,7 +137,80 @@ func _run() -> void:
 		_check(current_scene != null and current_scene.scene_file_path == "res://scenes/map/map_scene.tscn",
 			"지도 장면으로 바뀐다")
 	scene.queue_free()
+	await process_frame
+	await _check_recruit(rest_script, registry, team, game)
 	_finish()
+
+# 1막에서 늦게까지 혼자면 휴식처가 동료를 내준다. 엘리트 영입과 합쳐 한 번뿐이다.
+func _check_recruit(rest_script: GDScript, registry: GDScript, team: Node, game: Node) -> void:
+	print("[RestRecruit] 휴식처에서 동료 맞이하기")
+	var states: Dictionary = game.get_script().GameState
+	var floor_min: int = game.REST_RECRUIT_FLOOR
+	game.start_run("napoleon", 1)
+	var rest: Node = rest_script.new()
+	var label: String = rest.tr("ui.rest.btn_recruit")
+	var offered := func() -> bool: return rest._rest_choices(team).any(func(c): return c["label"] == label)
+	game.current_floor = floor_min - 1
+	_check(not offered.call(), "%d층 전에는 나오지 않는다" % floor_min)
+	game.current_floor = floor_min
+	_check(offered.call() and rest._rest_choices(team).size() == 4, "%d층부터 혼자면 나온다 (모두 4장)" % floor_min)
+	game.current_act = 2
+	_check(not offered.call(), "2막에서는 나오지 않는다")
+	game.current_act = 1
+	game.first_elite_recruit_done = true
+	_check(not offered.call(), "이미 영입했으면 나오지 않는다")
+	game.first_elite_recruit_done = false
+	team.add_hero(registry.make_hero("cleopatra"))
+	_check(not offered.call(), "동료가 있으면 나오지 않는다")
+	rest.free()
+	var prev := TranslationServer.get_locale()
+	var missing: Array = []
+	for loc in root.get_node("LocaleManager").get_script().get_script_constant_map()["LOCALES"]:
+		TranslationServer.set_locale(loc)
+		for key in ["ui.rest.btn_recruit", "ui.rest.recruit_tag"]:
+			if TranslationServer.translate(key) == key:
+				missing.append(loc + " " + key)
+	TranslationServer.set_locale(prev)
+	_check(missing.is_empty(), "모든 언어에 번역이 있다 (got %s)" % str(missing))
+
+	game.start_run("napoleon", 1)
+	var node: Resource = game.run_map.filter(func(n): return n.room_type == n.RoomType.REST and n.floor_num >= floor_min)[0]
+	game.current_node_id = node.node_id
+	game.current_floor = node.floor_num
+	team.take_damage("napoleon", 20)
+	var hp: int = team.get_current_hp("napoleon")
+	var scene: Node = load("res://scenes/rest/rest_scene.tscn").instantiate()
+	root.add_child(scene)
+	await process_frame
+	var button := _choice_button(scene, label)
+	_check(button != null, "화면에 '%s' 카드가 있고 누를 수 있다" % label)
+	if button == null:
+		scene.queue_free()
+		return
+	button.pressed.emit()
+	scene.queue_free()
+	_check(game.current_state == states.HERO_RECRUIT and await _reach("hero_select/hero_select_scene"), "영입 화면으로 간다")
+	current_scene._on_hero_selected("yi_sun_sin")
+	_check(team.heroes.size() == 2 and team.has_hero("yi_sun_sin") and team.get_current_hp("napoleon") == hp,
+		"고른 영웅이 오고, 회복은 하지 않는다")
+	_check(await _reach("map/map_scene") and game.available_node_ids == node.connections, "지도로 돌아와 다음 방으로 갈 수 있다")
+	_check(game.first_elite_recruit_done and not game.first_elite_recruit_pending, "이 런의 1막 영입은 끝났다")
+	# 이 표시가 저장되지 않아, 이어하기 뒤 첫 엘리트에서 한 명이 더 오던 적이 있다.
+	var saved: Dictionary = game.to_dict()
+	game.first_elite_recruit_done = false
+	game.from_dict(saved)
+	_check(game.first_elite_recruit_done, "이어하기 뒤에도 영입을 마친 것으로 남는다")
+
+# 장면 전환(페이드까지)이 끝나기를 기다린다.
+func _reach(scene_name: String) -> bool:
+	var path := "res://scenes/%s.tscn" % scene_name
+	var overlay: Control = root.get_node("SceneTransition")._overlay
+	var deadline := Time.get_ticks_msec() + 5000
+	while Time.get_ticks_msec() < deadline:
+		await process_frame
+		if current_scene != null and current_scene.scene_file_path == path and overlay.modulate.a <= 0.0:
+			return true
+	return false
 
 # 한글 음절(가~힣)이 들어 있는지.
 func _has_hangul(s: String) -> bool:

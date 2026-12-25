@@ -112,6 +112,7 @@ func _run() -> void:
 	PixelSprite.enabled = true
 	sc.refresh_pixel_look()
 	await _check_layers(sc)
+	await _check_toasts(sc)
 	print("Pixel fx: %d passed, %d failed" % [passed, failed])
 	for player in root.get_node("AudioManager").find_children("*", "AudioStreamPlayer", true, false):
 		player.stop()
@@ -183,3 +184,36 @@ func _check_layers(sc: Node) -> void:
 			break
 		await process_frame
 	await create_timer(1.5).timeout
+
+# 영웅을 확대해도 알림은 화면 가운데에 있고, 가운데 영웅의 이름·체력 막대를 가리지 않는다.
+func _check_toasts(sc: Node) -> void:
+	print("[PixelFx] 확대했을 때 알림 자리")
+	var hero_id: String = root.get_node("BattleManager").get_current_hero_id()
+	if hero_id == "":
+		hero_id = sc._hero_char_nodes.keys()[0]
+	sc._cam_state = sc.CamState.HERO_FOCUS
+	sc._cam_zoom_to_hero(hero_id)
+	await create_timer(1.0).timeout
+	_check(sc._camera.zoom.x > 1.4, "확대됐다 (got %s)" % sc._camera.zoom)
+	var name_top := INF
+	for entry: Dictionary in sc._hero_nodes:
+		if entry["hero_id"] == hero_id:
+			name_top = (entry["name_lbl"].get_global_transform_with_canvas() * Vector2.ZERO).y
+	sc._signatures_shown_this_turn.clear()
+	var calls := {
+		"신화 효과": func() -> void: sc._on_signature_fired(0, "hubris"),
+		"기절": func() -> void: sc._on_hero_turn_skipped(hero_id),
+		"카드 빼앗김": func() -> void: sc._on_cards_exhausted_by_enemy(["A", "B"]),
+	}
+	for id: String in calls:
+		var before: Array = sc._ui_layer.get_children()
+		calls[id].call()
+		await process_frame
+		var added: Array = sc._ui_layer.get_children().filter(func(n: Node) -> bool: return n is Control and not before.has(n))
+		_check(added.size() == 1, "%s 알림이 UI 층에 하나 뜬다 (got %d)" % [id, added.size()])
+		if added.size() == 1:
+			var r: Rect2 = added[0].get_global_transform_with_canvas() * Rect2(Vector2.ZERO, added[0].size)
+			_check(absf(r.get_center().x - 960.0) < 1.0 and r.position.y > 70.0 and r.end.y <= name_top,
+				"%s 알림이 가운데, 배너와 이름 사이에 있다 (got %s, 이름 %.0f)" % [id, r, name_top])
+			added[0].queue_free()
+			await process_frame
