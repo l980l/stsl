@@ -12,6 +12,7 @@ const ART := Rect2(14, 44.8, 168, 140)
 var k := 1.0            # 카드 1px 이 화면에서 차지하는 px
 var frame_box: StyleBoxFlat
 var tint := Color.WHITE  # 영웅 색
+var lift := 0.0         # 긴 설명이 들어가게 그림 아래쪽과 구분선을 올린 만큼 (카드 px)
 
 func _init() -> void:
 	name = "PixelFace"
@@ -86,11 +87,11 @@ func _draw() -> void:
 			draw_rect(Rect2(size.x - a - DOT if right else a, y if low else y + DOT, DOT, n - DOT), tint)
 	# 삽화 테두리: 그림은 위에 그대로 얹히고 바깥 한 점만 보인다
 	var art := Rect2((ART.position * k).round(), Vector2.ZERO)
-	art.end = (ART.end * k).round()
+	art.end = ((ART.end - Vector2(0, lift)) * k).round()
 	draw_rect(art.grow(-1.0), Color.BLACK)
 	_ring(art.grow(DOT), tint.darkened(0.5))
 	# 구분선: 보석 쪽이 진하고 바깥으로 여섯 단 옅어진다
-	var mid := roundf(192.0 * k / DOT) * DOT
+	var mid := roundf((192.0 - lift) * k / DOT) * DOT
 	var c := roundf(size.x * 0.5)
 	var from := _dots(9.0)
 	var step := _dots(8.0)

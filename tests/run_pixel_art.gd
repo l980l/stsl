@@ -32,6 +32,7 @@ func _run() -> void:
 	_check_motion_rules()
 	_check_saved_run()
 	await _check_illustrations()
+	await _check_small_text()
 	await _check_battle()
 	print("Pixel art: %d passed, %d failed" % [passed, failed])
 	# 전투 음악이 재생 중인 채로 끝나면 재생 객체가 종료 때 남는다 (run_rest_revive 와 같은 정리).
@@ -331,3 +332,32 @@ func _check_battle() -> void:
 	_check(node.pixel._anim == "death", "적이 죽으면 쓰러지는 동작이 나온다")
 	for i in 3:
 		await process_frame
+
+# 상점 크기(0.714배) 카드: 설명이 길면 그림을 접어서라도 도트 글꼴로 넣는다.
+func _check_small_text() -> void:
+	print("[PixelArt] 작은 카드의 긴 설명")
+	var before := TranslationServer.get_locale()
+	var scene: PackedScene = load("res://scenes/card/card_scene_v2.tscn")
+	var cards: Array = load("res://resources/card_catalog.gd").get_all_cards()
+	for loc: String in ["ko", "en", "de", "fr", "ja", "zh", "ru", "el"]:
+		TranslationServer.set_locale(loc)
+		var holder := Control.new()
+		root.add_child(holder)
+		var plain := 0
+		var folded := 0
+		var out := 0
+		for card: Resource in cards:
+			var node: Control = scene.instantiate()
+			node.scale = Vector2.ONE / 1.4
+			holder.add_child(node)
+			node.setup(card, node.Mode.REWARD)
+			var font: Font = node._desc_label.get_theme_font("font")
+			plain += int(not font.has_meta("_px"))
+			folded += int(node._face.lift > 0.0)
+			var art_end: float = node._art_rect.position.y + node._art_rect.size.y * node._art_rect.scale.y
+			out += int(art_end > node._desc_label.position.y + 7.0)
+		var most: int = {"ru": 10, "el": 5}.get(loc, 0)  # 아주 긴 몇 장은 원래 글꼴로 남는다
+		_check(plain <= most and folded > 0 and out == 0, "%s — 도트로 못 넣은 설명 %d장(최대 %d), 그림을 접은 카드 %d장, 그림과 글 겹침 %d장" % [loc, plain, most, folded, out])
+		holder.free()
+	TranslationServer.set_locale(before)
+	await process_frame

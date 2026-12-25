@@ -43,7 +43,7 @@ func _run() -> void:
 	_check(summary.new.normal_consecutive == 0 and summary.new.elite_consecutive == 0, "authored pools never repeat consecutive same-kind encounters")
 	_check(summary.new.normal_repeats < summary.old.normal_repeats, "normal repeated packs decrease versus old policy")
 	_check(summary.new.elite_repeats < summary.old.elite_repeats, "elite repeated packs decrease versus old policy")
-	_check(checks.size() == 45, "all mandatory rule and real-save checks executed")
+	_check(checks.size() == 59, "all mandatory rule and real-save checks executed")
 	var sources := {}
 	for path in ["autoload/game_manager.gd", "autoload/map_generator.gd", "autoload/save_manager.gd", "resources/map_node_resource.gd", "tests/run_encounter_diversity.gd"]:
 		sources[path] = FileAccess.get_sha256("res://" + path)
@@ -94,6 +94,11 @@ func _unit_checks() -> void:
 	_check(gm._pick_fresh_encounter([["forbidden"]], [0.0], "normal:test").is_empty(), "no expansion beyond zero-weight difficulty window")
 	_check(gm._normal_encounter_weights(10, 9) != gm._normal_encounter_weights(10, 12), "late progress no longer saturates at floor9")
 	_check(gm._normal_encounter_weights(10, 12)[9] == 4.0, "last normal floor reaches final encounter peak")
+	for floor_idx in range(13):
+		var solo: Array[float] = gm._solo_encounter_weights(gm._normal_encounter_weights(10, floor_idx))
+		_check(solo.slice(gm.SOLO_ENCOUNTER_STAGES).all(func(w: float) -> bool: return w == 0.0) and solo.any(func(w: float) -> bool: return w > 0.0),
+			"solo hero never meets the hard packs on floor %d" % floor_idx)
+	_check(gm._solo_encounter_weights(gm._normal_encounter_weights(10, 0)) == gm._normal_encounter_weights(10, 0), "early floors are unchanged for a solo hero")
 	gm.reset()
 	gm.act_mythologies = ["egyptian", "greek", "norse"]
 	for _i in range(2):
