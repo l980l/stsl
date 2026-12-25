@@ -381,7 +381,7 @@ func _check_bold_titles() -> void:
 				for ch in row[i]:
 					used.get_or_add(head[i], {})[ch] = true
 	for loc: String in ["ko", "en", "pl", "ja", "ru", "el", "zh", "zh_TW"]:
-		for px: int in [24, 36, 48]:
+		for px: int in [26, 36, 48]:  # 24·25 로 달라고 하면 20px 보통 굵기가 나온다
 			var v: FontVariation = pixel_ui.font(px, loc)
 			var bold: Array = [v.base_font]
 			if loc not in ["zh", "zh_TW"]:
@@ -393,3 +393,20 @@ func _check_bold_titles() -> void:
 				if code > 0x20 and regular.has_char(code) and not bold.any(func(b: Font) -> bool: return b.has_char(code)):
 					thin += ch
 			_check(thin == "" and v.base_font != regular, "%s %dpx — 굵은 글꼴에 없는 글자 %d개 %s" % [loc, px, thin.length(), thin.left(20)])
+			# 글자가 있어도 글꼴이 그 문자를 지원한다고 적혀 있지 않으면 엔진이 건너뛴다 → 실제로 그려지는 글꼴을 본다
+			var line := TextLine.new()
+			var text := ""
+			for ch: String in used[loc]:
+				var code := ch.unicode_at(0)
+				if code > 0x20 and bold.any(func(b: Font) -> bool: return b.has_char(code)):
+					text += ch
+			line.add_string(text, v, px, loc)
+			var ts := TextServerManager.get_primary_interface()
+			var off := ""
+			for glyph: Dictionary in ts.shaped_text_get_glyphs(line.get_rid()):
+				var drawn := ts.font_get_name(glyph["font_rid"])
+				if not drawn.to_lower().contains("bold") and not drawn.contains("Emoji"):
+					off += text.substr(glyph["start"], 1) + "(" + ts.font_get_name(glyph["font_rid"]) + ")"
+			_check(off == "", "%s %dpx — 굵게 그려지지 않는 글자 %s" % [loc, px, off.left(200)])
+	for loc: String in ["ru", "el"]:
+		_check(not pixel_ui.font(32, loc).base_font.has_char("一".unicode_at(0)) or pixel_ui.font(32, loc).base_font.has_char("я".unicode_at(0)), "%s 32px — 문장 부호만 굵어지지 않는다" % loc)

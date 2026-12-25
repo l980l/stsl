@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """큰 제목에 쓰는 굵은 도트 글꼴을 만든다 (assets/pixel/fonts/bold_*.woff).
 
+라틴 글자(폴란드어 등)는 갈무리 굵은체의 기본 글자에 부호만 얹는다. 나머지는 이렇다.
 갈무리 굵은체에는 가나·키릴·그리스 글자와 폴란드 글자가 없고, 유니폰트와 퓨전 픽셀에는 굵은체가 아예 없다.
 그래서 보통 굵기 글꼴의 점을 오른쪽으로 한 점 늘려 굵게 만든다. 한자는 획 사이의 한 점짜리 틈을 메우지 않는다.
 파일을 작게 하려고 번역 파일에 나오는 글자만 담는다. 번역에 새 글자가 생기면 다시 돌린다
@@ -10,6 +11,7 @@
 """
 import csv
 import glob
+import unicodedata
 from pathlib import Path
 
 from fontTools.fontBuilder import FontBuilder
@@ -62,6 +64,22 @@ def bolder(on, han):
     return on | {(x + 1, y) for x, y in on if not han or (x + 2, y) not in on}
 
 
+def accented(thin, thick, px, ch):
+    """부호 붙은 라틴 글자 = 굵은 기본 글자 + 보통 글자에서 떼어 낸 부호. (점, 폭) 또는 None."""
+    struck = {"ł": "l", "Ł": "L", "đ": "d", "Đ": "D"}.get(ch)
+    base = struck or unicodedata.normalize("NFD", ch)[0]
+    if base == ch or not base.isascii():
+        return None
+    whole, plain, body = dots(thin, px, ch), dots(thin, px, base), dots(thick, px, base)
+    if struck:  # 획이 몸을 가로지르는 글자: 늘린 글자에 굵은 몸을 겹친다
+        dx = min((0, 1, -1, 2), key=lambda s: len({(x + s, y) for x, y in plain} - whole))
+        return bolder(whole, False) | {(x + dx, y) for x, y in body}, round(thin.getlength(ch)) + 1
+    marks = min(({(x, y) for x, y in whole if (x - dx, y) not in plain} for dx in (0, -1, 1, -2, 2)), key=len)
+    mid = lambda on: (min(x for x, _ in on) + max(x for x, _ in on)) / 2
+    shift = int(mid(body) - mid(plain) + .5)
+    return body | bolder({(x + shift, y) for x, y in marks}, False), round(thick.getlength(base))
+
+
 def outline(on):
     """켜진 점들을 네모로 묶어 그린다. 위아래로 같은 가로줄은 한 네모로."""
     pen = TTGlyphPen(None)
@@ -96,15 +114,16 @@ def build(name, source, px, locales, extra, skip):
     if skip:
         chars -= {chr(c) for c in TTFont(FONTS / skip).getBestCmap()}
     font = ImageFont.truetype(str(FONTS / source), px)
+    thick = ImageFont.truetype(str(FONTS / skip), px) if skip else None
     glyphs, widths, cmap = {".notdef": TTGlyphPen(None).glyph()}, {".notdef": (px * DOT, 0)}, {}
     for ch in sorted(chars):
-        on = dots(font, px, ch)
-        step = round(font.getlength(ch))
+        made = accented(font, thick, px, ch) if skip and "\u0100" <= ch < "\u0180" else None
+        on, step = made or (dots(font, px, ch), round(font.getlength(ch)) + 1)
         gname = "u%04X" % ord(ch)
         cmap[ord(ch)] = gname
-        glyphs[gname] = outline(bolder(on, is_han(ch))) if on else TTGlyphPen(None).glyph()
+        glyphs[gname] = outline(on if made else bolder(on, is_han(ch))) if on else TTGlyphPen(None).glyph()
         left = min((x for x, _ in on), default=0) * DOT
-        widths[gname] = ((step + (1 if on else 0)) * DOT, left)
+        widths[gname] = ((step if on else step - 1) * DOT, left)
     scale = px * DOT / src["head"].unitsPerEm
     up, down = round(src["hhea"].ascent * scale), round(src["hhea"].descent * scale)
     fb = FontBuilder(px * DOT, isTTF=True)
