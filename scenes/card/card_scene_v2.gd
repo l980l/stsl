@@ -44,6 +44,9 @@ const _GEM_COLORS := {
 const PixelSprite := preload("res://characters/pixel_sprite.gd")
 const CardFace := preload("res://assets/pixel/ui/card_face.gd")
 const CARD_ART_DIR := "res://assets/art/cards/"
+const PIXEL_ART_DIR := "res://assets/pixel/art/cards/"
+# 도트 삽화 한 장에 세로로 이어 붙인 크기들 [가로, 세로, 시작 줄] (점). tools/pixel/art.py 의 CARD 와 같아야 한다.
+const ART_SIZES := [[60, 50, 243], [84, 70, 173], [90, 75, 98], [118, 98, 0]]
 static var _card_art_cache: Dictionary = {}
 # Bounded by the six fixed palettes and five rarities; shared textures are read-only.
 static var _cost_texture_cache: Dictionary = {}
@@ -106,7 +109,7 @@ func _ready() -> void:
 	for lbl: Label in [_cost_label, _title_label, _desc_label]:
 		_plain[lbl] = [lbl.position, lbl.size, lbl.get_theme_font("font") if lbl.has_theme_font_override("font") else null,
 			lbl.get_theme_constant("line_spacing")]
-	for rect: TextureRect in [_cost_bg, _gem_tr, _type_icon]:
+	for rect: TextureRect in [_cost_bg, _gem_tr, _type_icon, _art_rect]:
 		_plain[rect] = [rect.position, rect.size, rect.modulate]
 	_face = CardFace.new()
 	add_child(_face)
@@ -157,7 +160,9 @@ func _resolve_card_art(card: CardResource) -> Texture2D:
 		slug = parts[1]
 	if slug == "":
 		return null
-	var path := "%s%s/%s.png" % [CARD_ART_DIR, card.owner_id, slug]
+	var path := "%s%s/%s.png" % [PIXEL_ART_DIR, card.owner_id, slug]
+	if not PixelSprite.enabled or not ResourceLoader.exists(path):
+		path = "%s%s/%s.png" % [CARD_ART_DIR, card.owner_id, slug]
 	if not _card_art_cache.has(path):
 		_card_art_cache[path] = load(path) if ResourceLoader.exists(path) else null
 	return _card_art_cache[path]
@@ -351,12 +356,16 @@ func refresh() -> void:
 	var hero: String = _hero_key if _HERO_PALETTES.has(_hero_key) else "napoleon"
 	var rarity: String = _rarity_key if _GEM_COLORS.has(_rarity_key) else "common"
 	if _decor_hero != hero or _decor_rarity != rarity or _decor_pixel != PixelSprite.enabled:
+		if _decor_pixel != PixelSprite.enabled and _card_res != null and _card_res.art == null:
+			_art_texture = _resolve_card_art(_card_res)
 		_refresh_decoration(hero, rarity)
 	# Text/cost/damage previews can change without rebuilding immutable ornaments.
 	_cost_label.text = str(_cost)
 	_title_label.text = _card_name
 	_desc_label.text = _desc
 	_art_rect.texture = _art_texture
+	_art_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	_art_rect.texture_filter = CanvasItem.TEXTURE_FILTER_PARENT_NODE
 	_type_icon.texture = _icons.get_card_type_icon(_card_type if _card_type in [1, 2] else 0)
 	_type_icon.texture_filter = _icons.icon_filter(_type_icon.texture)
 	if PixelSprite.enabled:
@@ -411,6 +420,8 @@ func _layout_pixel() -> void:
 	CardFace.place(_face, Rect2(0, 0, 196, 280), self, k, sharp)
 	_face.k = k
 	_face.queue_redraw()
+	if _art_texture != null and _art_texture.resource_path.begins_with(PIXEL_ART_DIR):
+		_layout_art(k, sharp)
 	# 구슬과 종류 표시는 점 하나가 화면 2px 이 되는 크기
 	var dots := _orb_dots(29.4, k)
 	_cost_bg.texture = _orb_texture(false, dots)
@@ -428,6 +439,26 @@ func _layout_pixel() -> void:
 	_cost_home = [_cost_bg.position, _cost_label.position]
 	_fit_label(_title_label, Rect2(43.0, 11.0, 138.0, 28.0), 15.0, k, sharp, locale)
 	_fit_label(_desc_label, Rect2(10.0, 200.0, 176.0, 72.0), 14.0, k, sharp, locale)
+
+# 삽화: 칸을 채우는 가장 작은 크기를 골라, 남는 가장자리를 잘라 점 하나를 화면 2px 로 맞춘다.
+func _layout_art(k: float, sharp: bool) -> void:
+	var box := Rect2((CardFace.ART.position * k).round(), Vector2.ZERO)
+	box.end = (CardFace.ART.end * k).round()
+	CardFace.place(_art_rect, Rect2(box.position / k, box.size / k), self, k, sharp)
+	var need := box.size / 2.0
+	var pick: Array = ART_SIZES[-1]
+	for one: Array in ART_SIZES:
+		if one[0] >= need.x - 0.6 and one[1] >= need.y - 0.6:
+			pick = one
+			break
+	var whole := Vector2(pick[0], pick[1])
+	var part := need.min(whole) if need.x > whole.x * 0.92 and need.x <= whole.x + 0.6 else whole
+	var view := AtlasTexture.new()
+	view.atlas = _art_texture
+	view.region = Rect2(Vector2(0, pick[2]) + ((whole - part) * 0.5).floor(), part)
+	_art_rect.texture = view
+	_art_rect.stretch_mode = TextureRect.STRETCH_SCALE
+	_art_rect.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 
 func _orb_dots(px: float, k: float) -> int:
 	return maxi(4, roundi(px * k / 2.0))

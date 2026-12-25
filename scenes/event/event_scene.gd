@@ -18,6 +18,18 @@ var _frame: Panel = null
 var _popup_tween: Tween = null
 var _pending_card_removal: bool = false
 
+# 도트를 켜고 끌 때(Shift+J) SacredTheme 이 dress_pixel 을 불러 그림을 바꾼다.
+class Illustration extends TextureRect:
+	const PixelSprite := preload("res://characters/pixel_sprite.gd")
+	var id := ""
+
+	func dress_pixel() -> void:
+		var pixel := "res://assets/pixel/art/events/%s.png" % id
+		var plain := "res://assets/art/events/%s.png" % id
+		var on: bool = PixelSprite.enabled and ResourceLoader.exists(pixel)
+		texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST if on else CanvasItem.TEXTURE_FILTER_PARENT_NODE
+		texture = load(pixel) if on else (load(plain) if ResourceLoader.exists(plain) else null)
+
 func _ready() -> void:
 	var event: Resource = GameManager.pending_event
 	if event == null:
@@ -69,10 +81,12 @@ func _build_illo(frame: Panel, event: Resource) -> void:
 	# 이벤트 일러스트 (event_name 키 → ID 추출: "event.act1.golden_chest.name" → "golden_chest")
 	var parts: PackedStringArray = event.event_name.split(".")
 	if parts.size() >= 3:
-		var illust_path := "res://assets/art/events/%s.png" % parts[2]
-		if ResourceLoader.exists(illust_path):
-			var illo_tex := TextureRect.new()
-			illo_tex.texture = load(illust_path)
+		var illo_tex := Illustration.new()
+		illo_tex.id = parts[2]
+		illo_tex.dress_pixel()
+		if illo_tex.texture == null:
+			illo_tex.free()
+		else:
 			illo_tex.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 			illo_tex.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 			illo_tex.size = Vector2(FRAME_W, ILLO_H)

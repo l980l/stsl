@@ -31,6 +31,7 @@ func _run() -> void:
 	_check_icons()
 	_check_motion_rules()
 	_check_saved_run()
+	await _check_illustrations()
 	await _check_battle()
 	print("Pixel art: %d passed, %d failed" % [passed, failed])
 	# 전투 음악이 재생 중인 채로 끝나면 재생 객체가 종료 때 남는다 (run_rest_revive 와 같은 정리).
@@ -199,6 +200,49 @@ func _enemy(id: String) -> Node2D:
 	root.add_child(node)
 	node.set_enemy_id(id)
 	return node
+
+func _check_illustrations() -> void:
+	print("[PixelArt] 카드·이벤트 그림")
+	var scene: PackedScene = load("res://scenes/card/card_scene_v2.tscn")
+	var cards: Array = load("res://resources/card_catalog.gd").get_all_cards()
+	var plain: Array = []
+	var card: Control = scene.instantiate()
+	root.add_child(card)
+	for c in cards:
+		card.setup(c, 1)
+		if card._art_texture == null or not card._art_texture.resource_path.begins_with("res://assets/pixel/art/cards/") or card._art_texture.get_size() != Vector2(118, 293):
+			plain.append(c.card_name)
+	_check(cards.size() > 200 and plain.is_empty(), "카드 %d장이 모두 도트 그림을 쓴다 (빠짐 %s)" % [cards.size(), plain])
+	# 상점·손패·고르기·올린 카드: 점 하나가 화면에서 2px
+	for k: float in [1.0 / 1.4, 1.0, 1.0714, 1.4]:
+		card.scale = Vector2.ONE * k
+		for i in 4:
+			await process_frame
+		var art: TextureRect = card._art_rect
+		var dot: Vector2 = art.size * art.get_global_transform().get_scale() / art.texture.region.size
+		_check(dot.distance_to(Vector2(2, 2)) < 0.03 and art.texture.atlas.get_image().get_used_rect().encloses(Rect2i(art.texture.region)), "%.2f배 카드의 그림은 점 하나가 2px (%s)" % [k, dot])
+	card.scale = Vector2.ONE
+	PixelSprite.enabled = false
+	card.dress_pixel()
+	_check(not card._art_texture.resource_path.begins_with("res://assets/pixel/") and card._art_rect.texture == card._art_texture and card._art_rect.size.is_equal_approx(Vector2(168, 140)), "끄면 카드가 원본 일러스트로 돌아간다")
+	PixelSprite.enabled = true
+	card.dress_pixel()
+	_check(card._art_rect.texture is AtlasTexture, "다시 켜면 카드 그림도 도트로 돌아온다")
+	card.queue_free()
+	var Illustration = load("res://scenes/event/event_scene.gd").Illustration
+	var seen := {}
+	for act: String in ["act1", "act2", "act3", "buddhist", "daoist", "japanese"]:
+		for e in load("res://resources/events/events_%s.gd" % act).build_pool():
+			seen[String(e.event_name).split(".")[2]] = true
+	var off: Array = []
+	for id: String in seen:
+		var pic: TextureRect = Illustration.new()
+		pic.id = id
+		pic.dress_pixel()
+		if pic.texture == null or pic.texture.get_size() != Vector2(880, 340):
+			off.append(id)
+		pic.free()
+	_check(seen.size() >= 60 and off.is_empty(), "이벤트 %d개가 모두 도트 그림을 쓴다 (빠짐 %s)" % [seen.size(), off])
 
 func _check_motion_rules() -> void:
 	print("[PixelArt] 동작 우선순위")

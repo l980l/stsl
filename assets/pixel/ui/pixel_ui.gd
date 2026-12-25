@@ -172,9 +172,9 @@ static func _dots(file: String, fixed: int = 0, card: bool = false) -> FontFile:
 static func dress(node: Node, locale: String) -> void:
 	if not (node is Control or node is Window):
 		return
-	if _is_card(node):  # 카드 앞면은 배율에 맞춰 스스로 갈아입는다 (card_scene_v2.gd)
-		if node.has_method("dress_pixel") and node.is_node_ready():
-			node.dress_pixel()
+	if node.has_method("dress_pixel") and node.is_node_ready():  # 스스로 갈아입는 것: 카드 앞면, 이벤트 그림
+		node.dress_pixel()
+	if _is_card(node):  # 카드는 배율에 맞춰 스스로 놓는다 (card_scene_v2.gd)
 		return
 	if PixelSprite.enabled:
 		if not node.has_meta("_px_on"):
