@@ -1,6 +1,7 @@
 # scenes/rest/rest_scene.gd
 extends Node2D
 
+const PixelBackdrop := preload("res://scenes/components/pixel_backdrop.gd")
 const CARD_SCENE := preload("res://scenes/card/card_scene_v2.tscn")
 # 강화 목록 카드: 기본 배율·자리. 마우스를 올리면 1.5배로 키운다.
 const UPGRADE_CARD_SCALE := 0.975
@@ -69,6 +70,7 @@ func _build_ui() -> void:
 	crosshatch.position = Vector2.ZERO
 	crosshatch.size = Vector2(1920, 1080)
 	add_child(crosshatch)
+	PixelBackdrop.apply(bg, bloom, crosshatch)
 
 	var frame_style := StyleBoxFlat.new()
 	frame_style.bg_color = Color(0.078, 0.059, 0.047, 0.92)
@@ -103,7 +105,7 @@ func _build_illo(frame: Panel) -> void:
 		rest_path = "res://assets/art/scenes/rest_generic.png"  # 폴백 (모닥불 일반)
 	if ResourceLoader.exists(rest_path):
 		var illo_tex := TextureRect.new()
-		illo_tex.texture = load(rest_path)
+		PixelBackdrop.picture(illo_tex, rest_path)
 		illo_tex.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		illo_tex.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 		illo_tex.size = Vector2(FRAME_W, ILLO_H)
@@ -127,6 +129,7 @@ func _build_illo(frame: Panel) -> void:
 	amb.stretch_mode = TextureRect.STRETCH_SCALE
 	amb.size = Vector2(FRAME_W, ILLO_H)
 	amb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	PixelBackdrop.fade(amb)
 	illo.add_child(amb)
 
 	# 플레이트 배지
@@ -171,6 +174,7 @@ func _build_illo(frame: Panel) -> void:
 	vig.stretch_mode = TextureRect.STRETCH_SCALE
 	vig.size = Vector2(FRAME_W, ILLO_H)
 	vig.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	PixelBackdrop.fade(vig)
 	illo.add_child(vig)
 
 	# Narration 블록
@@ -309,7 +313,8 @@ func _rest_choices(tm: Object) -> Array:
 		},
 		{
 			"label": tr("ui.rest.btn_upgrade"),
-			"tags": [{"text": tr("ui.rest.btn_upgrade"), "color": SacredPalette.BRASS_300 if can_upgrade else SacredPalette.BONE_400}],
+			# 태그는 회복의 "+30% HP"처럼 얻는 것을 보여 준다. 전에는 제목과 같은 말을 되풀이했다(2026-12-21).
+			"tags": [{"text": tr("ui.rest.upgrade_tag"), "color": SacredPalette.BRASS_300 if can_upgrade else SacredPalette.BONE_400}],
 			"disabled": not can_upgrade,
 			"leave": false,
 			"close_anim": false,

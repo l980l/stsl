@@ -1,6 +1,7 @@
 # scenes/card_pick/card_pick_scene.gd
 extends Node2D
 
+const PixelBackdrop := preload("res://scenes/components/pixel_backdrop.gd")
 const CARD_SCENE := preload("res://scenes/card/card_scene_v2.tscn")
 const ArchetypeTally := preload("res://resources/cards/archetype_tally.gd")
 func _make_card() -> Control:
@@ -42,6 +43,7 @@ func _build_ui() -> void:
 	crosshatch.position = Vector2.ZERO
 	crosshatch.size = Vector2(1920, 1080)
 	add_child(crosshatch)
+	PixelBackdrop.apply(bg, bloom, crosshatch)
 
 	_build_header(stage_x, stage_w, cx)
 	_build_tally(cx)

@@ -17,7 +17,7 @@ func save() -> void:
 	if _gm == null or _tm == null or _dm == null:
 		return
 	# Practice battles must never overwrite the player's resumable run.
-	if _gm.tutorial_lesson_id != "":
+	if _gm.tutorial_lesson_id != "" or _gm.practice_run:
 		return
 	var data := {
 		"version": 2,
@@ -84,6 +84,9 @@ func has_save() -> bool:
 	return FileAccess.file_exists(SAVE_PATH)
 
 func clear_save() -> void:
+	var _gm = get_node_or_null("/root/GameManager")
+	if _gm != null and _gm.practice_run:
+		return
 	if FileAccess.file_exists(SAVE_PATH):
 		DirAccess.remove_absolute(
 			ProjectSettings.globalize_path(SAVE_PATH))

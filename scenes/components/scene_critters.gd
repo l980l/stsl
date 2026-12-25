@@ -6,6 +6,7 @@ extends Node2D
 
 const W := 1920.0
 const HORIZON_Y := 270.0
+const PixelSprite := preload("res://characters/pixel_sprite.gd")
 const BIRD_TEX := preload("res://assets/art/backgrounds/critters/bird.svg")
 
 var _env: Dictionary = {}
@@ -48,9 +49,16 @@ func _spawn_bird() -> void:
 	var y_mid: float = y_start + randf_range(-40.0, 30.0)
 	var y_end: float = y_start + randf_range(-30.0, 40.0)
 	spr.scale = Vector2(0.7 * dir, 0.7)
-	spr.position = Vector2(start_x, y_start)
 	spr.modulate.a = 0.0
 	add_child(spr)
+	if PixelSprite.enabled:  # 두 칸을 번갈아 날갯짓한다
+		spr.texture = load("res://assets/pixel/bg/bird.png")
+		spr.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		spr.hframes = 2
+		spr.scale = Vector2(PixelSprite.DOT * dir, PixelSprite.DOT)
+		var flap := spr.create_tween().set_loops()
+		flap.tween_callback(func() -> void: spr.frame = 1 - spr.frame).set_delay(0.22)
+	spr.position = Vector2(start_x, y_start)
 	_active += 1
 	var dur: float = randf_range(8.0, 14.0)
 	var tw := create_tween().set_parallel(true)

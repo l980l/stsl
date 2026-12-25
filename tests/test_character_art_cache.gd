@@ -2,6 +2,7 @@ class_name TestCharacterArtCache
 extends RefCounted
 
 const CACHE := preload("res://characters/character_art_cache.gd")
+const PixelSprite := preload("res://characters/pixel_sprite.gd")
 const HERO_SCENE := preload("res://characters/heroes/cleopatra/cleopatra.tscn")
 const ENEMY_SCENE := preload("res://characters/enemies/enemy_placeholder.tscn")
 const HERO_ART := "res://assets/art/heroes/cleopatra.png"
@@ -11,13 +12,26 @@ var passed := 0
 var failed := 0
 
 func run_all() -> Dictionary:
+	test_pixel_battle_skips_illustrations()
+	PixelSprite.enabled = false  # 아래는 옛 일러스트 길 (Shift+J)
 	test_cached_identity_without_live_nodes()
 	test_fifo_eviction_is_bounded()
 	test_missing_path_is_not_cached()
 	test_battle_selection_only()
 	test_sprite_fit_and_per_instance_materials()
+	PixelSprite.enabled = true
 	CACHE.clear()
 	return {"passed": passed, "failed": failed}
+
+func test_pixel_battle_skips_illustrations() -> void:
+	var hero := preload("res://resources/hero_resource.gd").new()
+	hero.character_scene = HERO_SCENE
+	var enemy := preload("res://resources/enemy_resource.gd").new()
+	enemy.enemy_name = "enemy.greek.hydra"
+	enemy.character_scene = ENEMY_SCENE
+	enemy.phase_thresholds = [0.6, 0.3]
+	var paths := CACHE.battle_paths([hero], [enemy])
+	_assert(paths == ["cleopatra", "greek_hydra", "greek_hydra_p1", "greek_hydra_p2"].map(PixelSprite.path), "픽셀 전투는 시트만 준비하고 큰 일러스트는 불러오지 않는다 (got %s)" % str(paths))
 
 func test_battle_selection_only() -> void:
 	var hero := preload("res://resources/hero_resource.gd").new()

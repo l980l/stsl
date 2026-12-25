@@ -39,6 +39,7 @@ ui.rest.btn_heal,회복,Heal,Soigner,Cura,Curar,回復,Θεραπεία,恢复,�
 ui.rest.btn_upgrade,카드 강화,Upgrade Cards,Améliorer cartes,Potenzia Carte,Mejorar cartas,カード強化,Αναβάθμιση Καρτών,强化卡牌,強化卡牌,Улучшить карты,Melhorar Cartas,Ulepsz Karty,Karten verbessern
 ui.rest.btn_leave,떠나기,Leave,Partir,Lascia,Irse,去る,Αναχώρηση,离开,離開,Уйти,Sair,Opuść,Verlassen
 ui.rest.btn_revive_format,%s 살리기,Revive %s,Ressusciter %s,Rianima %s,Revivir a %s,%sを復活,Αναβίωση: %s,复活%s,復活%s,Воскресить: %s,Reviver %s,Wskrześ: %s,%s wiederbeleben
+ui.rest.upgrade_tag,카드 1장,1 card,1 carte,1 carta,1 carta,カード1枚,1 κάρτα,1张卡牌,1張卡牌,1 карта,1 carta,1 karta,1 Karte
 ui.rest.upgrade_prompt,강화할 카드를 선택하시오,Select a Card to Upgrade,Choisir une carte à améliorer,Seleziona carta da potenziare,Elige carta a mejorar,強化するカードを選択,Επίλεξε κάρτα για αναβάθμιση,选择要强化的卡牌,選擇要強化的卡牌,Выберите карту для улучшения,Selecione carta para melhorar,Wybierz kartę do ulepszenia,Karte zum Verbessern wählen
 ui.card_pick.title,카드를 선택하세요 (%d/%d),Select Cards (%d/%d),Choisir des cartes (%d/%d),Seleziona Carte (%d/%d),Seleccionar cartas (%d/%d),カードを選択してください (%d/%d),Επιλογή Καρτών (%d/%d),请选择卡牌 (%d/%d),請選擇卡牌 (%d/%d),Выберите карты (%d/%d),Selecionar Cartas (%d/%d),Wybierz Karty (%d/%d),Karten wählen (%d/%d)
 ui.card_pick.btn_skip,건너뛰기,Skip,Passer,Salta,Omitir,スキップ,Παράλειψη,跳过,跳過,Пропустить,Pular,Pomiń,Überspringen
@@ -71,13 +72,13 @@ ui.card_upgrade.diff_cost,비용,Cost,Coût,Costo,Coste,コスト,Κόστος,�
 ui.card_upgrade.diff_none,보이는 수치 변화 없음,No visible change,Aucun changement visible,Nessun cambiamento visibile,Sin cambios visibles,目に見える変化なし,Καμία ορατή αλλαγή,无可见变化,無可見變化,Нет видимых изменений,Nenhuma mudança visível,Brak widocznych zmian,Keine sichtbare Änderung
 ui.game_over.victory,승리!,Victory!,Victoire !,Vittoria!,¡Victoria!,勝利！,Νίκη!,胜利！,勝利！,Победа!,Vitória!,Zwycięstwo!,Sieg!
 ui.game_over.defeat,패배...,Defeat...,Défaite...,Sconfitta...,Derrota...,敗北...,Ήττα...,失败...,失敗...,Поражение...,Derrota...,Porażka...,Niederlage...
-ui.game_over.btn_main_menu,메인 메뉴,Main Menu,Menu Principal,Menu Principale,Menú Principal,メインメニュー,Κύριο Μενού,主菜单,主菜單,Главное меню,Menu Principal,Menu Główne,Hauptmenü
-ui.defeat.continue_hint,클릭하여 메인메뉴로,Click to return to Main Menu,Cliquez pour revenir au menu,Clicca per il menu principale,Haz clic para el menú principal,クリックでメインメニューへ,Κλικ για Κύριο Μενού,点击返回主菜单,點擊返回主菜單,Клик — в гл. меню,Clique para o menu,Kliknij by wrócić do menu,Klick zum Hauptmenü
+ui.game_over.btn_main_menu,메인 메뉴,Main Menu,Menu Principal,Menu Principale,Menú Principal,メインメニュー,Κύριο Μενού,主菜单,主選單,Главное меню,Menu Principal,Menu Główne,Hauptmenü
+ui.defeat.continue_hint,클릭하여 메인메뉴로,Click to return to Main Menu,Cliquez pour revenir au menu,Clicca per il menu principale,Haz clic para el menú principal,クリックでメインメニューへ,Κλικ για Κύριο Μενού,点击返回主菜单,點擊返回主選單,Клик — в гл. меню,Clique para o menu,Kliknij by wrócić do menu,Klick zum Hauptmenü
 ui.hero_unlock.message,새 영웅 해금: %s,New Hero Unlocked: %s,Nouveau héros débloqué : %s,Nuovo Eroe Sbloccato: %s,Nuevo héroe desbloqueado: %s,新しい英雄を解放: %s,Νέος Ήρωας Ξεκλειδώθηκε: %s,新英雄解锁: %s,新英雄解鎖: %s,Открыт новый герой: %s,Novo Herói Desbloqueado: %s,Odblokowano nowego bohatera: %s,Neuer Held freigeschaltet: %s
-ui.settings.title,설정,Settings,Paramètres,Impostazioni,Configuración,設定,Ρυθμίσεις,设置,設置,Настройки,Configurações,Ustawienia,Einstellungen
+ui.settings.title,설정,Settings,Paramètres,Impostazioni,Configuración,設定,Ρυθμίσεις,设置,設定,Настройки,Configurações,Ustawienia,Einstellungen
 ui.settings.language,언어,Language,Langue,Lingua,Idioma,言語,Γλώσσα,语言,語言,Язык,Idioma,Język,Sprache
-ui.settings.cursor_size,커서 크기,Cursor Size,Taille du curseur,Dimensione cursore,Tamaño cursor,カーソルサイズ,Μέγεθος δρομέα,光标大小,光標大小,Размер курсора,Tamanho do Cursor,Rozmiar Kursora,Cursorgröße
-ui.settings.btn_defaults,초기화,Restore Defaults,Restaurer,Ripristina,Restablecer,初期化,Επαναφορά,恢复默认,恢復默認,По умолчанию,Restaurar Padrão,Domyślne,Standard
+ui.settings.cursor_size,커서 크기,Cursor Size,Taille du curseur,Dimensione cursore,Tamaño cursor,カーソルサイズ,Μέγεθος δρομέα,光标大小,游標大小,Размер курсора,Tamanho do Cursor,Rozmiar Kursora,Cursorgröße
+ui.settings.btn_defaults,초기화,Restore Defaults,Restaurer,Ripristina,Restablecer,初期化,Επαναφορά,恢复默认,恢復預設,По умолчанию,Restaurar Padrão,Domyślne,Standard
 ui.settings.btn_cancel,취소,Cancel,Annuler,Annulla,Cancelar,キャンセル,Άκυρο,取消,取消,Отмена,Cancelar,Anuluj,Abbrechen
 ui.settings.btn_apply,적용,Apply,Appliquer,Applica,Aplicar,適用,Εφαρμογή,应用,應用,Применить,Aplicar,Zastosuj,Anwenden
 ui.settings.sound,사운드,Sound,Son,Suono,Sonido,サウンド,Ήχος,音效,音效,Звук,Som,Dźwięk,Sound
@@ -98,7 +99,7 @@ ui.settings.vol_master,마스터,Master,Principal,Principale,Principal,マスタ
 ui.settings.vol_music,음악,Music,Musique,Musica,Música,音楽,Μουσική,音乐,音樂,Музыка,Música,Muzyka,Musik
 ui.settings.vol_sfx,효과음,SFX,Effets,Effetti,Efectos,効果音,Ηχητικά,音效,音效,Эффекты,Efeitos,Efekty,Effekte
 ui.settings.vol_ui,UI,UI,UI,UI,UI,UI,UI,UI,UI,UI,UI,UI,UI
-ui.common.btn_settings,설정,Settings,Paramètres,Impostazioni,Configuración,設定,Ρυθμίσεις,设置,設置,Настройки,Configurações,Ustawienia,Einstellungen
+ui.common.btn_settings,설정,Settings,Paramètres,Impostazioni,Configuración,設定,Ρυθμίσεις,设置,設定,Настройки,Configurações,Ustawienia,Einstellungen
 ui.map.room_event,이벤트,Event,Événement,Evento,Evento,イベント,Γεγονός,事件,事件,Событие,Evento,Wydarzenie,Ereignis
 ui.map.room_type.secret,비밀,Secret,Secret,Segreto,Secreto,秘密,Μυστικό,秘密,祕密,Секрет,Segredo,Sekret,Geheimnis
 ui.map.act_title,Act %d,Act %d,Acte %d,Atto %d,Acto %d,アクト %d,Πράξη %d,幕 %d,幕 %d,Акт %d,Ato %d,Akt %d,Akt %d
@@ -218,7 +219,7 @@ ui.credits.section.inspired,영감을 받은 작품,Inspired By,Inspiré par,Isp
 ui.credits.section.disclaimer,고증에 대하여,A Note on Accuracy,Note sur l'exactitude,Nota sull'accuratezza,Nota sobre la precisión,考証について,Σημείωση ακρίβειας,关于考据,關於考據,О достоверности,Nota sobre precisão,Uwaga o dokładności,Hinweis zur Genauigkeit
 ui.credits.section.assets,에셋,Assets,Ressources,Risorse,Recursos,アセット,Πόροι,素材,素材,Ресурсы,Recursos,Zasoby,Assets
 ui.credits.section.engine,게임 엔진,Game Engine,Moteur de jeu,Motore di gioco,Motor de juego,ゲームエンジン,Μηχανή παιχνιδιού,游戏引擎,遊戲引擎,Игровой движок,Motor de jogo,Silnik gry,Spiel-Engine
-ui.credits.assets.fonts,폰트,Fonts,Polices,Caratteri,Fuentes,フォント,Γραμματοσειρές,字体,字體,Шрифты,Fontes,Czcionki,Schriftarten
+ui.credits.assets.fonts,폰트,Fonts,Polices,Caratteri,Fuentes,フォント,Γραμματοσειρές,字体,字型,Шрифты,Fontes,Czcionki,Schriftarten
 ui.credits.ai.translation,번역,Translation,Traduction,Traduzione,Traducción,翻訳,Μετάφραση,翻译,翻譯,Перевод,Tradução,Tłumaczenie,Übersetzung
 ui.credits.ai.bgm,음악,Music,Musique,Musica,Música,音楽,Μουσική,音乐,音樂,Музыка,Música,Muzyka,Musik
 ui.credits.ai.vfxui,VFX·UI,VFX & UI,VFX & UI,VFX & UI,VFX & UI,VFX・UI,VFX & UI,VFX·UI,VFX·UI,VFX & UI,VFX & UI,VFX & UI,VFX & UI
@@ -231,7 +232,7 @@ ui.credits.inspired.persona,"파티 편성과 약점 공략, 그리고 스타일
 ui.credits.inspired.metaphor,아키타입(역할) 시스템과 신화적 세계관,The archetype (role) system and a mythic world,Le système d’archétypes (rôles) et un univers mythique,Il sistema di archetipi (ruoli) e un mondo mitico,El sistema de arquetipos (roles) y un mundo mítico,アーキタイプ（役割）システムと神話的な世界観,Το σύστημα αρχετύπων (ρόλων) και ένας μυθικός κόσμος,原型（职业）系统与神话般的世界观,原型（職業）系統與神話般的世界觀,Система архетипов (ролей) и мифический мир,O sistema de arquétipos (papéis) e um mundo mítico,System archetypów (ról) i mityczny świat,Das Archetyp-System (Rollen) und eine mythische Welt
 ui.credits.inspired.civ,여러 문명·신화를 넘나드는 구성,A structure that spans many civilizations and mythologies,Une structure qui traverse de nombreuses civilisations et mythologies,Una struttura che attraversa molte civiltà e mitologie,Una estructura que abarca muchas civilizaciones y mitologías,複数の文明・神話を横断する構成,Μια δομή που εκτείνεται σε πολλούς πολιτισμούς και μυθολογίες,横跨多个文明与神话的结构,橫跨多個文明與神話的結構,"Структура, охватывающая множество цивилизаций и мифологий",Uma estrutura que abrange muitas civilizações e mitologias,Struktura obejmująca wiele cywilizacji i mitologii,"Eine Struktur, die viele Zivilisationen und Mythologien umspannt"
 ui.credits.ai.illust,일러스트,Illustrations,Illustrations,Illustrazioni,Ilustraciones,イラスト,Εικονογραφήσεις,插画,插畫,Иллюстрации,Ilustrações,Ilustracje,Illustrationen
-ui.credits.ai.imgedit,이미지 편집,Image Editing,Édition d'image,Modifica immagini,Edición de imágenes,画像編集,Επεξεργασία εικόνας,图像编辑,圖像編輯,Редактирование изображений,Edição de imagem,Edycja obrazu,Bildbearbeitung
+ui.credits.ai.imgedit,이미지 편집,Image Editing,Édition d'image,Modifica immagini,Edición de imágenes,画像編集,Επεξεργασία εικόνας,图像编辑,影像編輯,Редактирование изображений,Edição de imagem,Edycja obrazu,Bildbearbeitung
 ui.main_menu.codex,도감,Codex,Codex,Codex,Códice,図鑑,Κώδικας,图鉴,圖鑑,Кодекс,Códice,Kodeks,Kodex
 ui.codex.title,도감,The Codex,Le Codex,Il Codex,El Códice,図鑑,Ο Κώδικας,图鉴,圖鑑,Кодекс,O Códice,Kodeks,Der Kodex
 ui.codex.back,뒤로,Back,Retour,Indietro,Atrás,戻る,Πίσω,返回,返回,Назад,Voltar,Wstecz,Zurück

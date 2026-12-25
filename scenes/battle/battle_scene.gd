@@ -7,6 +7,10 @@ const _INTENT_GRAD_SHADER = preload("res://assets/shaders/intent_gradient.gdshad
 const SoldierScene = preload("res://characters/summons/soldier/soldier.tscn")
 const CARD_SCENE := preload("res://scenes/card/card_scene_v2.tscn")
 const CardReadout := preload("res://scenes/battle/battle_card_readout.gd")
+const PixelSprite := preload("res://characters/pixel_sprite.gd")
+const _PixelFx := preload("res://scenes/vfx/pixel_fx.gd")
+const _PIXEL_PASS_SHADER := preload("res://assets/shaders/pixel_pass.gdshader")
+const _Z_VFX := 1150  # 이펙트 — 캐릭터(~1080) 위, 화면 픽셀화(1199)와 캐릭터 UI(1200) 아래
 func _make_card() -> Control:
 	return CARD_SCENE.instantiate()
 const ARROW_CHEVRON_TEX := preload("res://assets/art/ui/arrow_chevron.svg")
@@ -91,6 +95,7 @@ var _readout_card: Resource = null
 var _readout_target: int = -1
 var _tutorial_driver = null  # 튜토리얼 모드일 때만 생성 (TutorialDriver)
 var _relic_container: FlowContainer
+var _energy_icon: TextureRect
 var _turn_queue_box: HBoxContainer
 var _turn_queue_slots: Array = []  # 각 슬롯: {root: PanelContainer, style: StyleBoxFlat, face: TextureRect, initials: Label}
 var _turn_queue_faces: Dictionary = {}  # 일러스트 경로 → 윗부분 정사각 AtlasTexture
@@ -249,6 +254,7 @@ func _ready() -> void:
 	_profile_cpu_span("battle.build_ui", stage_started)
 	stage_started = Time.get_ticks_usec()
 	_setup_kill_cam()
+	_setup_pixel_pass()
 	if OS.is_debug_build():
 		_build_debug_tooltip()
 	BattleManager.team_mgr = TeamManager
@@ -281,6 +287,7 @@ func _process(delta: float) -> void:
 		_drag_t_offset = fmod(_drag_t_offset + delta * 0.165, 1.0)
 		_update_drag_chevrons()
 	_update_enemy_sidebar_positions()
+	_update_pixel_pass()
 
 func _build_debug_tooltip() -> void:
 	pass  # DebugManager autoload에서 전역 처리
@@ -299,7 +306,7 @@ func _build_ui() -> void:
 		_scene_bg.setup(_current_mythology(), act_v, randi(), _build_bg_occupied_rects())
 		add_child(_scene_bg)
 		# fg specs → self 자식으로 spawn (y_sort_enabled 가 캐릭터와 자동 정렬)
-		_spawn_fg_specs(_scene_bg.front_specs, _scene_bg.current_env.get("tint", Color.WHITE))
+		_scene_bg.spawn_front(self)
 		# critters (새/별똥별) + weather (비/눈) — env 공유
 		var env: Dictionary = _scene_bg.current_env
 		var critters_script := preload("res://scenes/components/scene_critters.gd")
@@ -307,9 +314,9 @@ func _build_ui() -> void:
 		add_child(critters)
 		critters.setup(env)
 		var weather_script := preload("res://scenes/components/weather_particles.gd")
-		var weather = weather_script.new()
-		add_child(weather)
-		weather.setup(env.get("weather", "clear"))  # z_index=950 자체 set
+		_weather_fx = weather_script.new()
+		add_child(_weather_fx)
+		_weather_fx.setup(env.get("weather", "clear"))  # z_index=950 자체 set
 	else:
 		var bg := ColorRect.new()
 		bg.color = SacredPalette.INK_1000
@@ -386,7 +393,7 @@ func _build_ui() -> void:
 	banner.add_child(banner_diamond)
 
 	# 에너지 + 덱 보기(위) + 턴 종료(아래) — 세로 스택, 같은 중심 x, 모두 20% 확대
-	const _ICON_BTN_PX := 77       # 64 → +20%
+	const _ICON_BTN_PX := 76       # 64 → +20%, 픽셀 그림(38점)의 2배
 	const _ICON_STACK_GAP := 10    # 에너지와 아이콘 세로 간격
 	const _ENERGY_W := 216         # 180 → +20%
 	const _ENERGY_H := 38          # 32 → +20%
@@ -401,13 +408,12 @@ func _build_ui() -> void:
 	add_child(_energy_hbox)
 
 	var energy_icon := TextureRect.new()
-	energy_icon.texture = IconUtils.get_energy_icon()
-	energy_icon.custom_minimum_size = Vector2(29, 29)  # 24 → +20%
 	energy_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	energy_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	energy_icon.modulate = SacredPalette.BRASS_300
+	energy_icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	energy_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_energy_hbox.add_child(energy_icon)
+	_energy_icon = energy_icon
 
 	_energy_label = Label.new()
 	_energy_label.theme_type_variation = "EyebrowLabel"
@@ -419,7 +425,6 @@ func _build_ui() -> void:
 	# 덱 보기(에너지 위) / 턴 종료(에너지 아래) — 중심 x 정렬, 세로로 분리해 클릭 실수 방지
 	var _icon_x: int = _ENERGY_CENTER_X - int(_ICON_BTN_PX / 2.0)
 	var deck_btn := TextureButton.new()
-	deck_btn.texture_normal = load("res://assets/art/ui/icons/deck-fan.svg")
 	deck_btn.ignore_texture_size = true
 	deck_btn.stretch_mode = TextureButton.STRETCH_KEEP_ASPECT_CENTERED
 	deck_btn.position = Vector2(_icon_x, BOTTOM_Y - 26 - _ICON_STACK_GAP - _ICON_BTN_PX)
@@ -430,7 +435,6 @@ func _build_ui() -> void:
 	_deck_btn = deck_btn
 
 	_end_turn_btn = TextureButton.new()
-	_end_turn_btn.texture_normal = load("res://assets/art/ui/icons/end-turn-skip.svg")
 	_end_turn_btn.ignore_texture_size = true
 	_end_turn_btn.stretch_mode = TextureButton.STRETCH_KEEP_ASPECT_CENTERED
 	_end_turn_btn.position = Vector2(_icon_x, BOTTOM_Y - 26 + _ENERGY_H + _ICON_STACK_GAP)
@@ -438,6 +442,7 @@ func _build_ui() -> void:
 	_end_turn_btn.pressed.connect(_on_end_turn_pressed)
 	add_child(_end_turn_btn)
 	_attach_icon_hover_anim(_end_turn_btn)
+	_dress_hud_icons()
 	_set_end_turn_btn_disabled(true)
 
 	# 핸드존 구분선 — gradient rule + ✦ 다이아몬드
@@ -513,7 +518,7 @@ func _apply_ui_z_index_recursive(_node: Node, z: int) -> void:
 		if child is Control:
 			child.z_index = z
 	# 캐릭터 UI 차등 z — panel(배경) < hp_bar < 라벨(hp/block/intent/name/status)
-	# fg(0~1080) 위, VFX(1300) 아래. 라벨이 hp_bar 자식 bloom 위로 올라오게.
+	# fg(0~1080)·VFX(1150)·화면 픽셀화(1199) 위. 라벨이 hp_bar 자식 bloom 위로 올라오게.
 	for entry in _hero_nodes:
 		_set_char_entry_z(entry)
 	for entry in _enemy_nodes:
@@ -542,6 +547,15 @@ func _hero_slot_pos(index: int) -> Vector2:
 func _summon_area_pos(index: int) -> Vector2:
 	return (get_node("SummonArea%d" % (index + 1)) as Marker2D).position
 
+# 칸 모서리 표시. 카드로 겨누면 깜빡인다 (_start_target_bloom). 픽셀 캐릭터는 몸 크기에 맞추고 겨눌 때만 보인다.
+func _add_slot_brackets(panel: ColorRect) -> void:
+	var host := Control.new()
+	host.size = panel.size
+	host.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	panel.add_child(host)
+	SacredTheme.add_corner_brackets(host, SacredPalette.BRASS_500, 16, 2, 1)
+	panel.set_meta("brackets", host)
+
 func _make_hero_slot(index: int) -> Dictionary:
 	var pos := _hero_slot_pos(index)
 	var panel := ColorRect.new()
@@ -551,7 +565,7 @@ func _make_hero_slot(index: int) -> Dictionary:
 	panel.visible = false
 	add_child(panel)
 	# 패널 전체(240×280) L자 코너 브래킷 — 기존 영역 마커 복원
-	SacredTheme.add_corner_brackets(panel, SacredPalette.BRASS_500, 16, 2, 1)
+	_add_slot_brackets(panel)
 	# Museum Mat 프레임 — 안쪽 art 영역 = 실제 스프라이트 영역(115.2×192) 정합
 	# 매트 4px 추가하여 외곽, 스프라이트 중심(y+174) 기준 세로 중앙·패널 가로 중앙
 	var _mat: int = MuseumMatFrame.MAT_INSET
@@ -559,7 +573,7 @@ func _make_hero_slot(index: int) -> Dictionary:
 	var _fh: float = SPRITE_AREA_H + _mat * 2
 	var _fx: float = (SLOT_W - _fw) / 2.0
 	var _fy: float = 174.0 - _fh / 2.0
-	SacredTheme.add_museum_mat_frame(panel, Rect2(_fx, _fy, _fw, _fh))
+	var frame := SacredTheme.add_museum_mat_frame(panel, Rect2(_fx, _fy, _fw, _fh))
 
 	var bar_w: float = 211.0
 	var _bar_h: float = 12.0
@@ -601,7 +615,7 @@ func _make_hero_slot(index: int) -> Dictionary:
 	status_box.visible = false
 	add_child(status_box)
 
-	return { "panel": panel, "name_lbl": name_lbl, "hp_bar": hp_bar,
+	return { "panel": panel, "frame": frame, "name_lbl": name_lbl, "hp_bar": hp_bar,
 			 "hp_lbl": hp_lbl, "block_lbl": block_lbl,
 			 "hero_id": "", "status_box": status_box }
 
@@ -620,7 +634,7 @@ func _make_enemy_slot(index: int, total: int) -> Dictionary:
 	panel.visible = false
 	add_child(panel)
 	# 패널 전체(240×280) L자 코너 브래킷 — 기존 영역 마커 복원
-	SacredTheme.add_corner_brackets(panel, SacredPalette.BRASS_500, 16, 2, 1)
+	_add_slot_brackets(panel)
 	# Museum Mat 프레임 — 안쪽 art 영역 = 실제 스프라이트 영역(115.2×192) 정합
 	# 매트 4px 추가하여 외곽, 스프라이트 중심(y+174) 기준 세로 중앙·패널 가로 중앙
 	var _mat: int = MuseumMatFrame.MAT_INSET
@@ -628,7 +642,7 @@ func _make_enemy_slot(index: int, total: int) -> Dictionary:
 	var _fh: float = SPRITE_AREA_H + _mat * 2
 	var _fx: float = (SLOT_W - _fw) / 2.0
 	var _fy: float = 174.0 - _fh / 2.0
-	SacredTheme.add_museum_mat_frame(panel, Rect2(_fx, _fy, _fw, _fh))
+	var frame := SacredTheme.add_museum_mat_frame(panel, Rect2(_fx, _fy, _fw, _fh))
 
 	var bar_w: float = 211.0
 	var bar_x: float = pos.x + (SLOT_W - bar_w) / 2.0
@@ -705,23 +719,33 @@ func _make_enemy_slot(index: int, total: int) -> Dictionary:
 		"intent_box": intent_box.position,
 		"status_box": status_box.position,
 	}
-	return { "panel": panel, "intent_lbl": intent_lbl, "intent_box": intent_box, "btn": btn,
+	return { "panel": panel, "frame": frame, "intent_lbl": intent_lbl, "intent_box": intent_box, "btn": btn,
 			 "name_lbl": name_lbl, "hp_bar": hp_bar, "hp_lbl": hp_lbl,
 			 "block_lbl": block_lbl, "status_box": status_box,
 			 "base_positions": base_positions, "sig_icon": null }
+
+# 에너지·덱·턴 종료 아이콘. 픽셀 그림은 스스로 금색이라 색을 입히지 않는다.
+func _dress_hud_icons() -> void:
+	_energy_icon.texture = IconUtils.get_energy_icon()
+	_energy_icon.texture_filter = IconUtils.icon_filter(_energy_icon.texture)
+	IconUtils.fit_icon(_energy_icon, 29.0)
+	_energy_icon.modulate = Color.WHITE if IconUtils.is_pixel_icon(_energy_icon.texture) else SacredPalette.BRASS_300
+	IconUtils.dress_button(_deck_btn, "icons/deck-fan")
+	IconUtils.dress_button(_end_turn_btn, "icons/end-turn-skip")
 
 func _refresh_hud() -> void:
 	if _relic_container == null:
 		return
 	for child in _relic_container.get_children():
 		child.queue_free()
+	var pixel_slot: float = IconUtils.hud_slot(BattleManager.get_active_synergies().size() + GameManager.relics.size(), 22)  # 11개씩 두 줄
 	for s in BattleManager.get_active_synergies():
 		var tip: String = "%s\n%s" % [tr(s["name_key"]), _trf(s["desc_key"], _battle_sig_desc_args(s["desc_key"]))]
 		var tex: Texture2D = IconUtils.get_synergy_icon(s["name_key"])
 		if tex != null:
 			var rect := TextureRect.new()
 			rect.texture = tex
-			rect.custom_minimum_size = Vector2(28, 28)
+			IconUtils.fit_icon(rect, 28.0, pixel_slot)
 			rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 			rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 			rect.mouse_filter = Control.MOUSE_FILTER_STOP
@@ -748,7 +772,7 @@ func _refresh_hud() -> void:
 		if tex != null:
 			var rect := TextureRect.new()
 			rect.texture = tex
-			rect.custom_minimum_size = Vector2(28, 28)
+			IconUtils.fit_icon(rect, 28.0, pixel_slot)
 			rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 			rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 			rect.mouse_filter = Control.MOUSE_FILTER_STOP
@@ -1141,6 +1165,7 @@ func _on_boss_phase_changed(enemy_index: int, new_phase: int) -> void:
 	# 페이즈별 sprite 교체 — _p{N}.png 있는 enemy 만 효과. 없으면 swap_to_phase 가 자체 무시.
 	if node.has_method("swap_to_phase"):
 		node.swap_to_phase(new_phase)
+		_fit_slot_to_art(_enemy_nodes[enemy_index], node)
 
 # 신화 시그니처 발동 시 화면 중앙에 짧은 토스트 표시 (~1.5초 페이드)
 # Throttle: 같은 시그니처는 1턴에 1회만 (다중 적 동시 발동 시 중복 방지)
@@ -1313,6 +1338,7 @@ func _on_enemy_spawned(enemy_index: int) -> void:
 			char_node.set_enemy_id(enemy.enemy_name)
 		char_node.set_meta("ground_shadow", sh_node)
 		_enemy_char_nodes[enemy_index] = char_node
+		_fit_slot_to_art(entry, char_node)
 	else:
 		var placeholder := _make_enemy_fallback(slot_pos)
 		add_child(placeholder)
@@ -1454,6 +1480,7 @@ func _setup_heroes() -> void:
 			add_child(char_node)
 			char_node.set_meta("ground_shadow", sh_hero)
 			_hero_char_nodes[hero.hero_id] = char_node
+			_fit_slot_to_art(entry, char_node)
 
 		_hero_status_containers[hero.hero_id] = entry["status_box"]
 		_update_hero_ui(hero.hero_id)
@@ -1521,6 +1548,7 @@ func _setup_enemies() -> void:
 				char_node.set_enemy_id(enemy.enemy_name)
 			char_node.set_meta("ground_shadow", sh_enemy)
 			_enemy_char_nodes[i] = char_node
+			_fit_slot_to_art(entry, char_node)
 		else:
 			var placeholder := _make_enemy_fallback(slot_pos)
 			add_child(placeholder)
@@ -1671,6 +1699,16 @@ func _disc_icon(tex: Texture2D, grad: Array, sz: int) -> Control:
 	box.size = Vector2(sz, sz)
 	box.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if IconUtils.is_pixel_icon(tex):  # 픽셀 아이콘은 스스로 외곽선과 색이 있어 원반·그라데이션을 입히지 않는다
+		var px := TextureRect.new()
+		px.texture = tex
+		px.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		px.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		IconUtils.fit_icon(px, sz)
+		px.size = px.custom_minimum_size
+		px.position = ((box.size - px.size) * 0.5).round()
+		box.add_child(px)
+		return box
 	var disc := TextureRect.new()
 	disc.texture = IconUtils.get_intent_named("disc")
 	disc.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -2002,8 +2040,11 @@ func _refresh_turn_queue_widget() -> void:
 		slot["root"].visible = true
 		var aid: String = preview[i]
 		var info: Dictionary = _resolve_actor_info(aid)
-		var face: Texture2D = _turn_queue_face(info.get("art", ""))
+		var pixel_id: String = info.get("pixel", "")
+		var is_pixel: bool = PixelSprite.has(pixel_id)
+		var face: Texture2D = PixelSprite.face(pixel_id) if is_pixel else _turn_queue_face(info.get("art", ""))
 		slot["face"].texture = face
+		slot["face"].texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST if is_pixel else CanvasItem.TEXTURE_FILTER_PARENT_NODE
 		slot["initials"].text = "" if face != null else info["name"].left(2)
 		SacredTheme.attach_tooltip(slot["root"], info["name"])
 		# 테두리 색 = 진영(영웅 황동/적 적색), 현재 차례 = 첫 슬롯 굵은 테두리 + 밝게
@@ -2021,8 +2062,8 @@ func _resolve_actor_info(actor_id: String) -> Dictionary:
 			if hero_res != null:
 				nm = tr(hero_res.hero_name)
 				if hero_res.portrait != null:
-					return {"name": nm, "color": SacredPalette.BRASS_500, "art": hero_res.portrait.resource_path}
-		return {"name": nm, "color": SacredPalette.BRASS_500, "art": "res://assets/art/heroes/%s.png" % hid}
+					return {"name": nm, "color": SacredPalette.BRASS_500, "art": hero_res.portrait.resource_path, "pixel": hid}
+		return {"name": nm, "color": SacredPalette.BRASS_500, "art": "res://assets/art/heroes/%s.png" % hid, "pixel": hid}
 	if actor_id.begins_with("enemy:"):
 		var idx: int = int(actor_id.substr(6))
 		var nm2: String = "enemy"
@@ -2034,7 +2075,7 @@ func _resolve_actor_info(actor_id: String) -> Dictionary:
 			var parts: PackedStringArray = String(enemy_res.enemy_name).split(".")
 			if parts.size() >= 3:
 				art2 = "res://assets/art/enemies/%s_%s.png" % [parts[1], parts[2]]
-		return {"name": nm2, "color": Color(0.7, 0.25, 0.25), "art": art2}
+		return {"name": nm2, "color": Color(0.7, 0.25, 0.25), "art": art2, "pixel": art2.get_file().get_basename()}
 	return {"name": actor_id, "color": Color(0.5, 0.5, 0.5)}
 
 # 전신 일러스트에서 머리 쪽(가운데 위, 너비 55% 정사각)만 잘라 큐 칩에 쓴다.
@@ -2556,6 +2597,7 @@ func _on_card_played(card: Resource) -> void:
 	# VFX (DAMAGE/BLOCK/HEAL/APPLY_STATUS) 는 BattleManager.card_vfx_charge_start → _on_card_vfx_start 가 처리.
 	# 여기서는 영웅 attack 애니메이션만 (anim_speed_multiplier 적용).
 	var owner_id: String = card.get("owner_id") if card.get("owner_id") != null else ""
+	_play_pixel(_hero_char_nodes.get(owner_id), "attack" if card.get("card_type") == 0 else "cast")
 	var anim_name: String = card.get("play_animation") if card.get("play_animation") != null else ""
 	if anim_name == "":
 		return
@@ -2567,6 +2609,80 @@ func _on_card_played(card: Resource) -> void:
 	anim_player.speed_scale = gs.anim_speed_multiplier if gs else 1.0
 	if anim_player.has_animation(anim_name):
 		anim_player.play(anim_name)
+
+# 픽셀 캐릭터 동작 (attack / cast / hurt / death / idle). 일러스트 캐릭터는 그대로 있는다.
+func _play_pixel(node, anim: String) -> void:
+	if is_instance_valid(node) and node.has_method("play_pixel"):
+		node.play_pixel(anim)
+
+# 픽셀 캐릭터는 액자 없이 서고 키가 제각각이다. 이름·HP 묶음을 머리 위로 올리고 클릭 칸을 몸 크기까지 넓힌다.
+# 일러스트로 바꾸면 lift 가 0 이 되어 제자리로 돌아온다.
+func _fit_slot_to_art(entry: Dictionary, char_node: Node2D) -> void:
+	var px: Sprite2D = char_node.get("pixel")
+	var slot := Rect2(entry["panel"].position, entry["panel"].size)
+	var body := Rect2(char_node.position + px.box().position, px.box().size) if px != null else slot
+	var bp: Dictionary = entry.get("base_positions", {})
+	var old_lift: float = entry.get("lift", 0.0)
+	var status_y: float = bp["status_box"].y if bp.has("status_box") else entry["status_box"].position.y
+	var lift: float = maxf(0.0, status_y + old_lift + 26.0 - body.position.y) if px != null else 0.0  # 26 = 상태 아이콘 줄 높이
+	entry["lift"] = lift
+	for key in ["name_lbl", "hp_bar", "hp_lbl", "block_lbl", "status_box", "intent_lbl", "intent_box", "sig_icon"]:
+		if entry.get(key) != null:
+			entry[key].position.y += old_lift - lift
+		if bp.has(key):
+			bp[key].y += old_lift - lift
+	if bp.has("panel"):  # 옆줄(사이드바)은 panel 과의 거리로 놓이므로 함께 올려야 간격이 그대로다
+		bp["panel"].y += old_lift - lift
+	entry["frame"].visible = px == null
+	var brackets: Control = entry["panel"].get_meta("brackets")
+	var around := body.grow(9.0) if px != null else slot
+	brackets.position = around.position - slot.position
+	brackets.size = around.size  # 크기가 바뀌면 모서리가 다시 놓인다 (SacredTheme.add_corner_brackets)
+	brackets.visible = px == null
+	brackets.set_meta("target_only", px != null)
+	if entry.has("btn"):
+		var hit := slot.merge(body)
+		entry["btn"].position = hit.position
+		entry["btn"].size = hit.size
+
+# 디버그 Shift+J — 픽셀 그림과 옛 일러스트를 그 자리에서 바꿔 본다.
+func refresh_pixel_look() -> void:
+	_scene_bg.rebuild()
+	_weather_fx.setup(_scene_bg.current_env.get("weather", "clear"))
+	for entry in _hero_nodes:
+		var hero_node = _hero_char_nodes.get(entry["hero_id"])
+		if is_instance_valid(hero_node) and hero_node.has_method("refresh_art"):
+			hero_node.refresh_art()
+			_fit_slot_to_art(entry, hero_node)
+			if not TeamManager.is_alive(entry["hero_id"]):
+				_play_pixel(hero_node, "death")
+	for i in _enemy_char_nodes.size():
+		var enemy_node = _enemy_char_nodes[i]
+		if is_instance_valid(enemy_node) and enemy_node.has_method("refresh_art"):
+			enemy_node.refresh_art()
+			_fit_slot_to_art(_enemy_nodes[i], enemy_node)
+			if not BattleManager.is_enemy_alive(i):
+				_play_pixel(enemy_node, "death")
+		_update_enemy_ui(i)
+		var sig_box = _enemy_nodes[i].get("sig_icon")
+		var enemy_res: Resource = BattleManager.get_enemy(i)
+		if is_instance_valid(sig_box) and enemy_res != null:
+			var fresh := _make_signature_texrect(enemy_res.get("mythology"), 28)
+			if fresh != null:
+				for old in sig_box.get_children():
+					old.free()
+				for part in fresh.get_children():
+					part.reparent(sig_box, false)
+				fresh.free()
+	_refresh_all_hero_ui()
+	_refresh_hud()
+	_dress_hud_icons()
+	_on_active_powers_changed()
+	for btn_name in ["SettingsButton", "CodexButton"]:
+		var corner_btn := get_node_or_null(btn_name)
+		if corner_btn != null:
+			corner_btn.refresh_pixel_look()
+	_refresh_turn_queue_widget()
 
 func _refresh_all_hero_ui() -> void:
 	for entry in _hero_nodes:
@@ -2636,7 +2752,7 @@ func _spawn_status_vfx(target: String, kind: String, beam_script: GDScript, sfx:
 	var target_pos: Vector2 = char_node.global_position
 	var fx: Node2D = beam_script.new()
 	add_child(fx)
-	fx.z_index = 1300  # VFX — 캐릭터 UI(1200) 위, 화면 UI(1500) 아래
+	fx.z_index = _Z_VFX
 	fx.position = Vector2.ZERO
 	fx.screen_effect.connect(func() -> void: BattleManager.vfx_impact_resolved.emit(), CONNECT_ONE_SHOT)
 	fx.screen_effect.connect(func() -> void:
@@ -2843,8 +2959,10 @@ func _spawn_status_popup(world_pos: Vector2, status_type: String, stack_key: Str
 	)
 
 func _start_target_bloom(panel: ColorRect, bloom_color: Color) -> void:
-	var panel_center := panel.size * 0.5
-	for child in panel.get_children():
+	var host: Control = panel.get_meta("brackets")
+	host.visible = true
+	var panel_center := host.size * 0.5
+	for child in host.get_children():
 		if not child.get_meta("_corner_bracket", false):
 			continue
 		var br: ColorRect = child
@@ -2871,7 +2989,9 @@ func _start_target_bloom(panel: ColorRect, bloom_color: Color) -> void:
 		br.set_meta("_bloom_tween_s", tw_s)
 
 func _stop_target_bloom(panel: ColorRect) -> void:
-	for child in panel.get_children():
+	var host: Control = panel.get_meta("brackets")
+	host.visible = not host.get_meta("target_only", false)
+	for child in host.get_children():
 		if not child.get_meta("_corner_bracket", false):
 			continue
 		var br: ColorRect = child
@@ -2970,7 +3090,7 @@ func _spawn_self_particles(pos: Vector2, scene: PackedScene) -> void:
 	fx.autostart = false
 	fx.repeat = false
 	add_child(fx)
-	fx.z_index = 1300  # VFX — 캐릭터 UI(1200) 위, 화면 UI(1500) 아래
+	fx.z_index = _Z_VFX
 	fx.global_position = pos
 	fx.burst()
 	var shield := fx.get_node_or_null("ShieldIcon")
@@ -2987,12 +3107,13 @@ func _spawn_impact_particles(pos: Vector2, amount: int, flipped: bool = false, d
 	if "repeat" in fx:
 		fx.repeat = false
 	add_child(fx)
-	fx.z_index = 1300  # VFX — 캐릭터 UI(1200) 위, 화면 UI(1500) 아래
+	fx.z_index = _Z_VFX
 	fx.global_position = pos
 	fx.scale.x = -1.0 if flipped else 1.0
 	var slash_rot := randf_range(0.0, TAU)
 	if dtype == "slash":
 		fx.rotation = slash_rot
+	_pixel_fx.adopt(fx)  # 애드온 스크립트라 _on_child_entered_vfx_track 이 못 알아본다
 	fx.burst()
 	AudioManager.play_sfx("impact_" + (dtype if dtype != "" else "default"))
 	# slash는 기존 베기 파티클에 더해 피 분출을 추가로 발동 (베기 방향으로 분출)
@@ -3003,7 +3124,7 @@ func _spawn_impact_particles(pos: Vector2, amount: int, flipped: bool = false, d
 func _spawn_blood_spray(pos: Vector2, dir_angle: float = INF) -> void:
 	var fx := _VFX_BLOOD_SPRAY.new()
 	add_child(fx)
-	fx.z_index = 1300  # VFX — 캐릭터 UI(1200) 위, 화면 UI(1500) 아래
+	fx.z_index = _Z_VFX
 	fx.position = Vector2.ZERO
 	fx.play(pos, pos, dir_angle)
 
@@ -3026,7 +3147,7 @@ func _resolve_caster_pos(caster, target_pos: Vector2) -> Vector2:
 func _spawn_death_dissolve(pos: Vector2) -> void:
 	var fx := _VFX_DEATH_DISSOLVE.new()
 	add_child(fx)
-	fx.z_index = 1300  # VFX — 캐릭터 UI(1200) 위, 화면 UI(1500) 아래
+	fx.z_index = _Z_VFX
 	fx.position = Vector2.ZERO
 	fx.set_ground_anchor(pos + Vector2(0.0, _CHAR_FOOT_Y_OFFSET))
 	fx.play(pos, pos)
@@ -3035,7 +3156,7 @@ func _spawn_death_dissolve(pos: Vector2) -> void:
 func _spawn_boss_death(pos: Vector2, foot_pos: Vector2) -> void:
 	var fx: Node2D = _VFX_BOSS_DEATH.new()
 	add_child(fx)
-	fx.z_index = 1300
+	fx.z_index = _Z_VFX
 	fx.position = Vector2.ZERO
 	if foot_pos != Vector2.ZERO:
 		fx.set_ground_anchor(foot_pos)
@@ -3064,6 +3185,7 @@ func _spawn_card_exhaust_for(card: Resource) -> void:
 	var card_scale: Vector2 = card_xf.get_scale()
 	var fx: Node2D = _VFX_CARD_EXHAUST.new()
 	_ui_add(fx)  # CanvasLayer (카드와 같은 좌표계)
+	_pixel_fx.adopt(fx)
 	fx.z_index = 1600  # 카드 (1500+i) 위에 표시
 	fx.position = center
 	fx.rotation = card_xf.get_rotation()
@@ -3077,7 +3199,7 @@ func _spawn_card_exhaust_for(card: Resource) -> void:
 func _spawn_revive_blessing(pos: Vector2) -> void:
 	var fx := _VFX_REVIVE_BLESSING.new()
 	add_child(fx)
-	fx.z_index = 1300  # VFX — 캐릭터 UI(1200) 위, 화면 UI(1500) 아래
+	fx.z_index = _Z_VFX
 	fx.position = Vector2.ZERO
 	fx.set_ground_anchor(pos + Vector2(0.0, _CHAR_FOOT_Y_OFFSET))
 	AudioManager.play_sfx("revive")
@@ -3088,7 +3210,7 @@ func _spawn_revive_blessing(pos: Vector2) -> void:
 func _spawn_heal_blessing(pos: Vector2, foot_pos: Vector2 = Vector2.ZERO) -> void:
 	var fx := _VFX_HEAL_BLESSING.new()
 	add_child(fx)
-	fx.z_index = 1300  # VFX — 캐릭터 UI(1200) 위, 화면 UI(1500) 아래
+	fx.z_index = _Z_VFX
 	fx.position = Vector2.ZERO
 	if foot_pos != Vector2.ZERO:
 		fx.set_ground_anchor(foot_pos)
@@ -3103,7 +3225,7 @@ func _spawn_heal_blessing(pos: Vector2, foot_pos: Vector2 = Vector2.ZERO) -> voi
 func _spawn_holy_buff(pos: Vector2, foot_pos: Vector2 = Vector2.ZERO) -> void:
 	var fx := _VFX_HOLY_BUFF.new()
 	add_child(fx)
-	fx.z_index = 1300  # VFX — 캐릭터 UI(1200) 위, 화면 UI(1500) 아래
+	fx.z_index = _Z_VFX
 	fx.position = Vector2.ZERO
 	if foot_pos != Vector2.ZERO:
 		fx.set_ground_anchor(foot_pos)
@@ -3119,7 +3241,7 @@ func _spawn_holy_buff(pos: Vector2, foot_pos: Vector2 = Vector2.ZERO) -> void:
 func _spawn_warrior_buff(pos: Vector2, foot_pos: Vector2 = Vector2.ZERO) -> void:
 	var fx := _VFX_WARRIOR_BUFF.new()
 	add_child(fx)
-	fx.z_index = 1300  # VFX — 캐릭터 UI(1200) 위, 화면 UI(1500) 아래
+	fx.z_index = _Z_VFX
 	fx.position = Vector2.ZERO
 	if foot_pos != Vector2.ZERO:
 		fx.set_ground_anchor(foot_pos)
@@ -3180,6 +3302,7 @@ func _on_passive_buff_applied(enemy_index: int, status_type: String, _value: int
 	if caster_node == null:
 		BattleManager.vfx_impact_resolved.emit()
 		return
+	_play_pixel(caster_node, "cast")
 	var caster_pos: Vector2 = caster_node.global_position
 	var caster_foot: Vector2 = _foot_pos(caster_node)
 	if status_type == "block":
@@ -3228,6 +3351,7 @@ func _on_intent_vfx_start(enemy_index: int, intent: Resource, target_hero_id: St
 	var caster_pos: Vector2 = caster_node.global_position
 	var caster_foot: Vector2 = _foot_pos(caster_node)
 	var ir = BattleManager.IntentRes
+	_play_pixel(caster_node, "attack" if intent.action_type == ir.ActionType.ATTACK else "cast")
 	match intent.action_type:
 		ir.ActionType.ATTACK:
 			var dtype: String = intent.damage_type
@@ -3366,7 +3490,7 @@ func _on_poison_tick(target: String, _amount: int) -> void:
 		return
 	var fx := _VFX_POISON_TICK.new()
 	add_child(fx)
-	fx.z_index = 1300  # VFX — 캐릭터 UI(1200) 위, 화면 UI(1500) 아래
+	fx.z_index = _Z_VFX
 	fx.position = Vector2.ZERO
 	fx.set_ground_anchor(pos + Vector2(0.0, _CHAR_FOOT_Y_OFFSET))
 	fx.screen_effect.connect(func() -> void: BattleManager.vfx_impact_resolved.emit(), CONNECT_ONE_SHOT)
@@ -3655,7 +3779,7 @@ func _spawn_attack_beam_simple(dtype: String, caster_pos: Vector2, target_pos: V
 		return
 	var fx: Node2D = beam_script.new()
 	add_child(fx)
-	fx.z_index = 1300  # VFX — 캐릭터 UI(1200) 위, 화면 UI(1500) 아래
+	fx.z_index = _Z_VFX
 	fx.position = Vector2.ZERO
 	# 바닥 글리프 가진 vfx (holy_strike 등) 만 발 위치로 anchor
 	if target_foot != Vector2.ZERO and fx.has_method("set_ground_anchor"):
@@ -3684,7 +3808,7 @@ func _spawn_charm_or_infatuation(caster_pos: Vector2, target_pos: Vector2, enemy
 func _spawn_synergy_beam(beam_script: GDScript, caster_pos: Vector2, target_pos: Vector2, stype: String, target_foot: Vector2, on_impact: Callable) -> void:
 	var fx: Node2D = beam_script.new()
 	add_child(fx)
-	fx.z_index = 1300  # VFX — 캐릭터 UI(1200) 위, 화면 UI(1500) 아래
+	fx.z_index = _Z_VFX
 	fx.position = Vector2.ZERO
 	if target_foot != Vector2.ZERO and fx.has_method("set_ground_anchor"):
 		fx.set_ground_anchor(target_foot)
@@ -3701,7 +3825,7 @@ func _spawn_synergy_beam(beam_script: GDScript, caster_pos: Vector2, target_pos:
 func _spawn_debuff_beam_simple(beam_script: GDScript, caster_pos: Vector2, target_pos: Vector2, stype: String, target_foot: Vector2 = Vector2.ZERO) -> void:
 	var fx: Node2D = beam_script.new()
 	add_child(fx)
-	fx.z_index = 1300  # VFX — 캐릭터 UI(1200) 위, 화면 UI(1500) 아래
+	fx.z_index = _Z_VFX
 	fx.position = Vector2.ZERO
 	if target_foot != Vector2.ZERO and fx.has_method("set_ground_anchor"):
 		fx.set_ground_anchor(target_foot)
@@ -3719,7 +3843,7 @@ func _spawn_caster_beam(beam_script: GDScript, caster_pos: Vector2, target_pos: 
 		dtype: String, on_impact: Callable) -> Node2D:
 	var fx: Node2D = beam_script.new()
 	add_child(fx)
-	fx.z_index = 1300  # VFX — 캐릭터 UI(1200) 위, 화면 UI(1500) 아래
+	fx.z_index = _Z_VFX
 	fx.position = Vector2.ZERO
 	fx.screen_effect.connect(func() -> void: BattleManager.vfx_impact_resolved.emit(), CONNECT_ONE_SHOT)
 	# SFX 는 VFX 에 귀속 — SFX_LAUNCH(발사 시)·SFX_IMPACT(명중 시) 상수, 없으면 dtype 폴백.
@@ -3872,7 +3996,7 @@ func _on_synergy_drain_vfx(hero_ids: Array, value: int, target_enemy_index: int)
 		var _hid: String = hid
 		var fx: Node2D = _VFX_LIFE_DRAIN.new()
 		add_child(fx)
-		fx.z_index = 1300
+		fx.z_index = _Z_VFX
 		fx.position = Vector2.ZERO
 		if fx.has_method("set_ground_anchors"):
 			fx.set_ground_anchors(hero_foot, enemy_foot)
@@ -3914,7 +4038,7 @@ func _on_synergy_ally_vfx(vfx_kind: String, hero_ids: Array, value: int, duratio
 func _spawn_synergy_self_vfx(vfx_script: GDScript, pos: Vector2, foot: Vector2, sfx: String, on_impact: Callable) -> void:
 	var fx: Node2D = vfx_script.new()
 	add_child(fx)
-	fx.z_index = 1300  # VFX — 캐릭터 UI(1200) 위, 화면 UI(1500) 아래
+	fx.z_index = _Z_VFX
 	fx.position = Vector2.ZERO
 	if foot != Vector2.ZERO and fx.has_method("set_ground_anchor"):
 		fx.set_ground_anchor(foot)
@@ -3930,7 +4054,7 @@ func _spawn_synergy_self_vfx(vfx_script: GDScript, pos: Vector2, foot: Vector2, 
 func _spawn_defense_buff(pos: Vector2, foot_pos: Vector2 = Vector2.ZERO) -> void:
 	var fx := _VFX_DEFENSE_BUFF.new()
 	add_child(fx)
-	fx.z_index = 1300  # VFX — 캐릭터 UI(1200) 위, 화면 UI(1500) 아래
+	fx.z_index = _Z_VFX
 	fx.position = Vector2.ZERO
 	if foot_pos != Vector2.ZERO:
 		fx.set_ground_anchor(foot_pos)
@@ -3972,7 +4096,7 @@ func _spawn_summon_burst(hero_id: String, caster_pos: Vector2, count: int) -> vo
 	var fx := _VFX_SUMMON_BURST.new()
 	fx.set_spawn_positions(pillar_positions)
 	add_child(fx)
-	fx.z_index = 1300
+	fx.z_index = _Z_VFX
 	fx.position = Vector2.ZERO
 	fx.screen_effect.connect(func() -> void: BattleManager.vfx_impact_resolved.emit(), CONNECT_ONE_SHOT)
 	fx.screen_effect.connect(func() -> void:
@@ -4004,7 +4128,7 @@ func _animate_soldier_summon_motion(hero_node: Node2D, grid_pos: Vector2) -> voi
 func _spawn_boss_phase_change(target_pos: Vector2, foot_pos: Vector2, _phase_num: int) -> void:
 	var fx: Node2D = _VFX_BOSS_PHASE.new()
 	add_child(fx)
-	fx.z_index = 1300
+	fx.z_index = _Z_VFX
 	fx.position = Vector2.ZERO
 	if foot_pos != Vector2.ZERO:
 		fx.set_ground_anchor(foot_pos)
@@ -4028,7 +4152,7 @@ func _spawn_boss_phase_change(target_pos: Vector2, foot_pos: Vector2, _phase_num
 func _spawn_monster_phase_change(target_pos: Vector2, foot_pos: Vector2, _phase_num: int) -> void:
 	var fx: Node2D = _VFX_MONSTER_PHASE.new()
 	add_child(fx)
-	fx.z_index = 1300
+	fx.z_index = _Z_VFX
 	fx.position = Vector2.ZERO
 	fx.play(target_pos, foot_pos)
 	AudioManager.play_sfx("monster_phase_changed")
@@ -4100,7 +4224,7 @@ func _spawn_boss_phase_cinematic(phase_num: int) -> void:
 func _spawn_prepare(target_pos: Vector2, foot_pos: Vector2 = Vector2.ZERO) -> void:
 	var fx: Node2D = _VFX_PREPARE.new()
 	add_child(fx)
-	fx.z_index = 1300
+	fx.z_index = _Z_VFX
 	fx.position = Vector2.ZERO
 	if foot_pos != Vector2.ZERO:
 		fx.set_ground_anchor(foot_pos)
@@ -4111,7 +4235,7 @@ func _spawn_prepare(target_pos: Vector2, foot_pos: Vector2 = Vector2.ZERO) -> vo
 func _spawn_morale_boost(target_pos: Vector2, foot_pos: Vector2 = Vector2.ZERO) -> void:
 	var fx: Node2D = _VFX_MORALE_BOOST.new()
 	add_child(fx)
-	fx.z_index = 1300
+	fx.z_index = _Z_VFX
 	fx.position = Vector2.ZERO
 	if foot_pos != Vector2.ZERO:
 		fx.set_ground_anchor(foot_pos)
@@ -4126,7 +4250,7 @@ func _spawn_morale_boost(target_pos: Vector2, foot_pos: Vector2 = Vector2.ZERO) 
 func _spawn_purge_status(target_pos: Vector2, foot_pos: Vector2 = Vector2.ZERO) -> void:
 	var fx: Node2D = _VFX_PURGE_STATUS.new()
 	add_child(fx)
-	fx.z_index = 1300
+	fx.z_index = _Z_VFX
 	fx.position = Vector2.ZERO
 	if foot_pos != Vector2.ZERO:
 		fx.set_ground_anchor(foot_pos)
@@ -4142,7 +4266,7 @@ func _spawn_purge_status(target_pos: Vector2, foot_pos: Vector2 = Vector2.ZERO) 
 func _spawn_dispel(caster_pos: Vector2, target_pos: Vector2) -> void:
 	var fx: Node2D = _VFX_DISPEL.new()
 	add_child(fx)
-	fx.z_index = 1300
+	fx.z_index = _Z_VFX
 	fx.position = Vector2.ZERO
 	fx.screen_effect.connect(func() -> void: BattleManager.vfx_impact_resolved.emit(), CONNECT_ONE_SHOT)
 	fx.screen_effect.connect(func() -> void:
@@ -4158,7 +4282,7 @@ func _spawn_dispel(caster_pos: Vector2, target_pos: Vector2) -> void:
 func _spawn_form_change(target_pos: Vector2, foot_pos: Vector2 = Vector2.ZERO) -> void:
 	var fx: Node2D = _VFX_FORM_CHANGE.new()
 	add_child(fx)
-	fx.z_index = 1300
+	fx.z_index = _Z_VFX
 	fx.position = Vector2.ZERO
 	if foot_pos != Vector2.ZERO:
 		fx.set_ground_anchor(foot_pos)
@@ -4176,7 +4300,7 @@ func _spawn_form_change(target_pos: Vector2, foot_pos: Vector2 = Vector2.ZERO) -
 func _spawn_counter(caster_pos: Vector2, target_pos: Vector2, is_major: bool) -> void:
 	var fx: Node2D = _VFX_COUNTER.new()
 	add_child(fx)
-	fx.z_index = 1300
+	fx.z_index = _Z_VFX
 	fx.position = Vector2.ZERO
 	fx.set_is_major(is_major)
 	fx.screen_effect.connect(func() -> void:
@@ -4193,7 +4317,7 @@ func _spawn_counter(caster_pos: Vector2, target_pos: Vector2, is_major: bool) ->
 func _spawn_steal_card(caster_pos: Vector2, target_pos: Vector2) -> void:
 	var fx: Node2D = _VFX_STEAL_CARD.new()
 	add_child(fx)
-	fx.z_index = 1300
+	fx.z_index = _Z_VFX
 	fx.position = Vector2.ZERO
 	fx.screen_effect.connect(func() -> void: BattleManager.vfx_impact_resolved.emit(), CONNECT_ONE_SHOT)
 	fx.screen_effect.connect(func() -> void:
@@ -4206,7 +4330,7 @@ func _spawn_steal_card(caster_pos: Vector2, target_pos: Vector2) -> void:
 func _spawn_counter_prepare(target_pos: Vector2, foot_pos: Vector2 = Vector2.ZERO) -> void:
 	var fx: Node2D = _VFX_COUNTER_PREPARE.new()
 	add_child(fx)
-	fx.z_index = 1300
+	fx.z_index = _Z_VFX
 	fx.position = Vector2.ZERO
 	if foot_pos != Vector2.ZERO:
 		fx.set_ground_anchor(foot_pos)
@@ -4220,7 +4344,7 @@ func _spawn_counter_prepare(target_pos: Vector2, foot_pos: Vector2 = Vector2.ZER
 func _spawn_sacrifice(target_pos: Vector2, foot_pos: Vector2 = Vector2.ZERO) -> void:
 	var fx: Node2D = _VFX_SACRIFICE.new()
 	add_child(fx)
-	fx.z_index = 1300
+	fx.z_index = _Z_VFX
 	fx.position = Vector2.ZERO
 	if foot_pos != Vector2.ZERO:
 		fx.set_ground_anchor(foot_pos)
@@ -4235,7 +4359,7 @@ func _spawn_sacrifice(target_pos: Vector2, foot_pos: Vector2 = Vector2.ZERO) -> 
 func _spawn_mimic(caster_pos: Vector2, target_pos: Vector2, target_foot: Vector2 = Vector2.ZERO) -> void:
 	var fx: Node2D = _VFX_MIMIC.new()
 	add_child(fx)
-	fx.z_index = 1300
+	fx.z_index = _Z_VFX
 	fx.position = Vector2.ZERO
 	if target_foot != Vector2.ZERO:
 		fx.set_ground_anchor(target_foot)
@@ -4250,7 +4374,7 @@ func _spawn_mimic(caster_pos: Vector2, target_pos: Vector2, target_foot: Vector2
 func _spawn_target_marking(caster_pos: Vector2, target_pos: Vector2, target_foot: Vector2 = Vector2.ZERO) -> void:
 	var fx: Node2D = _VFX_TARGET_MARKING.new()
 	add_child(fx)
-	fx.z_index = 1300
+	fx.z_index = _Z_VFX
 	fx.position = Vector2.ZERO
 	if target_foot != Vector2.ZERO:
 		fx.set_ground_anchor(target_foot)
@@ -4265,7 +4389,7 @@ func _spawn_target_marking(caster_pos: Vector2, target_pos: Vector2, target_foot
 func _spawn_ward_dome(pos: Vector2, foot_pos: Vector2 = Vector2.ZERO) -> void:
 	var fx := _VFX_DEFENSE_BUFF.new()
 	add_child(fx)
-	fx.z_index = 1300
+	fx.z_index = _Z_VFX
 	fx.position = Vector2.ZERO
 	fx.modulate = Color(0.4, 1.0, 0.8)  # 청록 — 결계 컨셉
 	if foot_pos != Vector2.ZERO:
@@ -4280,7 +4404,7 @@ func _spawn_ward_dome(pos: Vector2, foot_pos: Vector2 = Vector2.ZERO) -> void:
 func _spawn_slow_debuff(target_pos: Vector2, foot_pos: Vector2 = Vector2.ZERO) -> void:
 	var fx: Node2D = _VFX_SLOW_DEBUFF.new()
 	add_child(fx)
-	fx.z_index = 1300
+	fx.z_index = _Z_VFX
 	fx.position = Vector2.ZERO
 	if foot_pos != Vector2.ZERO:
 		fx.set_ground_anchor(foot_pos)
@@ -4294,7 +4418,7 @@ func _spawn_slow_debuff(target_pos: Vector2, foot_pos: Vector2 = Vector2.ZERO) -
 func _spawn_speed_buff(target_pos: Vector2, foot_pos: Vector2 = Vector2.ZERO) -> void:
 	var fx: Node2D = _VFX_SPEED_BUFF.new()
 	add_child(fx)
-	fx.z_index = 1300
+	fx.z_index = _Z_VFX
 	fx.position = Vector2.ZERO
 	if foot_pos != Vector2.ZERO:
 		fx.set_ground_anchor(foot_pos)
@@ -4309,7 +4433,7 @@ func _spawn_speed_buff(target_pos: Vector2, foot_pos: Vector2 = Vector2.ZERO) ->
 func _spawn_summon_circle(caster_pos: Vector2, foot_pos: Vector2 = Vector2.ZERO) -> void:
 	var fx: Node2D = _VFX_SUMMON_CIRCLE.new()
 	add_child(fx)
-	fx.z_index = 1300
+	fx.z_index = _Z_VFX
 	fx.position = Vector2.ZERO
 	if foot_pos != Vector2.ZERO:
 		fx.set_ground_anchor(foot_pos)
@@ -4325,7 +4449,7 @@ func _spawn_summon_circle(caster_pos: Vector2, foot_pos: Vector2 = Vector2.ZERO)
 func _spawn_power_up(caster_pos: Vector2, foot_pos: Vector2 = Vector2.ZERO) -> void:
 	var fx: Node2D = _VFX_POWER_UP.new()
 	add_child(fx)
-	fx.z_index = 1300
+	fx.z_index = _Z_VFX
 	fx.position = Vector2.ZERO
 	if foot_pos != Vector2.ZERO:
 		fx.set_ground_anchor(foot_pos)
@@ -4362,7 +4486,7 @@ func _spawn_signature_vfx(enemy_index: int, signature_name: String, target_hero_
 func _spawn_sig_hubris(target_pos: Vector2, foot_pos: Vector2 = Vector2.ZERO) -> void:
 	var fx: Node2D = _VFX_SIG_HUBRIS.new()
 	add_child(fx)
-	fx.z_index = 1300
+	fx.z_index = _Z_VFX
 	fx.position = Vector2.ZERO
 	if foot_pos != Vector2.ZERO:
 		fx.set_ground_anchor(foot_pos)
@@ -4385,7 +4509,7 @@ func _spawn_sig_ragnarok() -> void:
 		var foot: Vector2 = _foot_pos(node)
 		var fx: Node2D = _VFX_SIG_RAGNAROK.new()
 		add_child(fx)
-		fx.z_index = 1300
+		fx.z_index = _Z_VFX
 		fx.position = Vector2.ZERO
 		fx.set_ground_anchor(foot)
 		# screen flash/shake/SFX 는 첫 인스턴스만 — 중복 방지
@@ -4402,7 +4526,7 @@ func _spawn_sig_ragnarok() -> void:
 func _spawn_sig_karma(caster_pos: Vector2, foot_pos: Vector2 = Vector2.ZERO) -> void:
 	var fx: Node2D = _VFX_SIG_KARMA.new()
 	add_child(fx)
-	fx.z_index = 1300
+	fx.z_index = _Z_VFX
 	fx.position = Vector2.ZERO
 	if foot_pos != Vector2.ZERO:
 		fx.set_ground_anchor(foot_pos)
@@ -4420,7 +4544,7 @@ func _spawn_sig_karma(caster_pos: Vector2, foot_pos: Vector2 = Vector2.ZERO) -> 
 func _spawn_sig_yin_yang(target_pos: Vector2, foot_pos: Vector2 = Vector2.ZERO) -> void:
 	var fx: Node2D = _VFX_SIG_YIN_YANG.new()
 	add_child(fx)
-	fx.z_index = 1300
+	fx.z_index = _Z_VFX
 	fx.position = Vector2.ZERO
 	if foot_pos != Vector2.ZERO:
 		fx.set_ground_anchor(foot_pos)
@@ -4432,7 +4556,7 @@ func _spawn_sig_egyptian_curse(target_pos: Vector2, foot_pos: Vector2 = Vector2.
 		return
 	var fx: Node2D = _VFX_SIG_EGYPTIAN_CURSE.new()
 	add_child(fx)
-	fx.z_index = 1300
+	fx.z_index = _Z_VFX
 	fx.position = Vector2.ZERO
 	if foot_pos != Vector2.ZERO:
 		fx.set_ground_anchor(foot_pos)
@@ -4442,7 +4566,7 @@ func _spawn_sig_egyptian_curse(target_pos: Vector2, foot_pos: Vector2 = Vector2.
 func _spawn_sig_kekkai(target_pos: Vector2, foot_pos: Vector2 = Vector2.ZERO) -> void:
 	var fx: Node2D = _VFX_SIG_KEKKAI.new()
 	add_child(fx)
-	fx.z_index = 1300
+	fx.z_index = _Z_VFX
 	fx.position = Vector2.ZERO
 	if foot_pos != Vector2.ZERO:
 		fx.set_ground_anchor(foot_pos)
@@ -4458,7 +4582,7 @@ func _spawn_sig_kekkai(target_pos: Vector2, foot_pos: Vector2 = Vector2.ZERO) ->
 func _spawn_taunt(caster_pos: Vector2, foot_pos: Vector2 = Vector2.ZERO, target_pos: Vector2 = Vector2.ZERO) -> void:
 	var fx: Node2D = _VFX_TAUNT.new()
 	add_child(fx)
-	fx.z_index = 1280
+	fx.z_index = _Z_VFX - 20
 	fx.position = Vector2.ZERO
 	if foot_pos != Vector2.ZERO:
 		fx.set_ground_anchor(foot_pos)
@@ -4487,6 +4611,8 @@ func _on_hero_damaged(hero_id: String, amount: int, dtype: String = "", is_crit:
 	if char_node:
 		_play_hit_flash(char_node)
 		_play_hit_shake(char_node, amount, -1)  # 영웅 — 좌측으로 밀림
+		if amount > 0:
+			_play_pixel(char_node, "hurt")
 		if dtype == "ice":
 			_apply_frozen_tint(char_node)
 		elif dtype == "fire":
@@ -4522,6 +4648,7 @@ func _on_token_attack_fired(hero_id: String, token_index: int, enemy_index: int)
 	var hero_node: Node2D = _hero_char_nodes[hero_id]
 	if not is_instance_valid(hero_node):
 		return
+	_play_pixel(hero_node, "cast")  # 병사에게 사격 신호
 	# 카메라 줌아웃 (적이 화면 밖에 있으면 bullet 안 보임) — VFX 종료 시 자동 복귀
 	if _cam_state == CamState.HERO_FOCUS:
 		_cam_state = CamState.VFX_PLAYING
@@ -4597,6 +4724,8 @@ func _apply_enemy_hit_feedback(index: int, amount: int, dtype: String, is_crit: 
 	if char_node:
 		_play_hit_flash(char_node)
 		_play_hit_shake(char_node, amount, 1)  # 몬스터 — 영웅이 친 방향 (우측) 으로 밀림
+		if amount > 0:
+			_play_pixel(char_node, "hurt")
 		if dtype == "ice":
 			_apply_frozen_tint(char_node)
 		elif dtype == "fire":
@@ -4621,12 +4750,12 @@ const _KC_HOME_POS := Vector2(960, 540)
 var _kill_cam_active: bool = false
 var _kill_cam_previous_time_scale: float = 1.0
 var _scene_bg: Node2D = null  # SceneBackground (Node2D, _back/_front 두 ParallaxBackground 보유)
-const WIND_SHADER := preload("res://assets/shaders/wind_sway.gdshader")
+var _weather_fx: Node2D = null
 
 # ── 차례 카메라 줌 시스템 (영웅 차례 줌인 / 드래그·VFX 줌아웃 / 적 차례 멀리) ──
 enum CamState { IDLE_FAR, HERO_FOCUS, DRAGGING, VFX_PLAYING }
 var _cam_state: int = CamState.IDLE_FAR
-const CAM_ZOOM_HERO := Vector2(1.3, 1.3)
+const CAM_ZOOM_HERO := Vector2(1.5, 1.5)  # 픽셀 그림의 점 하나가 화면 3픽셀이 되는 배율
 const CAM_ZOOM_FAR := Vector2.ONE
 const CAM_TWEEN_TIME := 0.3
 const CAM_VFX_TIMEOUT := 3.0  # VFX 카운터 fallback (모든 VFX 가 가장 오래 가도 3s 안에 끝남)
@@ -4640,6 +4769,7 @@ func _is_vfx_node(node: Node) -> bool:
 func _on_child_entered_vfx_track(node: Node) -> void:
 	if _is_vfx_node(node):
 		_active_vfx_count += 1
+		_pixel_fx.adopt(node)
 
 func _on_child_exited_vfx_track(node: Node) -> void:
 	if not _is_vfx_node(node):
@@ -4846,12 +4976,17 @@ func _start_enemy_sidebar_transition(target_t_global: float) -> void:
 	var dur: float = _cam_tween_time()
 	_enemy_sidebar_tween = create_tween().set_parallel(true)
 	var hero_pos: Vector2 = _hero_focus_cam_pos(_get_current_hero_world_pos())
+	# 목록으로 가는 적이 있을 때, 화면에 남는 적의 이름·HP·행동 표시가 그 목록 밑에 깔리면 함께 목록으로 보낸다
+	var visible_after: Array = _enemy_nodes.map(func(e: Dictionary) -> bool: return target_t_global > 0.5 and _is_enemy_visible_after_zoom(e, hero_pos))
+	for i in range(_enemy_nodes.size()):
+		if visible_after[i] and visible_after.has(false) and _is_enemy_label_under_sidebar(_enemy_nodes[i], hero_pos):
+			visible_after[i] = false
 	var sidebar_slot_counter: int = 0  # 사이드바 가는 적 sequential 카운터 (빈칸 없이 우측 위→아래 순)
 	for i in range(_enemy_nodes.size()):
 		var entry: Dictionary = _enemy_nodes[i]
 		var target_t: float = target_t_global
 		# 줌인 활성 시도 + 적이 화면 안 fully visible → base 유지 (사이드바 X)
-		if target_t_global > 0.5 and _is_enemy_visible_after_zoom(entry, hero_pos):
+		if target_t_global > 0.5 and visible_after[i]:
 			target_t = 0.0
 		if target_t > 0.5:
 			entry["sidebar_slot_idx"] = sidebar_slot_counter
@@ -4869,7 +5004,7 @@ func _get_current_hero_world_pos() -> Vector2:
 	var node: Node2D = _hero_char_nodes[hid]
 	return node.global_position if is_instance_valid(node) else _KC_HOME_POS
 
-# 영웅 줌인 후 카메라 가정 (_hero_focus_cam_pos + zoom 1.3) 으로 적 panel 이 화면 안 fully visible
+# 영웅 줌인 후 카메라 가정 (_hero_focus_cam_pos + CAM_ZOOM_HERO) 으로 적 panel 이 화면 안 fully visible
 func _is_enemy_visible_after_zoom(entry: Dictionary, hero_pos: Vector2) -> bool:
 	var bp: Dictionary = entry["base_positions"]
 	var panel_base: Vector2 = bp.get("panel", Vector2.ZERO)
@@ -4883,6 +5018,13 @@ func _is_enemy_visible_after_zoom(entry: Dictionary, hero_pos: Vector2) -> bool:
 			and center_screen.y - half_h >= 0.0
 			and center_screen.y + half_h <= WINDOW_H)
 
+func _is_enemy_label_under_sidebar(entry: Dictionary, hero_pos: Vector2) -> bool:
+	var bp: Dictionary = entry["base_positions"]
+	var to_screen := func(p: Vector2) -> Vector2: return (p - hero_pos) * CAM_ZOOM_HERO + Vector2(WINDOW_W, WINDOW_H) * 0.5
+	var right: float = to_screen.call(bp["panel"] + Vector2(SLOT_W, 0.0)).x
+	var top: float = to_screen.call(bp.get("intent_box", bp["panel"])).y
+	return right > SIDEBAR_X and top < SIDEBAR_Y + 2.0 * SIDEBAR_SLOT_VSPACE
+
 # 설정 변경 즉시 반영 — 영웅 줌인 옵션 on/off
 func _on_hero_zoom_setting_changed(enabled: bool) -> void:
 	if not enabled:
@@ -4895,6 +5037,35 @@ func _on_hero_zoom_setting_changed(enabled: bool) -> void:
 	if hid != "" and _cam_state == CamState.HERO_FOCUS:
 		_cam_zoom_to_hero(hid)
 		_start_enemy_sidebar_transition(1.0)
+
+# 화면 픽셀화 — 배경과 이펙트를 캐릭터와 같은 점 크기로 보이게 한다. 이름·HP·카드는 이 위에 그려져 또렷하다.
+var _pixel_pass: BackBufferCopy = null
+var _pixel_fx: Node2D = null  # 이펙트를 도트로 바꿔 그리는 겹 (scenes/vfx/pixel_fx.gd)
+
+func _setup_pixel_pass() -> void:
+	_pixel_pass = BackBufferCopy.new()  # 반격 이펙트도 화면을 읽으므로, 이펙트까지 그려진 화면을 새로 담는다
+	_pixel_pass.copy_mode = BackBufferCopy.COPY_MODE_VIEWPORT
+	_pixel_pass.z_index = 1199
+	var rect := ColorRect.new()
+	rect.position = Vector2(-WINDOW_W, -WINDOW_H)  # 킬캠이 구석을 비춰도 빈 곳이 없게 넉넉히
+	rect.size = Vector2(WINDOW_W, WINDOW_H) * 3.0
+	rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	rect.material = ShaderMaterial.new()
+	rect.material.shader = _PIXEL_PASS_SHADER
+	_pixel_pass.add_child(rect)
+	_pixel_fx = _PixelFx.new()
+	_pixel_fx.setup(_ui_layer if _ui_layer else self)
+	_pixel_pass.add_child(_pixel_fx)
+	add_child(_pixel_pass)
+	_update_pixel_pass()
+
+# 점 격자를 월드에 붙인다 — 카메라가 움직이거나 커져도 점이 캐릭터의 점과 맞는다.
+func _update_pixel_pass() -> void:
+	_pixel_pass.visible = PixelSprite.enabled
+	var xf: Transform2D = get_viewport().get_final_transform() * get_canvas_transform()
+	var mat: ShaderMaterial = _pixel_pass.get_child(0).material
+	mat.set_shader_parameter("dot_px", PixelSprite.DOT * xf.get_scale().x)
+	mat.set_shader_parameter("origin", xf.origin)
 
 func _setup_kill_cam() -> void:
 	_camera = Camera2D.new()
@@ -4946,7 +5117,7 @@ func _collect_bg_sprites(node: Node) -> void:
 			var tex_path := ""
 			if spr.texture and spr.texture.resource_path:
 				tex_path = spr.texture.resource_path
-			if tex_path.contains("backgrounds/objects"):
+			if tex_path.contains("backgrounds/objects") or tex_path.contains("pixel/bg/"):
 				var tag := "BG"
 				if child.get_parent() == self:
 					tag = "FG"
@@ -4996,83 +5167,6 @@ func _build_bg_occupied_rects() -> Array:
 		var p: Vector2 = (get_node("EnemySlot%d" % (i + 1)) as Marker2D).position
 		rects.append(Rect2(p.x, p.y, SLOT_W, SLOT_H))
 	return rects
-
-# 전경 SVG 오브젝트 — battle_scene 자체 자식으로 spawn.
-# y_sort 가 reliable 하지 않아 z_index = int(position.y) 로 강제 (큰 y → 위로).
-# UI Control 들은 z_index 1000+ 라 fg 보다 항상 위.
-func _spawn_fg_specs(specs: Array, tint: Color) -> void:
-	for spec_v in specs:
-		var spec: Dictionary = spec_v
-		var svg_id: String = spec.get("svg_id", "")
-		var anchor: Vector2 = spec["pos"]
-		var sc: float = spec["scale"]
-		var z_main: int = int(anchor.y)
-		# 발 그림자 — 코드 동적 생성. 모두 식생 수준 크기 (콘텐츠 폭 50%), 구조물만 살짝 짙음.
-		var is_soft: bool = SceneBackground._wind_eligible(svg_id) if svg_id != "" else false
-		var is_altar: bool = svg_id.begins_with("altar")
-		var size_w: float = SceneBackground.OBJECT_SIZE.get(svg_id, Vector2(120, 240)).x
-		var soft_shadow: bool = is_soft and not is_altar
-		var shadow_w: float = size_w * sc * 0.50
-		var shadow_h: float = max(4.0, size_w * sc * 0.05)
-		var shadow_alpha: float = 0.30 if soft_shadow else 0.40
-		_add_ground_shadow(self, anchor, shadow_w, shadow_h, shadow_alpha, z_main - 1)
-		# split spawn — base(정지) + sway 부분(shader). 나무: trunk/leaves. altar: base/flame.
-		# z 순서: 식생 (cypress 류) 는 trunk 가 위 (잎이 발까지 덮는 디자인이라 trunk 보이도록).
-		# altar 는 flame 이 위 (base 가 받침). 식생 vs altar 분기.
-		if spec.get("split", false):
-			var suffixes: Array = spec.get("split_suffixes", ["_trunk", "_leaves"])
-			var spec_path: String = spec["path"]
-			var base_path: String = spec_path.replace(".svg", "%s.svg" % suffixes[0])
-			var sway_path: String = spec_path.replace(".svg", "%s.svg" % suffixes[1])
-			var sway_mat := ShaderMaterial.new()
-			sway_mat.shader = WIND_SHADER
-			sway_mat.set_shader_parameter("amplitude", float(spec.get("wind_amp", 4.0)))
-			sway_mat.set_shader_parameter("speed", float(spec.get("wind_speed", 1.0)))
-			sway_mat.set_shader_parameter("phase", float(spec.get("wind_phase", 0.0)))
-			var is_tree: bool = suffixes[0] == "_trunk"
-			if is_tree:
-				# 식생: leaves(아래) + trunk(위) — trunk 가 잎 사이로 보임
-				_spawn_tree_part(sway_path, anchor, sc, tint, z_main, sway_mat)
-				_spawn_tree_part(base_path, anchor, sc, tint, z_main + 1, null)
-			else:
-				# altar: base(아래) + flame(위)
-				_spawn_tree_part(base_path, anchor, sc, tint, z_main, null)
-				_spawn_tree_part(sway_path, anchor, sc, tint, z_main + 1, sway_mat)
-			continue
-		# 일반 fg sprite (구조물 또는 grass/flower 통째)
-		var path: String = spec["path"]
-		if not ResourceLoader.exists(path):
-			continue
-		var spr := Sprite2D.new()
-		spr.texture = load(path)
-		spr.scale = Vector2(sc, sc)
-		spr.position = anchor
-		spr.offset = Vector2(0, -spr.texture.get_height() * 0.5)
-		spr.modulate = tint
-		spr.z_index = z_main
-		if spec.get("wind", false):
-			var mat := ShaderMaterial.new()
-			mat.shader = WIND_SHADER
-			mat.set_shader_parameter("amplitude", float(spec.get("wind_amp", 4.0)))
-			mat.set_shader_parameter("speed", float(spec.get("wind_speed", 1.0)))
-			mat.set_shader_parameter("phase", float(spec.get("wind_phase", 0.0)))
-			spr.material = mat
-		add_child(spr)
-
-# split tree 의 trunk/leaves 한 조각 spawn. mat 가 null 이 아니면 ShaderMaterial 적용.
-func _spawn_tree_part(path: String, anchor: Vector2, sc: float, tint: Color, z_idx: int, mat: ShaderMaterial) -> void:
-	if not ResourceLoader.exists(path):
-		return
-	var spr := Sprite2D.new()
-	spr.texture = load(path)
-	spr.scale = Vector2(sc, sc)
-	spr.position = anchor
-	spr.offset = Vector2(0, -spr.texture.get_height() * 0.5)
-	spr.modulate = tint
-	spr.z_index = z_idx
-	if mat != null:
-		spr.material = mat
-	add_child(spr)
 
 # 타원 그림자 (Polygon2D 24각형). target 의 자식으로 추가. 생성된 노드 반환 (캐릭터 사망 시 제거용).
 func _add_ground_shadow(target: Node, pos: Vector2, rx: float, ry: float, alpha: float, z_idx: int) -> Polygon2D:
@@ -5125,7 +5219,7 @@ func _run_kill_cam(target_pos: Vector2) -> void:
 	Engine.time_scale = 0.3
 	# 균일 줌 — 2D parallax 만으로 dolly 효과 흉내는 ground/sky 좌표계 변형 야기. HD-2D 까지 가야 함.
 	var tw_in := create_tween().set_parallel(true)
-	tw_in.tween_property(_camera, "zoom", Vector2(1.6, 1.6), 0.10).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw_in.tween_property(_camera, "zoom", Vector2.ONE * 1.5, 0.10).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	tw_in.tween_property(_camera, "position", target_pos, 0.10).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	await tw_in.finished
 	# slowmo 유지 (scaled 0.18s ≈ unscaled 0.6s)
@@ -5187,6 +5281,7 @@ func _on_enemy_died(index: int) -> void:
 				_spawn_death_dissolve(char_node.global_position)
 			# AnimationPlayer 'death' 는 sprite 를 안 보이게 만들기 때문에 호출하지 않음.
 			# dissolve VFX 와 병행해 sprite 를 부드럽게 회색조로 (시체로 남김)
+			_play_pixel(char_node, "death")
 			if char_node.has_method("set_dead_grayscale"):
 				char_node.set_dead_grayscale(0.6)
 		# 처치 순간 킬캠 (옵션 켜져있으면)
@@ -5220,6 +5315,7 @@ func _on_hero_died(hero_id: String) -> void:
 			# 영웅 사망 순간 킬캠 (옵션 켜져있으면)
 			_play_kill_cam(char_node.global_position)
 			# 사망 스프라이트 — 페이드아웃(투명화) 대신 부드럽게 회색조 (디졸브 VFX 와 병행, 시체로 남김)
+			_play_pixel(char_node, "death")
 			if char_node.has_method("set_dead_grayscale"):
 				char_node.set_dead_grayscale(0.6)
 	_run_or_defer_death(hero_id, death_fx)
@@ -5234,6 +5330,7 @@ func _on_hero_revived(hero_id: String) -> void:
 		var rchar = _hero_char_nodes.get(hero_id)
 		if rchar and rchar.has_method("clear_grayscale"):
 			rchar.clear_grayscale()  # 스프라이트 회색조 원색 복구
+			_play_pixel(rchar, "idle")
 		entry["name_lbl"].visible = true
 		entry["hp_bar"].visible = true
 		entry["hp_lbl"].visible = true
@@ -5688,7 +5785,7 @@ func _make_status_label(key: String, val: int, status: Dictionary) -> Control:
 
 		var icon := TextureRect.new()
 		icon.texture = tex
-		icon.custom_minimum_size = Vector2(20, 20)
+		IconUtils.fit_icon(icon, 20.0)
 		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -5783,10 +5880,10 @@ func _refresh_status_icons_enemy(index: int) -> void:
 		if icon_tex != null:
 			var icon := TextureRect.new()
 			icon.texture = icon_tex
-			icon.custom_minimum_size = Vector2(20, 20)
+			IconUtils.fit_icon(icon, 20.0)
 			icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 			icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-			icon.modulate = Color(1.0, 0.75, 0.3)
+			icon.modulate = Color.WHITE if IconUtils.is_pixel_icon(icon_tex) else Color(1.0, 0.75, 0.3)
 			icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			hbox.add_child(icon)
 		var lbl := Label.new()
@@ -5878,7 +5975,7 @@ func _make_power_item(base_key: String, v: int, owner_id: String = "", params: D
 	if tex != null:
 		var icon := TextureRect.new()
 		icon.texture = tex
-		icon.custom_minimum_size = Vector2(22, 22)
+		IconUtils.fit_icon(icon, 22.0)
 		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -5980,7 +6077,7 @@ func _spawn_stun_stars(pos: Vector2) -> void:
 	AudioManager.play_sfx("stun")
 	var fx: Node2D = _VFX_STUN_STARS.new()
 	add_child(fx)
-	fx.z_index = 1300
+	fx.z_index = _Z_VFX
 	fx.position = Vector2.ZERO
 	fx.play(pos, pos)
 
@@ -6007,7 +6104,7 @@ func _update_persistent_stun_vfx(target: String, stacks: int) -> void:
 		AudioManager.play_sfx("stun")
 		var fx: Node2D = _VFX_STUN_STARS.new()
 		add_child(fx)
-		fx.z_index = 1300
+		fx.z_index = _Z_VFX
 		fx.position = Vector2.ZERO
 		fx.set_persistent(true)
 		fx.set_target_node(node, head_y)
@@ -6038,7 +6135,7 @@ func _update_persistent_enthrall_vfx(target: String, stacks: int) -> void:
 			return
 		var fx: Node2D = _VFX_ENTHRALL_AURA.new()
 		add_child(fx)
-		fx.z_index = 1300
+		fx.z_index = _Z_VFX
 		fx.position = Vector2.ZERO
 		fx.set_persistent(true)
 		fx.set_target_node(node, -100.0)
@@ -6829,8 +6926,8 @@ func _create_drag_arrow(start_pos: Vector2) -> void:
 	if not _drag_no_chevron:
 		for i in range(8):
 			var chev := Sprite2D.new()
-			chev.texture = ARROW_CHEVRON_TEX
-			chev.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+			chev.texture = IconUtils.get_ui_icon("arrow_chevron")
+			chev.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST if IconUtils.is_pixel_icon(chev.texture) else CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 			chev.scale = Vector2(0.15 if i % 2 == 0 else -0.15, 0.15)
 			chev.modulate = Color(1.0, 1.0, 1.0, 0.0)
 			chev.z_index = 1550  # 카드 드래그 arrow chevron
@@ -6925,5 +7022,5 @@ func _update_drag_chevrons() -> void:
 		var chev: Sprite2D = _drag_chevrons[i]
 		chev.position = p.round()
 		chev.rotation = tangent.angle()
-		chev.scale = Vector2(scale_factor, scale_factor)
+		chev.scale = Vector2.ONE * scale_factor * ARROW_CHEVRON_TEX.get_width() / chev.texture.get_width()
 		chev.modulate = Color(base.r, base.g, base.b, alpha)

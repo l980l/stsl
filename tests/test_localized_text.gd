@@ -7,6 +7,8 @@ extends SceneTree
 #    순서대로 채우므로 순서까지 같아야 하고, {amount} 같은 자리는 replace로 채우므로 이름만 같으면 된다.
 # 3) 번체 중국어(zh_TW) 칸에 간체 글자가 없다. 2026-12-21까지 번체 칸 2,089개 중 911개에 간체가 섞여 있었다
 #    (OpenCC 사전으로 바꾸고 뜻이 갈리는 글자는 손으로 확인함). 글자 목록과 만든 방법은 ZH_TW_SIMPLIFIED에 있다.
+# 4) 번체 중국어 칸에 대만에서 쓰지 않는 본토식 낱말이 없다(ZH_TW_MAINLAND_WORDS). 글자는 번체여도 낱말이
+#    본토식이던 칸이 9개 있었다(2026-12-21, 主菜單·設置·恢復默認·幾率·光標 등).
 
 const ROOTS := ["res://scenes", "res://autoload"]
 # 디버그 빌드에서만 보이는 화면·도구.
@@ -23,6 +25,8 @@ const ALLOWED_FUNCS := {
 }
 const CSV_DIR := "res://resources/translations"
 const ZH_TW_SIMPLIFIED := "res://tests/zh_tw_simplified_chars.txt"
+# 본토식 낱말 → 대만식 낱말. 다른 뜻으로도 쓰는 낱말(設置 '설치하다', 打開 '열다', 關閉 '닫다')은 넣지 않는다.
+const ZH_TW_MAINLAND_WORDS := {"菜單": "選單", "默認": "預設", "幾率": "機率", "光標": "游標"}
 
 var passed := 0
 var failed := 0
@@ -156,6 +160,10 @@ func _check_csv(path: String) -> void:
 				if simplified != "":
 					ok = false
 					printerr("FAIL: %s zh_TW 칸에 간체 글자 %s: %s" % [where, simplified, row[col]])
+				for word in ZH_TW_MAINLAND_WORDS:
+					if row[col].contains(word):
+						ok = false
+						printerr("FAIL: %s zh_TW 칸에 본토식 낱말 %s (대만식 %s): %s" % [where, word, ZH_TW_MAINLAND_WORDS[word], row[col]])
 		if ok:
 			passed += 1
 		else:

@@ -9,6 +9,9 @@ const INTENT_DIR := "res://assets/art/ui/intent/"
 const HUD_DIR := "res://assets/art/ui/hud/"
 const SIGNATURE_DIR := "res://assets/art/ui/signature/"
 const TOAST_DIR := "res://assets/art/ui/toast/"
+const UI_DIR := "res://assets/art/ui/"
+const PIXEL_DIR := "res://assets/pixel/icons/"  # tools/pixel/icons.py 가 만든다. 있으면 옛 아이콘보다 먼저 쓴다
+const PixelSprite := preload("res://characters/pixel_sprite.gd")
 
 const _ROOM_ICON_FILES := {
 	0: "icon_room_battle",
@@ -29,6 +32,9 @@ var _cache: Dictionary = {}
 
 func get_status_icon(key: String) -> Texture2D:
 	var fname: String = STATUS_FILE_ALIAS.get(key, key)
+	var pixel := _pixel_icon("status", fname)
+	if pixel != null:
+		return pixel
 	var svg_path := STATUS_DIR + fname + ".svg"
 	if ResourceLoader.exists(svg_path):
 		return _load(svg_path)
@@ -36,6 +42,9 @@ func get_status_icon(key: String) -> Texture2D:
 
 func get_synergy_icon(name_key: String) -> Texture2D:
 	var fname := _strip(name_key)
+	var pixel := _pixel_icon("synergy", fname)
+	if pixel != null:
+		return pixel
 	var svg_path := SYNERGY_DIR + fname + ".svg"
 	if ResourceLoader.exists(svg_path):
 		return _load(svg_path)
@@ -45,6 +54,9 @@ func get_room_icon(room_type: int) -> Texture2D:
 	var fname: String = _ROOM_ICON_FILES.get(room_type, "")
 	if fname == "":
 		return null
+	var pixel := _pixel_icon("map", fname)
+	if pixel != null:
+		return pixel
 	var svg_path := MAP_DIR + fname + ".svg"
 	if ResourceLoader.exists(svg_path):
 		return _load(svg_path)
@@ -52,16 +64,20 @@ func get_room_icon(room_type: int) -> Texture2D:
 
 func get_relic_icon(name_key: String) -> Texture2D:
 	var fname := _strip(name_key)
+	# 변형 렐릭(sacred_scroll_1 등)은 끝의 _숫자를 떼고 base 아이콘을 공유
+	var us := fname.rfind("_")
+	var base := fname.substr(0, us) if us > 0 and fname.substr(us + 1).is_valid_int() else fname
+	var pixel := _pixel_icon("relic", base)
+	if pixel != null:
+		return pixel
 	var svg_path := RELIC_DIR + fname + ".svg"
 	if ResourceLoader.exists(svg_path):
 		return _load(svg_path)
 	var png_path := RELIC_DIR + fname + ".png"
 	if ResourceLoader.exists(png_path):
 		return _load(png_path)
-	# 변형 렐릭(sacred_scroll_1 등)은 끝의 _숫자를 떼고 base 아이콘을 공유
-	var us := fname.rfind("_")
-	if us > 0 and fname.substr(us + 1).is_valid_int():
-		return _load(RELIC_DIR + fname.substr(0, us) + ".svg")
+	if base != fname:
+		return _load(RELIC_DIR + base + ".svg")
 	return _load(png_path)
 
 const _INTENT_ICON_FILES := {
@@ -115,19 +131,25 @@ func get_intent_icon_for(intent) -> Texture2D:
 		fname = _INTENT_ACTION_ICON.get(at, "")
 	if fname == "":
 		return null
+	var pixel := _pixel_icon("intent", fname)
+	if pixel != null:
+		return pixel
 	return _load(INTENT_DIR + fname + ".svg")
 
 # intent/ 의 임의 라인 아이콘 (warning, dead 등 — action_type 비의존)
 func get_intent_named(name: String) -> Texture2D:
-	return _load(INTENT_DIR + name + ".svg")
+	var pixel := _pixel_icon("intent", name)
+	return pixel if pixel != null else _load(INTENT_DIR + name + ".svg")
 
 # 신화 시그니처 아이콘 (signature_name: hubris/ragnarok/karma/kekkai/egyptian_curse/yin_yang)
 func get_signature_icon(name: String) -> Texture2D:
-	return _load(SIGNATURE_DIR + name + ".svg")
+	var pixel := _pixel_icon("signature", name)
+	return pixel if pixel != null else _load(SIGNATURE_DIR + name + ".svg")
 
 # 토스트 아이콘 (victory/defeat 등)
 func get_toast_icon(name: String) -> Texture2D:
-	return _load(TOAST_DIR + name + ".svg")
+	var pixel := _pixel_icon("toast", name)
+	return pixel if pixel != null else _load(TOAST_DIR + name + ".svg")
 
 func get_card_type_icon(card_type: int) -> Texture2D:
 	var fname: String = _CARD_TYPE_ICON_FILES.get(card_type, "")
@@ -136,14 +158,63 @@ func get_card_type_icon(card_type: int) -> Texture2D:
 	return _load(INTENT_DIR + fname + ".svg")
 
 func get_energy_icon() -> Texture2D:
-	return _load(HUD_DIR + "energy.svg")
+	return get_ui_icon("hud/energy")
 
 func get_counter_icon() -> Texture2D:
-	return _load("res://assets/art/ui/clock.svg")
+	return get_ui_icon("clock")
 
 func get_power_icon(base_key: String) -> Texture2D:
 	var fname := base_key.replace(".", "_")
-	return _load(STATUS_DIR + fname + ".svg")
+	var pixel := _pixel_icon("status", fname)
+	return pixel if pixel != null else _load(STATUS_DIR + fname + ".svg")
+
+# 화면 단추·장식 아이콘. path 는 assets/art/ui 아래 경로(확장자 빼고, 예: "icons/deck-fan")
+func get_ui_icon(path: String) -> Texture2D:
+	var pixel := _pixel_icon("ui", path.get_file())
+	return pixel if pixel != null else _load(UI_DIR + path + ".svg")
+
+func _pixel_icon(kind: String, fname: String) -> Texture2D:
+	var path := PIXEL_DIR + kind + "/" + fname + ".png"
+	return _load(path) if PixelSprite.enabled and ResourceLoader.exists(path) else null
+
+func is_pixel_icon(tex: Texture2D) -> bool:
+	return tex != null and tex.resource_path.begins_with(PIXEL_DIR)
+
+# 아이콘 칸 크기. 픽셀 아이콘은 점이 고르게 보이도록 pixel_slot(없으면 slot)에 가장 가까운 정수배로 키우고 흐리지 않게 그린다.
+func fit_icon(rect: TextureRect, slot: float, pixel_slot: float = slot) -> void:
+	var side := slot
+	if is_pixel_icon(rect.texture):
+		rect.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		side = maxf(1.0, roundf(pixel_slot / rect.texture.get_width())) * rect.texture.get_width()
+	rect.custom_minimum_size = Vector2(side, side)
+
+# 화면 위 렐릭·시너지 줄의 픽셀 칸. 보통 2배(48), room 개를 넘을 만큼 많으면 이름표를 가리지 않게 1배(24).
+func hud_slot(count: int, room: int) -> float:
+	return 48.0 if count <= room else 24.0
+
+# 아이콘만 있는 단추(TextureButton). 칸이 픽셀 그림의 정수배(2배)여야 점이 고르다.
+func dress_button(btn: TextureButton, path: String) -> void:
+	btn.texture_normal = get_ui_icon(path)
+	btn.texture_filter = icon_filter(btn.texture_normal)
+
+# 네모 테두리 단추(IconButton 테마). 픽셀 아이콘은 테마의 18칸 대신 2배 크기로 놓고, 작은 그림(_small)이 따로 있으면 그것을 쓴다.
+func dress_icon_button(btn: Button, path: String) -> void:
+	var small := _pixel_icon("ui", path + "_small")
+	btn.icon = small if small != null else get_ui_icon(path)
+	btn.texture_filter = icon_filter(btn.icon)
+	if is_pixel_icon(btn.icon):
+		btn.add_theme_constant_override("icon_max_width", btn.icon.get_width() * 2)
+	else:
+		btn.remove_theme_constant_override("icon_max_width")
+
+# 칸(box) 한가운데에 놓는다. 픽셀 아이콘은 pixel_slot 에 맞춘 정수배, 옛 아이콘은 칸 크기 그대로.
+func place_icon(rect: TextureRect, box: Rect2, pixel_slot: float) -> void:
+	fit_icon(rect, box.size.x, pixel_slot)
+	rect.size = rect.custom_minimum_size
+	rect.position = (box.position + (box.size - rect.size) * 0.5).round()
+
+func icon_filter(tex: Texture2D) -> CanvasItem.TextureFilter:
+	return CanvasItem.TEXTURE_FILTER_NEAREST if is_pixel_icon(tex) else CanvasItem.TEXTURE_FILTER_PARENT_NODE
 
 func _strip(key: String) -> String:
 	var parts := key.split(".")

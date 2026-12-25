@@ -1,6 +1,7 @@
 # scenes/map/map_scene.gd
 extends Node2D
 
+const PixelBackdrop := preload("res://scenes/components/pixel_backdrop.gd")
 const MapNodeRes = preload("res://resources/map_node_resource.gd")
 const CARD_SCENE := preload("res://scenes/card/card_scene_v2.tscn")
 func _make_card() -> Control:
@@ -307,6 +308,7 @@ func _build_ui() -> void:
 	crosshatch.position = Vector2.ZERO
 	crosshatch.size = Vector2(1920, 1080)
 	add_child(crosshatch)
+	PixelBackdrop.apply(bg, bloom, crosshatch)
 
 	var title := Label.new()
 	title.theme_type_variation = "TitleLabel"
@@ -369,9 +371,9 @@ func _build_ui() -> void:
 
 	# 오버레이 UI (스크롤 위에 렌더)
 	# 덱 보기 — 아이콘만 (배틀씬과 동일 TextureButton 패턴 + 호버 트윈)
-	const _DECK_ICON_PX := 77
+	const _DECK_ICON_PX := 76  # 픽셀 그림(38점)의 2배
 	var deck_btn := TextureButton.new()
-	deck_btn.texture_normal = load("res://assets/art/ui/icons/deck-fan.svg")
+	IconUtils.dress_button(deck_btn, "icons/deck-fan")
 	deck_btn.ignore_texture_size = true
 	deck_btn.stretch_mode = TextureButton.STRETCH_KEEP_ASPECT_CENTERED
 	deck_btn.position = Vector2(50, 570)
@@ -382,7 +384,7 @@ func _build_ui() -> void:
 
 	# 뒤로 — 아이콘만 (Serif arrow), 호버 시 살짝 위로 + 커짐
 	var btn_back := TextureButton.new()
-	btn_back.texture_normal = load("res://assets/art/ui/back_arrow.svg")
+	IconUtils.dress_button(btn_back, "back_arrow")
 	btn_back.ignore_texture_size = true
 	btn_back.stretch_mode = TextureButton.STRETCH_KEEP_ASPECT_CENTERED
 	btn_back.position = Vector2(60, 960)
@@ -528,6 +530,7 @@ func _create_node_button(node: Resource) -> void:
 	var icon: Texture2D = IconUtils.get_room_icon(node.room_type)
 	if icon != null:
 		btn.icon = icon
+		btn.texture_filter = IconUtils.icon_filter(icon)
 		btn.expand_icon = true
 		btn.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		btn.vertical_icon_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -627,13 +630,14 @@ func _node_top_left(node: Resource) -> Vector2:
 func _refresh_relics() -> void:
 	for child in _relic_container.get_children():
 		child.queue_free()
+	var pixel_slot: float = IconUtils.hud_slot(BattleManager.get_active_synergies().size() + GameManager.relics.size(), 34)  # 한 줄
 	for s in BattleManager.get_active_synergies():
 		var tip: String = "%s\n%s" % [tr(s["name_key"]), tr(s["desc_key"])]
 		var tex: Texture2D = IconUtils.get_synergy_icon(s["name_key"])
 		if tex != null:
 			var rect := TextureRect.new()
 			rect.texture = tex
-			rect.custom_minimum_size = Vector2(28, 28)
+			IconUtils.fit_icon(rect, 28.0, pixel_slot)
 			rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 			rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 			rect.mouse_filter = Control.MOUSE_FILTER_STOP
@@ -658,7 +662,7 @@ func _refresh_relics() -> void:
 		if tex != null:
 			var rect := TextureRect.new()
 			rect.texture = tex
-			rect.custom_minimum_size = Vector2(28, 28)
+			IconUtils.fit_icon(rect, 28.0, pixel_slot)
 			rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 			rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 			rect.mouse_filter = Control.MOUSE_FILTER_STOP

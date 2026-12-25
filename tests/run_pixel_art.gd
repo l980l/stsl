@@ -1,0 +1,221 @@
+extends SceneTree
+
+# 픽셀 그림 — 시트 표와 그림이 맞는지, 동작 우선순위, 실제 전투 화면에서 HP 묶음·겨눔 표시·옛 그림 되돌리기.
+# 전투 화면은 자동 로드를 이름으로 쓰므로 test_runner 가 아니라 따로 돈다:
+#   bash tools/run_live_balance_checks.sh run_pixel_art
+
+const PixelSprite := preload("res://characters/pixel_sprite.gd")
+const MOTIONS := ["idle", "attack", "cast", "hurt", "death"]
+
+var passed := 0
+var failed := 0
+
+func _init() -> void:
+	call_deferred("_run")
+
+func _check(cond: bool, msg: String) -> void:
+	if cond:
+		passed += 1
+		print("  PASS: " + msg)
+	else:
+		failed += 1
+		print("  FAIL: " + msg)
+
+func _run() -> void:
+	if not ProjectSettings.globalize_path("user://").get_base_dir().get_file().begins_with("STSL-"):
+		printerr("Use an isolated user directory (tools/run_live_balance_checks.sh).")
+		quit(2)
+		return
+	AudioServer.set_bus_mute(0, true)
+	_check_sheets()
+	_check_icons()
+	_check_motion_rules()
+	_check_saved_run()
+	await _check_battle()
+	print("Pixel art: %d passed, %d failed" % [passed, failed])
+	# 전투 음악이 재생 중인 채로 끝나면 재생 객체가 종료 때 남는다 (run_rest_revive 와 같은 정리).
+	for player in root.get_node("AudioManager").find_children("*", "AudioStreamPlayer", true, false):
+		player.stop()
+		player.stream = null
+	await create_timer(0.5).timeout
+	quit(1 if failed else 0)
+
+func _check_sheets() -> void:
+	print("[PixelArt] 시트 표와 그림")
+	var no_sheet: Array = HeroRegistry.all_hero_ids().filter(func(id: String) -> bool: return not PixelSprite.has(id))
+	_check(no_sheet.is_empty(), "영웅 모두 픽셀 시트가 있다 (빠짐 %s)" % str(no_sheet))
+	var arts := Array(ResourceLoader.list_directory("res://assets/art/enemies/")).filter(func(f: String) -> bool: return f.get_extension() == "png")
+	var no_art: Array = arts.filter(func(f: String) -> bool: return not PixelSprite.has(f.get_basename()))
+	_check(arts.size() > 200 and no_art.is_empty(), "적 그림 %d장(단계 포함)이 모두 픽셀 시트를 가진다 (빠짐 %s)" % [arts.size(), str(no_art)])
+	for id: String in PixelSprite.SHEETS:
+		var m: Dictionary = PixelSprite.SHEETS[id]
+		var img := Image.load_from_file(ProjectSettings.globalize_path("res://assets/pixel/characters/%s.png" % id))
+		var cell := Rect2i(0, 0, m["w"], m["h"])
+		var empty: Array = []
+		for anim: String in m["anims"]:
+			var a: Dictionary = m["anims"][anim]
+			for i in a["holds"].size():
+				var at := Rect2i(i * cell.size.x, a["row"] * cell.size.y, cell.size.x, cell.size.y)
+				if not Rect2i(Vector2i.ZERO, img.get_size()).encloses(at) or img.get_region(at).is_invisible():
+					empty.append("%s:%d" % [anim, i])
+		_check(empty.is_empty(), "%s — 모든 프레임이 시트 안에 있고 비어 있지 않다 (got %s)" % [id, str(empty)])
+		_check(MOTIONS.all(func(k: String) -> bool: return m["anims"].has(k)) and m["anims"]["idle"]["loop"], "%s — 다섯 동작이 있고 대기만 되풀이한다" % id)
+		var face := Rect2i(m["root"][0] + m["face"][0], m["root"][1] + m["face"][1], m["face"][2], m["face"][2])
+		_check(cell.encloses(face), "%s — 얼굴 칸이 첫 프레임 안에 있다" % id)
+
+func _check_icons() -> void:
+	print("[PixelArt] 아이콘")
+	var icons: Node = root.get_node("IconUtils")
+	var tex: Texture2D = icons.get_relic_icon("relic.hourglass.name")
+	_check(icons.is_pixel_icon(tex), "모래시계 렐릭은 픽셀 아이콘을 쓴다")
+	var plain: Array = RelicCatalog.get_all_relics().map(func(r: Resource) -> String: return r.relic_name).filter(
+			func(n: String) -> bool: return not icons.is_pixel_icon(icons.get_relic_icon(n)))
+	_check(plain.is_empty(), "얻을 수 있는 렐릭은 모두 픽셀 아이콘이 있다 (빠짐 %s)" % str(plain))
+	_check(icons.get_relic_icon("relic.sacred_scroll_1.name") == icons.get_relic_icon("relic.sacred_scroll.name"), "변형 렐릭은 원래 렐릭의 픽셀 아이콘을 쓴다")
+	_check_icon_files(icons)
+	var rect := TextureRect.new()
+	rect.texture = tex
+	icons.fit_icon(rect, 28.0, 48.0)
+	_check(rect.custom_minimum_size == Vector2(48, 48), "전투·지도의 렐릭 줄에서는 2배(48)로 놓인다 (got %s)" % rect.custom_minimum_size)
+	icons.fit_icon(rect, 60.0, 48.0)
+	_check(rect.custom_minimum_size == Vector2(48, 48), "상점 원 안에서는 2배(48)로 놓인다")
+	rect.free()
+	var cell := Control.new()
+	var holder := Control.new()
+	holder.size = Vector2(100, 100)
+	cell.add_child(holder)
+	root.add_child(cell)
+	cell.set_meta("holder", holder)
+	cell.set_meta("relic_name", "relic.hourglass.name")
+	cell.set_meta("owned", true)
+	var codex: Node = load("res://scenes/ui/codex_scene.tscn").instantiate()
+	codex._realize_relic_cell(cell)
+	_check(holder.get_child(0).get_rect() == Rect2(14, 14, 72, 72), "도감 칸 한가운데에 3배(72)로 놓인다 (got %s)" % holder.get_child(0).get_rect())
+	codex.free()
+	cell.free()
+	PixelSprite.enabled = false
+	var kept: Array = [icons.get_relic_icon("relic.hourglass.name"), icons.get_status_icon("poison"), icons.get_power_icon("power.block_per_turn"),
+			icons.get_intent_named("warning"), icons.get_signature_icon("karma"), icons.get_toast_icon("victory"), icons.get_room_icon(0),
+			icons.get_synergy_icon("synergy.joan_yi.name"), icons.get_energy_icon(), icons.get_counter_icon(), icons.get_ui_icon("icons/deck-fan")]
+	_check(kept.all(func(t: Texture2D) -> bool: return t != null and not icons.is_pixel_icon(t)), "끄면 모든 종류가 옛 아이콘으로 돌아간다")
+	PixelSprite.enabled = true
+
+# 픽셀 아이콘 파일이 종류마다 정한 크기이고, 이름이 같은 옛 아이콘이 있다 (이름이 틀리면 조용히 옛 그림이 나온다)
+func _check_icon_files(icons: Node) -> void:
+	var sides := {"relic": 24, "synergy": 24, "status": 12, "intent": 16, "signature": 16, "map": 18, "toast": 48}
+	var bad: Array = []
+	for kind: String in sides:
+		for f in ResourceLoader.list_directory(icons.PIXEL_DIR + kind):
+			var tex: Texture2D = load(icons.PIXEL_DIR + kind + "/" + f)
+			if tex.get_size() != Vector2.ONE * sides[kind] or not ResourceLoader.exists("res://assets/art/ui/%s/%s.svg" % [kind, f.get_basename()]):
+				bad.append(kind + "/" + f)
+	_check(bad.is_empty(), "아이콘 크기와 이름이 맞다 (틀림 %s)" % str(bad))
+	var missing: Array = []
+	for at in 18:
+		for st in ["", "strength", "block", "speed_bonus", "weak", "vulnerable", "poison", "charm", "speed_penalty", "stun", "silence"]:
+			var tex: Texture2D = icons.get_intent_icon_for({"action_type": at, "status_type": st, "target": 3})
+			if not icons.is_pixel_icon(tex):
+				missing.append("의도 %d %s" % [at, st])
+	for f in ResourceLoader.list_directory("res://assets/art/ui/status/"):
+		var key := f.get_basename()
+		if not key.begins_with("sig_") and key not in ["power_heal_per_turn", "power_sacrifice_bank"] and not icons.is_pixel_icon(icons.get_status_icon(key)):
+			missing.append("상태 " + key)
+	for room in 6:
+		if not icons.is_pixel_icon(icons.get_room_icon(room)):
+			missing.append("방 %d" % room)
+	_check(missing.is_empty(), "의도·상태·방마다 픽셀 아이콘이 있다 (빠짐 %s)" % str(missing))
+
+func _enemy(id: String) -> Node2D:
+	var node: Node2D = load("res://characters/enemies/enemy_placeholder.tscn").instantiate()
+	node.scale = Vector2(-1.44, 2.4)
+	root.add_child(node)
+	node.set_enemy_id(id)
+	return node
+
+func _check_motion_rules() -> void:
+	print("[PixelArt] 동작 우선순위")
+	var node := _enemy("enemy.greek.satyr")
+	var px: Sprite2D = node.pixel
+	_check(px != null and px.global_scale.abs().is_equal_approx(Vector2(2, 2)), "점 하나가 화면 2픽셀 정사각형")
+	node.play_pixel("attack")
+	node.play_pixel("hurt")
+	_check(px._anim == "attack", "공격하는 중에 맞아도 공격을 마친다")
+	px._process(5.0)
+	_check(px._anim == "idle", "한 번짜리 동작이 끝나면 대기로 돌아온다 (got %s)" % px._anim)
+	node.play_pixel("hurt")
+	_check(px._anim == "hurt", "대기 중에 맞으면 움찔한다")
+	node.play_pixel("death")
+	px._process(9.0)
+	node.play_pixel("hurt")
+	node.play_pixel("attack")
+	_check(px._anim == "death" and px._frame == px._meta["anims"]["death"]["holds"].size() - 1, "쓰러지면 마지막 자세로 남고 다른 동작을 받지 않는다")
+	node.play_pixel("idle")
+	_check(px._anim == "idle" and px.is_processing(), "되살아나면 다시 움직인다")
+	node.swap_to_phase(1)
+	_check(node.pixel != null and node._illust_sprite == null, "단계 시트가 없으면 직전 모습을 지킨다 (옛 그림이 겹치지 않는다)")
+	node.free()
+	node = _enemy("enemy.greek.no_such_enemy")
+	node.play_pixel("attack")
+	_check(node.pixel == null, "시트가 없는 적은 동작 호출을 무시한다")
+	node.free()
+
+# 시범 전투는 연습 판이다. 이기면 맵에서 save(), 지면 clear_save() 가 불리는데 둘 다 하던 판의 저장을 건드리면 안 된다.
+func _check_saved_run() -> void:
+	print("[PixelArt] 저장된 판")
+	var gm := root.get_node("GameManager")
+	var sm := root.get_node("SaveManager")
+	var pm := root.get_node("ProgressManager")
+	gm.start_run("yi_sun_sin")
+	sm.save()
+	var saved := FileAccess.get_file_as_string(sm.SAVE_PATH)
+	var runs: int = pm.run_count
+	gm.start_run("napoleon", 1, true)
+	sm.save()
+	_check(saved != "" and FileAccess.get_file_as_string(sm.SAVE_PATH) == saved, "연습 판은 저장된 판을 덮어쓰지 않는다")
+	sm.clear_save()
+	_check(sm.has_save(), "연습 판은 저장된 판을 지우지 않는다")
+	_check(pm.run_count == runs, "연습 판은 판 횟수로 세지 않는다")
+	gm.start_run("cleopatra")
+	sm.save()
+	_check(FileAccess.get_file_as_string(sm.SAVE_PATH) != saved, "연습 판 뒤의 보통 판은 저장된다")
+	sm.clear_save()
+	_check(not sm.has_save(), "보통 판은 저장을 지울 수 있다")
+
+func _check_battle() -> void:
+	print("[PixelArt] 전투 화면")
+	root.get_node("DebugManager")._start_pixel_pilot(["satyr", "snake"])
+	_check(root.get_node("GameManager").practice_run, "시범 전투는 연습 판으로 시작한다")
+	for i in 600:
+		await process_frame
+		if current_scene != null and current_scene.scene_file_path.ends_with("battle_scene.tscn"):
+			break
+	var sc: Node = current_scene
+	for i in 5:
+		await process_frame
+	var entry: Dictionary = sc._enemy_nodes[0]
+	var node: Node2D = sc._enemy_char_nodes[0]
+	var body := Rect2(node.position + node.pixel.box().position, node.pixel.box().size)
+	var brackets: Control = entry["panel"].get_meta("brackets")
+	_check(entry["base_positions"]["status_box"].y + 26.0 <= body.position.y + 0.01, "이름·HP·상태 줄이 뿔 위에 있다")
+	_check(Rect2(entry["btn"].position, entry["btn"].size).encloses(body), "클릭 칸이 몸 전체를 덮는다")
+	_check(not entry["frame"].visible and not brackets.visible, "픽셀 캐릭터는 액자와 모서리 표시 없이 선다")
+	sc._start_target_bloom(entry["panel"], Color.RED)
+	_check(brackets.visible and Rect2(entry["panel"].position + brackets.position, brackets.size).encloses(body), "카드로 겨누면 모서리 표시가 몸을 감싼다")
+	sc._stop_target_bloom(entry["panel"])
+	_check(not brackets.visible, "겨눔이 끝나면 모서리 표시가 사라진다")
+	var with_pixel: Dictionary = entry["base_positions"].duplicate()
+	PixelSprite.enabled = false
+	sc.refresh_pixel_look()
+	_check(node.pixel == null and node._illust_sprite.visible and entry["frame"].visible and brackets.visible, "끄면 액자 속 일러스트로 돌아간다")
+	_check(entry["base_positions"]["panel"] == entry["panel"].position and entry["btn"].size == entry["panel"].size, "끄면 이름·HP·클릭 칸이 제자리로 돌아간다")
+	PixelSprite.enabled = true
+	sc.refresh_pixel_look()
+	_check(entry["base_positions"] == with_pixel, "다시 켜면 올린 높이가 처음과 같다")
+	var home: Vector2 = entry["base_positions"]["panel"]
+	var labels_at := func(screen: Vector2) -> Dictionary: return {"base_positions": {"panel": home + (screen - Vector2(960, 540)) / sc.CAM_ZOOM_HERO}}
+	_check(sc._is_enemy_label_under_sidebar(labels_at.call(Vector2(1560, 200)), home), "확대했을 때 오른쪽 목록 밑에 깔리는 적 이름은 목록으로 보낸다")
+	_check(not sc._is_enemy_label_under_sidebar(labels_at.call(Vector2(1560, 400)), home) and not sc._is_enemy_label_under_sidebar(labels_at.call(Vector2(900, 200)), home), "목록과 떨어진 적 이름은 제자리에 둔다")
+	sc._on_enemy_died(0)
+	_check(node.pixel._anim == "death", "적이 죽으면 쓰러지는 동작이 나온다")
+	for i in 3:
+		await process_frame

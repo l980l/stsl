@@ -16,6 +16,15 @@ const W := 1920.0
 const H := 1080.0
 const HORIZON_Y := 270.0  # 화면 상단 25%
 
+const PixelSprite := preload("res://characters/pixel_sprite.gd")
+const BG_SHEETS := preload("res://assets/pixel/bg/bg_sheets.gd")
+const _WIND_SHADER := preload("res://assets/shaders/wind_sway.gdshader")
+const _PIXEL_SWAY_SHADER := preload("res://assets/shaders/pixel_sway.gdshader")
+const _PIXEL_DIR := "res://assets/pixel/bg/"
+const _DOT := PixelSprite.DOT
+const _TONES := 32.0  # pixel_pass.gdshader 의 tones — 색을 미리 맞춰 두면 셰이더가 점무늬를 더하지 않는다
+const _BAYER := [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5]
+
 # 신화별 베이스 팔레트 (Act 별 — v1 유지)
 const PALETTES := {
 	"greek": [
@@ -350,6 +359,9 @@ const TIME_TINT := {
 
 # 마지막 setup 환경 — battle_scene 의 critters/weather 가 같은 env 공유
 var current_env: Dictionary = {}
+var _setup_args: Array = []    # rebuild 용 — 같은 배경을 다시 만든다
+var _front_nodes: Array = []   # spawn_front 가 만든 노드
+var _front_parent: Node = null
 
 func setup(myth: String, variant: int = 1, seed_val: int = -1, occupied: Array = []) -> void:
 	_setup_internal(myth, variant, seed_val, "", "", occupied)
@@ -360,6 +372,7 @@ func force_env(myth: String, variant: int, seed_val: int, time_force: String, we
 
 func _setup_internal(myth: String, variant: int, seed_val: int, time_force: String, weather_force: String, occupied: Array) -> void:
 	for c in get_children():
+		remove_child(c)
 		c.queue_free()
 	front_specs.clear()
 	_back = ParallaxBackground.new()
@@ -373,6 +386,10 @@ func _setup_internal(myth: String, variant: int, seed_val: int, time_force: Stri
 	# 무작위 시드
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_val if seed_val >= 0 else int(Time.get_ticks_msec()) + randi()
+	_setup_args = [myth, variant, rng.seed, time_force, weather_force, occupied]
+	# 하늘·땅은 따로 뽑는다 — 도트 그림을 켜고 꺼도 물체가 같은 자리에 놓인다
+	var deco := RandomNumberGenerator.new()
+	deco.seed = rng.seed + 1
 
 	# 환경 결정 (force 가 ""/random 아니면 우선)
 	var time_of_day: String = time_force if (time_force != "" and time_force != "random") else TIMES[rng.randi() % TIMES.size()]
@@ -394,25 +411,29 @@ func _setup_internal(myth: String, variant: int, seed_val: int, time_force: Stri
 		sky_bot = sky_bot.lerp(Color("#ff7838"), 0.35)
 	elif time_of_day == "dawn":
 		sky_bot = sky_bot.lerp(Color("#ffd0b8"), 0.30)
-	_add_sky_layer(sky_top, sky_bot)
+	current_env["tint"] = TIME_TINT.get(time_of_day, Color.WHITE)
+	if PixelSprite.enabled:
+		_build_pixel_scenery(myth, palette, sky_top, sky_bot, time_of_day, weather, deco)
+	else:
+		_add_sky_layer(sky_top, sky_bot)
 
-	# 1.5 천체 (시각/날씨 따라)
-	_add_celestial(time_of_day, weather, palette, rng)
+		# 1.5 천체 (시각/날씨 따라)
+		_add_celestial(time_of_day, weather, palette, deco)
 
-	# 1.7 구름 (날씨 따라 밀도)
-	if weather != "clear":
-		var density: int = {"cloudy": 5, "overcast": 10, "rain": 8, "snow": 7}.get(weather, 0)
-		_add_clouds(palette["horizon"], density, time_of_day, rng)
+		# 1.7 구름 (날씨 따라 밀도)
+		if weather != "clear":
+			var density: int = {"cloudy": 5, "overcast": 10, "rain": 8, "snow": 7}.get(weather, 0)
+			_add_clouds(palette["horizon"], density, time_of_day, deco)
 
-	# 1.8 horizon glow (밤엔 약함)
-	var glow_alpha: float = 0.5 if time_of_day != "night" else 0.18
-	_add_horizon_glow(palette["horizon"], glow_alpha)
+		# 1.8 horizon glow (밤엔 약함)
+		var glow_alpha: float = 0.5 if time_of_day != "night" else 0.18
+		_add_horizon_glow(palette["horizon"], glow_alpha)
 
-	# 2. 원경 산 실루엣 (도형 — _back 안, parallax 시차)
-	_add_silhouette_layer(palette["silhouette"], 0.15, HORIZON_Y, 10, 95.0)
+		# 2. 원경 산 실루엣 (도형 — _back 안, parallax 시차)
+		_add_silhouette_layer(palette["silhouette"], 0.15, HORIZON_Y, 10, 95.0, deco)
 
-	# 2.5 땅 원근감 — 지평선~화면 하단 그라데이션 + 작은 디테일 점
-	_add_ground_layer(palette, rng)
+		# 2.5 땅 원근감 — 지평선~화면 하단 그라데이션 + 작은 디테일 점
+		_add_ground_layer(palette, deco)
 
 	# 3~5. 모든 SVG 오브젝트 — front_specs.
 	# 엄격한 perspective — y 작음(멀리) → scale 작음 / y 큼(가까이) → scale 큼.
@@ -447,8 +468,9 @@ func _setup_internal(myth: String, variant: int, seed_val: int, time_force: Stri
 			var sc_base: float = lerp(0.18, 0.90, t)
 			_try_place(small_id, myth, rng, sc_base * 0.9, sc_base * 1.1, occupied_local, y_rand, fg_local)
 
+	if PixelSprite.enabled:
+		return  # 도트 하늘·땅은 만들 때 이미 시각 색을 곱했다
 	# 시각 modulate — _back 의 ParallaxLayer 자식 CanvasItem 에 일괄 적용
-	current_env["tint"] = TIME_TINT.get(time_of_day, Color.WHITE)
 	var tint: Color = current_env["tint"]
 	for pl_node in _back.get_children():
 		if pl_node is ParallaxLayer:
@@ -501,7 +523,240 @@ func set_scroll_offset(o: Vector2) -> void:
 	if _back:
 		_back.scroll_offset = o
 
-# ── 레이어 빌더 ──────────────────────────────────────────────────────
+# 같은 배경을 다시 만든다 (Shift+J — 도트 그림과 옛 그림 바꾸기). 물체도 놓인 자리 그대로 다시 세운다.
+func rebuild() -> void:
+	_setup_internal.callv(_setup_args)
+	if is_instance_valid(_front_parent):
+		spawn_front(_front_parent)
+
+# ── 전경 물체 ────────────────────────────────────────────────────────
+
+# front_specs 의 물체를 parent 의 자식으로 세운다. z_index = 발밑 y 라서 캐릭터와 앞뒤가 맞는다.
+func spawn_front(parent: Node) -> void:
+	for n in _front_nodes:
+		if is_instance_valid(n):
+			n.queue_free()
+	_front_nodes.clear()
+	_front_parent = parent
+	for spec: Dictionary in front_specs:
+		var svg_id: String = spec["svg_id"]
+		var z: int = int(spec["pos"].y)
+		# 발 그림자 — 폭은 물체의 절반, 식생은 조금 옅게
+		var w: float = OBJECT_SIZE.get(svg_id, Vector2(120, 240)).x * spec["scale"]
+		var is_plant: bool = _wind_eligible(svg_id) and not svg_id.begins_with("altar")
+		_add_front(_make_shadow(spec["pos"], w * 0.50, maxf(4.0, w * 0.05), 0.30 if is_plant else 0.40), z - 1)
+		if not spec.get("split", false):
+			_add_front(_make_part(spec, "", spec.get("wind", false)), z)
+			continue
+		# 나무는 잎(흔들림) 위에 줄기, altar 는 받침 위에 불(흔들림)
+		var still: String = spec["split_suffixes"][0]
+		var sway: String = spec["split_suffixes"][1]
+		var is_tree: bool = still == "_trunk"
+		_add_front(_make_part(spec, sway if is_tree else still, is_tree), z)
+		_add_front(_make_part(spec, still if is_tree else sway, not is_tree), z + 1)
+
+func _add_front(node: Node2D, z: int) -> void:
+	if node == null:
+		return
+	node.z_index = z
+	_front_parent.add_child(node)
+	_front_nodes.append(node)
+
+static func _make_shadow(pos: Vector2, rx: float, ry: float, alpha: float) -> Polygon2D:
+	var shadow := Polygon2D.new()
+	shadow.color = Color(0, 0, 0, alpha)
+	var pts := PackedVector2Array()
+	for i in 24:
+		var a: float = TAU * float(i) / 24.0
+		pts.append(pos + Vector2(cos(a) * rx, sin(a) * ry))
+	shadow.polygon = pts
+	return shadow
+
+# 물체의 한 조각. suffix 는 "" / "_trunk" / "_leaves" / "_base" / "_flame".
+func _make_part(spec: Dictionary, suffix: String, sway: bool) -> Sprite2D:
+	var spr := make_pixel_part(spec, suffix, sway) if PixelSprite.enabled else _make_svg_part(spec, suffix, sway)
+	if spr != null:
+		spr.modulate = current_env.get("tint", Color.WHITE)
+	return spr
+
+func _make_svg_part(spec: Dictionary, suffix: String, sway: bool) -> Sprite2D:
+	var path: String = (spec["path"] as String).replace(".svg", suffix + ".svg")
+	if not ResourceLoader.exists(path):
+		return null
+	var spr := Sprite2D.new()
+	spr.texture = load(path)
+	spr.scale = Vector2.ONE * float(spec["scale"])
+	spr.position = spec["pos"]
+	spr.offset = Vector2(0, -spr.texture.get_height() * 0.5)
+	if sway:
+		var mat := ShaderMaterial.new()
+		mat.shader = _WIND_SHADER
+		mat.set_shader_parameter("amplitude", float(spec.get("wind_amp", 4.0)))
+		mat.set_shader_parameter("speed", float(spec.get("wind_speed", 1.0)))
+		mat.set_shader_parameter("phase", float(spec.get("wind_phase", 0.0)))
+		spr.material = mat
+	return spr
+
+# 놓일 배율에 가장 가까운 도트 그림의 번호 (비율로 비교)
+static func pixel_tier(sc: float, count: int) -> int:
+	var best := 0
+	for i in count:
+		if absf(log(BG_SHEETS.TIERS[i] / sc)) < absf(log(BG_SHEETS.TIERS[best] / sc)):
+			best = i
+	return best
+
+# 배율에 맞는 크기로 미리 뽑은 도트 그림을 늘리지 않고 놓는다 — 점 크기가 캐릭터와 같다.
+static func make_pixel_part(spec: Dictionary, suffix: String, sway: bool) -> Sprite2D:
+	var svg_id: String = spec["svg_id"]
+	var tiers: Array = BG_SHEETS.OBJECTS[svg_id][suffix.trim_prefix("_")]
+	var tier := pixel_tier(spec["scale"], tiers.size())
+	var m: Array = tiers[tier]  # [그림 속 x, y, 너비, 높이, 발밑에서 x, 발밑에서 y, 원본 전체 높이]
+	var reach: float = float(spec.get("wind_amp", 4.0)) * BG_SHEETS.TIERS[tier] / _DOT if sway else 0.0
+	var pad: int = ceili(reach)
+	var spr := Sprite2D.new()
+	spr.texture = load("%s%s/%s.png" % [_PIXEL_DIR, (spec["path"] as String).get_base_dir().get_file(), svg_id])
+	spr.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	spr.centered = false
+	spr.region_enabled = true
+	spr.region_rect = Rect2(m[0] - pad, m[1], m[2] + pad * 2, m[3])
+	spr.offset = Vector2(m[4] - pad, m[5])
+	spr.scale = Vector2(_DOT, _DOT)
+	spr.position = ((spec["pos"] as Vector2) / _DOT).round() * _DOT
+	if sway:
+		var mat := ShaderMaterial.new()
+		mat.shader = _PIXEL_SWAY_SHADER
+		mat.set_shader_parameter("reach", reach)
+		mat.set_shader_parameter("speed", float(spec.get("wind_speed", 1.0)))
+		mat.set_shader_parameter("phase", float(spec.get("wind_phase", 0.0)))
+		mat.set_shader_parameter("foot", float(m[1] - m[5]))
+		mat.set_shader_parameter("full", float(m[6]))
+		mat.set_shader_parameter("span", Vector2(m[0], m[0] + m[2]))
+		spr.material = mat
+	return spr
+
+# ── 도트 하늘과 땅 (조각 그림은 tools/pixel/bg.py scenery) ────────────
+
+func _build_pixel_scenery(myth: String, palette: Dictionary, top: Color, bottom: Color, time_of_day: String, weather: String, rng: RandomNumberGenerator) -> void:
+	var tint: Color = current_env["tint"]
+	var horizon: Color = palette["horizon"]
+	var glow: float = 0.5 if time_of_day != "night" else 0.18
+	# 하늘색 + 지평선 위아래 65px 의 빛 띠
+	var sky := func(y: float) -> Color:
+		return top.lerp(bottom, y / H).lerp(horizon, glow * maxf(0.0, 1.0 - absf(y - HORIZON_Y) / 65.0))
+	_add_strip(_pixel_layer(0.05), 0.0, H, 48, sky, tint)
+
+	if weather != "overcast":
+		_add_pixel_celestial(time_of_day, horizon, tint, rng)
+	if weather != "clear":
+		var layer := _pixel_layer(0.10)
+		var mix: float = 0.50 if time_of_day != "night" else 0.22
+		for i in {"cloudy": 5, "overcast": 10, "rain": 8, "snow": 7}.get(weather, 0):
+			var at := Vector2(rng.randf_range(-100, W + 100), rng.randf_range(60, HORIZON_Y - 80))
+			var c: Color = top.lerp(bottom, at.y / H).lerp(horizon, mix)
+			# 그림의 가장 밝은 단계가 흰색이므로 조금 밝혀 두면 평균 밝기가 원래 구름과 비슷하다
+			_add_piece(layer, "cloud_%d" % rng.randi_range(0, 5), at, c.lightened(0.16) * tint).flip_h = rng.randf() < 0.5
+
+	# 산등성이. 아래쪽은 카메라가 움직여 땅과 어긋날 때 하늘이 비치지 않게 같은 색으로 채운다.
+	var hill: Color = (palette["silhouette"] as Color).lightened(0.10)
+	var hills := _pixel_layer(0.15)
+	var ridge := _add_piece(hills, "ridge_%d" % rng.randi_range(0, 3), Vector2.ZERO, hill * tint)
+	ridge.flip_h = rng.randf() < 0.5
+	ridge.position = Vector2(-100.0, HORIZON_Y - ridge.texture.get_height() * _DOT)
+	var under := ColorRect.new()
+	under.color = _snap(hill.darkened(0.12) * tint)
+	under.position = Vector2(-100.0, HORIZON_Y)
+	under.size = Vector2(W + 200.0, H - HORIZON_Y)
+	hills.add_child(under)
+
+	# 땅 — 옛 그라데이션을 산 색 위에 얹은 결과를 띠로 나눈다
+	var scenery: Color = palette["scenery"]
+	var grad := Gradient.new()
+	grad.colors = PackedColorArray([Color(scenery, 0.0), Color(horizon.r * 0.5, horizon.g * 0.5, horizon.b * 0.5, 0.6), Color(scenery, 0.85), scenery.darkened(0.30)])
+	grad.offsets = PackedFloat32Array([0.0, 0.15, 0.55, 1.0])
+	var ground := func(y: float) -> Color:
+		var g: Color = grad.sample((y - HORIZON_Y) / (H - HORIZON_Y))
+		return hill.darkened(0.12).lerp(Color(g, 1.0), g.a)
+	var ground_layer := _pixel_layer(0.30)
+	_add_strip(ground_layer, HORIZON_Y, H, 44, ground, tint)
+	var detail := _add_piece(ground_layer, "ground_%s" % myth, Vector2(W * 0.5, (HORIZON_Y + H) * 0.5), Color.WHITE)
+	detail.flip_h = rng.randf() < 0.5
+
+func _pixel_layer(motion: float) -> ParallaxLayer:
+	var pl := ParallaxLayer.new()
+	pl.motion_scale = Vector2(motion, motion)
+	_back.add_child(pl)
+	return pl
+
+static func _snap(c: Color) -> Color:
+	return Color(roundf(c.r * _TONES) / _TONES, roundf(c.g * _TONES) / _TONES, roundf(c.b * _TONES) / _TONES)
+
+# 조각 그림 하나. at 은 그림 한가운데.
+func _add_piece(parent: Node, piece: String, at: Vector2, color: Color) -> Sprite2D:
+	var spr := Sprite2D.new()
+	spr.texture = load(_PIXEL_DIR + piece + ".png")
+	spr.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	spr.centered = false
+	spr.scale = Vector2(_DOT, _DOT)
+	spr.position = (at / _DOT - spr.texture.get_size() * 0.5).round() * _DOT
+	spr.modulate = color
+	parent.add_child(spr)
+	return spr
+
+# 세로 그라데이션을 bands 개의 띠로 나누고 띠 사이를 점으로 섞는다. 가로로는 같은 무늬가 되풀이되므로 너비 4점짜리 그림이면 된다.
+func _add_strip(parent: Node, y0: float, y1: float, bands: int, color_at: Callable, tint: Color) -> void:
+	var rows := int((y1 - y0) / _DOT)
+	var colors: Array[Color] = []
+	for i in bands + 1:
+		colors.append(_snap(color_at.call(lerpf(y0, y1, float(i) / bands)) * tint))
+	var img := Image.create_empty(4, rows, false, Image.FORMAT_RGB8)
+	for y in rows:
+		var t: float = (y + 0.5) / rows * bands
+		for x in 4:
+			img.set_pixel(x, y, colors[mini(int(t + (_BAYER[(y % 4) * 4 + x] + 0.5) / 16.0), bands)])
+	var spr := Sprite2D.new()
+	spr.texture = ImageTexture.create_from_image(img)
+	spr.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	spr.texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
+	spr.centered = false
+	spr.region_enabled = true
+	spr.region_rect = Rect2(0, 0, W * 1.2 / _DOT, rows)
+	spr.scale = Vector2(_DOT, _DOT)
+	spr.position = Vector2(-W * 0.1, y0)
+	parent.add_child(spr)
+
+func _add_pixel_celestial(time_of_day: String, horizon: Color, tint: Color, rng: RandomNumberGenerator) -> void:
+	var layer := _pixel_layer(0.05)
+	if time_of_day == "night":
+		var size := Vector2i(int(W / _DOT), int((HORIZON_Y - 30.0) / _DOT))
+		var img := Image.create_empty(size.x, size.y, false, Image.FORMAT_RGBA8)
+		for i in 80:
+			var at := Vector2i(rng.randi_range(1, size.x - 2), rng.randi_range(10, size.y - 2))
+			var c := Color(1, 1, 0.95, rng.randf_range(0.4, 0.9))
+			img.set_pixelv(at, c)
+			if i % 7 == 0:  # 큰 별은 십자로 번진다
+				for d: Vector2i in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
+					img.set_pixelv(at + d, Color(c, c.a * 0.45))
+		var stars := Sprite2D.new()
+		stars.texture = ImageTexture.create_from_image(img)
+		stars.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		stars.centered = false
+		stars.scale = Vector2(_DOT, _DOT)
+		stars.modulate = tint
+		layer.add_child(stars)
+		var moon_at := Vector2(W * rng.randf_range(0.55, 0.85), rng.randf_range(100, 180))
+		_add_piece(layer, "halo_small", moon_at, Color(0.95, 0.92, 0.85, 0.40) * tint)
+		_add_piece(layer, "moon", moon_at, Color(0.95, 0.92, 0.85) * tint)
+		return
+	var sun: Array = {
+		"day": [0.55, 0.85, 110.0, 170.0, horizon],
+		"dusk": [0.55, 0.80, 180.0, 220.0, Color("#ff8838")],
+		"dawn": [0.20, 0.45, 180.0, 220.0, Color("#ffc890")],
+	}[time_of_day]
+	var sun_at := Vector2(W * rng.randf_range(sun[0], sun[1]), rng.randf_range(sun[2], sun[3]))
+	_add_piece(layer, "halo", sun_at, Color(sun[4], 0.55) * tint)
+	_add_piece(layer, "sun", sun_at, Color(1.0, 0.95, 0.78) * tint)
+
+# ── 레이어 빌더 (옛 그림) ──────────────────────────────────────────────────────
 
 func _add_sky_layer(top: Color, bottom: Color) -> void:
 	var pl := ParallaxLayer.new()
@@ -532,7 +787,7 @@ func _build_silhouette_colors(pts: PackedVector2Array, base: Color, y_base: floa
 		colors.append(dark.lerp(light, t))
 	return colors
 
-func _add_silhouette_layer(color: Color, motion: float, y_base: float, count: int, max_height: float) -> void:
+func _add_silhouette_layer(color: Color, motion: float, y_base: float, count: int, max_height: float, rng: RandomNumberGenerator) -> void:
 	var pl := ParallaxLayer.new()
 	pl.motion_scale = Vector2(motion, motion)
 	_back.add_child(pl)
@@ -542,28 +797,12 @@ func _add_silhouette_layer(color: Color, motion: float, y_base: float, count: in
 	var seg_w := (W + 200.0) / float(count)
 	for i in count + 1:
 		var x: float = -100.0 + i * seg_w
-		var y_offset: float = -randf_range(max_height * 0.4, max_height)
+		var y_offset: float = -rng.randf_range(max_height * 0.4, max_height)
 		pts.append(Vector2(x, y_base + y_offset))
 	pts.append(Vector2(W + 100, H))
 	poly.polygon = pts
 	poly.vertex_colors = _build_silhouette_colors(pts, color, y_base)
 	pl.add_child(poly)
-
-# SVG 오브젝트 spawn (Sprite2D, _back ParallaxLayer 안). 캐릭터 뒤 레이어 전용.
-func _add_svg_object(myth: String, obj_id: String, motion: float, pos_anchor: Vector2, scale_v: float) -> void:
-	var path := "res://assets/art/backgrounds/objects/%s/%s.svg" % [myth, obj_id]
-	if not ResourceLoader.exists(path):
-		return
-	var pl := ParallaxLayer.new()
-	pl.motion_scale = Vector2(motion, motion)
-	_back.add_child(pl)
-	var spr := Sprite2D.new()
-	spr.texture = load(path)
-	spr.scale = Vector2(scale_v, scale_v)
-	# pos_anchor 는 오브젝트의 바닥 중심 — Sprite2D centered 라 y 보정
-	var tex_h: float = (spr.texture as Texture2D).get_height() * scale_v
-	spr.position = Vector2(pos_anchor.x, pos_anchor.y - tex_h * 0.5)
-	pl.add_child(spr)
 
 # ── 천체 (시각/날씨 조건) ─────────────────────────────────────────────
 

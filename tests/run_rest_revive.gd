@@ -53,6 +53,19 @@ func _run() -> void:
 	var two: Array = rest._rest_choices(team)
 	_check(two.map(func(c): return c["roman"]) == ["I", "II", "III", "IV", "V"],
 		"2명 쓰러지면 살리기 2장, 모두 5장에 번호 I~V (got %s)" % str(two.map(func(c): return c["roman"])))
+	# 강화 카드의 태그가 제목과 같은 말("카드 강화" / "Upgrade Cards")이던 적이 있다. 태그는 얻는 것을 보여 준다.
+	var prev_tag_locale := TranslationServer.get_locale()
+	var locales: Array = root.get_node("LocaleManager").get_script().get_script_constant_map()["LOCALES"]
+	var echoed: Array = []
+	for loc in locales:
+		TranslationServer.set_locale(loc)
+		for c in rest._rest_choices(team):
+			for t in c["tags"]:
+				if t["text"] == c["label"] or String(t["text"]).begins_with("ui."):
+					echoed.append("%s: %s / %s" % [loc, c["label"], t["text"]])
+	TranslationServer.set_locale(prev_tag_locale)
+	_check(echoed.is_empty() and locales.size() == 13,
+		"%d개 언어 모두 선택지 태그가 번역돼 있고 제목을 되풀이하지 않는다 (got %s)" % [locales.size(), str(echoed)])
 	rest.free()
 
 	print("[RestRevive] 살리기 규칙")

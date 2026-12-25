@@ -89,6 +89,9 @@ func _ready() -> void:
 	_exit_button.offset_top = 10
 	_exit_button.offset_bottom = 50
 	_exit_button.icon = preload("res://assets/art/ui/back_arrow.svg")
+	var icon_utils := get_node_or_null("/root/IconUtils") if is_inside_tree() else null  # 검사에서는 자동 로드 없이 돈다
+	if icon_utils != null:
+		icon_utils.dress_icon_button(_exit_button, "back_arrow")
 	_exit_button.expand_icon = true
 	_exit_button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_exit_button.vertical_icon_alignment = VERTICAL_ALIGNMENT_CENTER
