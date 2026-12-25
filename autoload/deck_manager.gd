@@ -16,6 +16,8 @@ var _heroes: Dictionary = {}  # hero_id → {draw, hand, discard, exhaust, energ
 var _meta_deck: Array = []  # 아직 영웅별 전투 더미에 배분하지 않은 카드 (중복 소유 없음)
 
 var debug_unlimited_energy: bool = false
+# 전투 관리자가 넣는 비용 규칙 (체력에 따라 비용이 달라지는 카드). 없으면 카드에 적힌 비용을 쓴다.
+var cost_modifier: Callable = Callable()
 
 signal card_drawn(card: Resource)
 signal card_played(card: Resource)
@@ -276,7 +278,8 @@ func get_effective_cost(hero_id: String, card: Resource) -> int:
 	var reduction: int = entry["pending_cost_reduction"]
 	if int(card.card_type) == 0:
 		reduction = maxi(reduction, entry.get("attack_cost_reduction", 0))
-	return maxi(0, card.cost - reduction)
+	var base_cost: int = int(cost_modifier.call(hero_id, card)) if cost_modifier.is_valid() else card.cost
+	return maxi(0, base_cost - reduction)
 
 func reserve_cost_reduction(hero_id: String, amount: int, count: int, attacks_only: bool = false) -> void:
 	if not _heroes.has(hero_id):
@@ -408,7 +411,7 @@ func discard_random(n: int) -> void:
 	hand_changed.emit()
 
 # ── 직렬화 v3 ────────────────────────────────────
-const _SAVED_CARD_FIELDS := ["card_name", "owner_id", "cost", "play_animation", "upgrade_level", "card_type", "rarity", "is_exhaust", "is_ethereal", "is_retain", "is_innate", "archetype", "has_explicit_upgrade", "upgrade_cost"]
+const _SAVED_CARD_FIELDS := ["card_name", "owner_id", "cost", "play_animation", "upgrade_level", "card_type", "rarity", "is_exhaust", "is_ethereal", "is_retain", "is_innate", "archetype", "has_explicit_upgrade", "upgrade_cost", "run_bonus"]
 const _SAVED_EFFECT_FIELDS := ["effect_type", "value", "target", "status_type", "bonus_value", "base_value", "base_bonus_value", "hit_count", "condition", "damage_type", "rule_id", "rule_params", "upgrade_value", "upgrade_bonus_value", "upgrade_target", "upgrade_rule_params"]
 
 func to_dict() -> Dictionary:
@@ -444,6 +447,7 @@ func from_dict(data: Dictionary) -> void:
 			var known: Resource = canonical[key].duplicate(true)
 			for _level in range(clampi(int(cd.get("upgrade_level", 0)), 0, known.max_upgrade_level())):
 				upgrader.upgrade_card(known)
+			known.restore_run_bonus(int(cd.get("run_bonus", 0)))
 			_meta_deck.append(known)
 			continue
 		var card: Resource = CardRes.new()

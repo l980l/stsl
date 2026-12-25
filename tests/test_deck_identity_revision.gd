@@ -80,7 +80,7 @@ func run_all() -> Dictionary:
 	r = _play("emperors_assault", 1)
 	_check(r.damage == 160 and r.morale == 1, "emperors assault keeps morale it cannot fully pay")
 	r = _play("borodino_bombardment", 2)
-	_check(r.damage == 300 and r.morale == 1, "borodino now consumes 1 morale")
+	_check(r.damage == 240 and r.morale == 0, "borodino (2차 개편) spends all morale: 8 + 2x8")
 	r = _play("trench_construction", 0)
 	_check(r.block == 50 and r.tokens == 1 and r.morale == 0, "trench recruits a soldier instead of morale")
 	r = _play("imperial_artillery", 0, 3)

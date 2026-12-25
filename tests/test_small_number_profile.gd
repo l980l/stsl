@@ -69,10 +69,14 @@ func _test_dimensional_conversion_rules() -> void:
 	var gaze: Dictionary = Profile.candidate_pair(_card("cleopatra", "card.cleopatra.cursed_gaze.name"), manager)
 	_check(gaze.base.effects[0].value == 1 and gaze.base.effects[1].value == 1, "weak and vulnerable counts stay integral counts")
 
-	var block_ratio: Dictionary = Profile.candidate_pair(_card("musashi", "card.musashi.steel_strike.name"), manager)
-	for effect in block_ratio.base.effects:
-		if effect.effect_type == EffectRes.EffectType.DAMAGE_PER_BLOCK:
-			_check(effect.value == 120, "damage-per-block percentage stays a percentage")
+	# 강철 일격이 2차 개편에서 다른 규칙으로 바뀌어, 방어 비례 피해 변환은 임시 카드로 확인한다.
+	var ratio_card := CardRes.new()
+	var ratio_effect := EffectRes.new()
+	ratio_effect.effect_type = EffectRes.EffectType.DAMAGE_PER_BLOCK
+	ratio_effect.value = 120
+	ratio_effect.base_value = 120
+	ratio_card.effects = [ratio_effect]
+	_check(Profile.candidate_from_actual_card(ratio_card).effects[0].value == 120, "damage-per-block percentage stays a percentage")
 	var coefficient_card := CardRes.new()
 	coefficient_card.card_name = "test.small_profile.coefficients"
 	coefficient_card.owner_id = "cleopatra"
@@ -103,7 +107,7 @@ func _test_dimensional_conversion_rules() -> void:
 	var martyr_strength: Dictionary = Profile.candidate_pair(_card("joan_of_arc", "card.joan_of_arc.martyr_strength.name"), manager)
 	_check(martyr_strength.base.effects[0].rule_params.amount == 2 and martyr_strength.upgraded.effects[0].rule_params.amount == 3, "martyr strength preserves a beneficial power upgrade without increasing sacrifice")
 	var whirlwind: Dictionary = Profile.candidate_pair(_card("musashi", "card.musashi.whirlwind_cut.name"), manager)
-	_check(whirlwind.base.effects.size() == 1 and whirlwind.base.effects[0].rule_id == "block_multi_hit" and whirlwind.base.effects[0].value == 3 and whirlwind.upgraded.effects[0].value == 4 and whirlwind.upgraded.effects[0].hit_count == 2 and whirlwind.upgraded.effects[0].rule_params.consume_cap == 4, "synergy whirlwind preserves its two-hit block-spend contract and integer upgrade")
+	_check(whirlwind.base.effects.size() == 1 and whirlwind.base.effects[0].rule_id == "attack_chain_hits" and whirlwind.base.effects[0].value == 3 and whirlwind.upgraded.effects[0].value == 4 and whirlwind.upgraded.effects[0].hit_count == 2 and whirlwind.upgraded.effects[0].rule_params.max_hits == 4, "whirlwind (2차 개편) keeps a two-hit base, an unscaled hit limit and an integer upgrade")
 	var desert: Dictionary = Profile.candidate_pair(_card("genghis_khan", "card.genghis_khan.desert_cavalry.name"), manager)
 	_check(desert.base.effects[0].rule_id == "paired_draw_damage" and desert.upgraded.effects[0].rule_params.upgrade_bonus == 1, "desert cavalry uses integer pairs and a fixed one-damage upgrade")
 	manager.free()

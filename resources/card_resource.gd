@@ -32,6 +32,30 @@ enum Rarity {
 @export var upgrade_cost: int = -1
 # true면 이 카드의 효과는 명시된 upgrade_* 값만 바꾼다.
 @export var has_explicit_upgrade: bool = false
+# 이번 런 동안 이 카드가 자란 양 (학살의 칸: 처치할 때마다 피해가 는다). 덱과 함께 저장된다.
+@export var run_bonus: int = 0
+
+# 자라는 효과의 현재 값과 강화 값을 함께 올린다. 그래서 설명·미리보기·강화가 따로 계산할 필요가 없다.
+func grow_run_bonus(effect: Resource, amount: int, cap: int) -> int:
+	var add: int = mini(amount, cap - run_bonus)
+	if add <= 0:
+		return 0
+	run_bonus += add
+	effect.value += add
+	if effect.upgrade_value >= 0:
+		effect.upgrade_value += add
+	return add
+
+# 저장된 런을 불러올 때: 카탈로그에서 새로 만든 카드에 그동안 자란 양을 다시 얹는다.
+func restore_run_bonus(amount: int) -> void:
+	if amount <= 0:
+		return
+	run_bonus = amount
+	for effect in effects:
+		if effect.rule_id == "kill_growth_damage":
+			effect.value += amount
+			if effect.upgrade_value >= 0:
+				effect.upgrade_value += amount
 
 func max_upgrade_level() -> int:
 	# 모든 등급 1강까지 통일 (COMMON 포함).

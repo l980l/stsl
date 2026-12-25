@@ -112,6 +112,7 @@ static func apply(card: Resource) -> Resource:
 	preload("res://resources/cards/archetype_synergy_revision.gd").apply(card)
 	preload("res://resources/cards/deck_identity_revision.gd").apply(card)
 	preload("res://resources/cards/party_link_revision.gd").apply(card)
+	preload("res://resources/cards/party_link_revision_2.gd").apply(card)
 	if card.has_explicit_upgrade:
 		for effect in card.effects:
 			if effect.damage_type != "" and original_damage_type != "":

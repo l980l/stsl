@@ -1150,6 +1150,7 @@ func _connect_signals() -> void:
 	TeamManager.hero_died.connect(_on_hero_died)
 	TeamManager.hero_revived.connect(_on_hero_revived)
 	BattleManager.status_applied.connect(_on_status_applied)
+	BattleManager.card_grew.connect(_on_card_grew)
 	BattleManager.morale_changed.connect(_on_morale_changed)
 	BattleManager.active_powers_changed.connect(_on_active_powers_changed)
 	BattleManager.enemy_counter_changed.connect(_on_enemy_counter_changed)
@@ -1610,7 +1611,32 @@ func _setup_enemies() -> void:
 	# 적 panel 의 hp_bar/이름라벨/intent_lbl 등 UI Control z_index 1000 갱신
 	_apply_ui_z_index_recursive(self, 1500)
 
+# 학살의 칸처럼 카드가 여정 동안 자랐을 때: 낸 영웅 머리 위에 "카드 이름 +2"를 띄운다.
+func _on_card_grew(card: Resource, amount: int) -> void:
+	var hero_node: Node2D = _hero_char_nodes.get(card.owner_id)
+	if not is_instance_valid(hero_node):
+		return
+	_spawn_popup(hero_node.global_position + Vector2(0.0, -110.0), "%s +%d" % [tr(card.card_name), amount],
+		Color(1.0, 0.85, 0.45), 36, "card_grew:%s" % card.owner_id)
+
+# 체력에 따라 비용이 달라지는 카드(위기 돌파·사지결단)가 손에 있으면, 차례 중 체력이 바뀔 때
+# 비용 숫자와 낼 수 있는지를 다시 맞춘다. 손패 구성이 바뀌는 경우는 _refresh_hand 가 맡는다.
+func _refresh_hp_cost_cards(hero_id: String) -> void:
+	if hero_id != BattleManager.get_current_hero_id():
+		return
+	var hand: Array = DeckManager.get_hand(hero_id)
+	if hand.size() != _card_buttons.size():
+		return
+	for i in range(hand.size()):
+		var button = _card_buttons[i]
+		if not is_instance_valid(button) or button.is_queued_for_deletion() or button.get_meta("_card_res", null) != hand[i]:
+			continue
+		if hand[i].effects.any(func(effect: Resource) -> bool: return effect.rule_id in ["cost_per_missing_hp", "cost_zero_below_hp"]):
+			button.setup(hand[i], button.Mode.HAND)
+			_apply_card_state(button, hand[i])
+
 func _update_hero_ui(hero_id: String) -> void:
+	_refresh_hp_cost_cards(hero_id)
 	for entry in _hero_nodes:
 		if entry["hero_id"] != hero_id:
 			continue
@@ -4166,7 +4192,7 @@ func _spawn_summon_burst(hero_id: String, caster_pos: Vector2, count: int) -> vo
 	if hero_node == null:
 		return
 	var cur: int = BattleManager._hero_status.get(hero_id, {}).get("tokens", 0)
-	var max_stack: int = BattleManager.TOKEN_MAX_STACK
+	var max_stack: int = BattleManager.get_token_cap(hero_id)
 	var effective_count: int = mini(count, max_stack - cur)
 	if effective_count <= 0:
 		return  # 만석 — VFX·모션 skip
