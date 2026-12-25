@@ -111,6 +111,7 @@ static func apply(card: Resource) -> Resource:
 	# Reward archetypes add resource/timing choices without replacing starters.
 	preload("res://resources/cards/archetype_synergy_revision.gd").apply(card)
 	preload("res://resources/cards/deck_identity_revision.gd").apply(card)
+	preload("res://resources/cards/party_link_revision.gd").apply(card)
 	if card.has_explicit_upgrade:
 		for effect in card.effects:
 			if effect.damage_type != "" and original_damage_type != "":

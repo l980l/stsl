@@ -253,7 +253,8 @@ func discard_card(card: Resource) -> void:
 	if not (entry["hand"] as Array).has(card):
 		return
 	(entry["hand"] as Array).erase(card)
-	(entry["discard"] as Array).append(card)
+	# 전투 중에 만든 임시 카드는 버려져도 덱으로 돌아오지 않는다.
+	(entry["exhaust" if is_temp_card(card) else "discard"] as Array).append(card)
 	hand_changed.emit()
 
 # ── Getters (영웅별 + 통합) ───────────────────────
@@ -365,15 +366,31 @@ func get_meta_deck() -> Array:
 
 func get_full_deck() -> Array:
 	# Pending cards plus all hero piles; each card has one authoritative home.
+	# 전투 중에 만든 임시 카드는 덱의 일부가 아니므로 뺀다(저장·다음 전투로 새지 않게).
 	if _heroes.is_empty():
 		return _meta_deck.duplicate()
 	var full: Array = _meta_deck.duplicate()
 	for hid in _heroes.keys():
-		full.append_array(_heroes[hid]["draw"])
-		full.append_array(_heroes[hid]["hand"])
-		full.append_array(_heroes[hid]["discard"])
-		full.append_array(_heroes[hid]["exhaust"])
+		for pile in ["draw", "hand", "discard", "exhaust"]:
+			for card in _heroes[hid][pile]:
+				if not is_temp_card(card):
+					full.append(card)
 	return full
+
+# ── 전투 중 임시 카드 ─────────────────────────────
+const TEMP_CARD_META := "battle_temp"
+
+static func is_temp_card(card: Resource) -> bool:
+	return card != null and card.has_meta(TEMP_CARD_META)
+
+# 카드 효과가 만든 카드를 손에 넣는다. 이 전투가 끝나면 사라진다.
+func add_temp_card_to_hand(hero_id: String, card: Resource) -> void:
+	if not _heroes.has(hero_id) or card == null:
+		return
+	card.set_meta(TEMP_CARD_META, true)
+	(_heroes[hero_id]["hand"] as Array).append(card)
+	card_drawn.emit(card)
+	hand_changed.emit()
 
 func discard_random(n: int) -> void:
 	# 모든 영웅 핸드 합쳐서 무작위 n장. 영웅별 discard 로.
@@ -386,7 +403,7 @@ func discard_random(n: int) -> void:
 		var hid: String = pick[0]
 		var card: Resource = pick[1]
 		(_heroes[hid]["hand"] as Array).erase(card)
-		(_heroes[hid]["discard"] as Array).append(card)
+		(_heroes[hid]["exhaust" if is_temp_card(card) else "discard"] as Array).append(card)
 		all_hand_refs.erase(pick)
 	hand_changed.emit()
 
@@ -500,6 +517,7 @@ func consolidate_for_battle() -> void:
 		entry["hand"].clear()
 		entry["discard"].clear()
 		entry["exhaust"].clear()
+		entry["draw"] = (entry["draw"] as Array).filter(func(card: Resource) -> bool: return not is_temp_card(card))
 		(entry["draw"] as Array).shuffle()
 	hand_changed.emit()
 

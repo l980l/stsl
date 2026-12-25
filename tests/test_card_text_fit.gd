@@ -64,6 +64,14 @@ func _check_locale(cards: Array, locale: String) -> void:
 	for r in rows:
 		smallest = mini(smallest, r.size)
 	var untranslated := rows.filter(func(r): return not r.native).size()
+	# STSL_TEXT_FIT_DETAIL=1: 그 언어에서 글자가 가장 작아진 카드를 적는다 (긴 문장을 줄일 때 쓴다).
+	if OS.get_environment("STSL_TEXT_FIT_DETAIL") != "":
+		var largest := 0
+		for r in rows:
+			largest = maxi(largest, r.size)
+		for r in rows:
+			if r.size < largest:
+				print("  small [%s] %dpx %s (+%d) %d chars" % [locale, r.size, r.card.card_name, r.card.upgrade_level, r.len])
 	print("[%s] %d cards, longest translated text %d chars at %dpx, smallest font %dpx, %d still in English" % [locale, rows.size(), rows[0].len, rows[0].size, smallest, untranslated])
 	holder.queue_free()
 	await process_frame

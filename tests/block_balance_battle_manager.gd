@@ -8,9 +8,10 @@ var attacked_actions := 0
 
 func _execute_intent(enemy_index: int, intent: Resource) -> void:
 	var action_block: Dictionary = {}
+	_begin_enemy_action()
 	await _execute_intent_effects(enemy_index, intent, action_block)
 	if not action_block.is_empty():
 		attacked_actions += 1
 	if not keep_block:
-		for hero_id: String in action_block:
-			expired_block += _spend_block(hero_id, int(action_block[hero_id]))
+		# 본 게임과 같은 함수로 없앤다: 남는 방어를 지키는 권능도 그대로 반영된다.
+		expired_block += _expire_action_block(action_block)

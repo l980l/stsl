@@ -6,6 +6,10 @@ var heroes: Array = []
 var _hero_hp: Dictionary = {}
 var _hero_alive: Dictionary = {}
 
+# 쓰러질 피해를 받은 영웅을 살릴지 묻는 함수 (hero_id → 남길 체력, 0이면 쓰러진다).
+# 전투 관리자가 전투를 준비할 때 건다 (불사조).
+var death_guard: Callable = Callable()
+
 signal hero_died(hero_id: String)
 signal hero_revived(hero_id: String)
 signal hero_healed(hero_id: String, amount: int)
@@ -20,6 +24,15 @@ func take_damage(hero_id: String, amount: int) -> void:
 		return
 	_hero_hp[hero_id] = max(0, _hero_hp[hero_id] - amount)
 	if _hero_hp[hero_id] == 0:
+		# 쓰러지기 직전에 한 번 묻는다. 남길 체력이 돌아오면 쓰러지지 않는다
+		# (죽었다 살아나는 것이 아니므로 사망·부활 신호를 내지 않는다).
+		if death_guard.is_valid():
+			var saved: int = int(death_guard.call(hero_id))
+			if saved > 0:
+				var hero: Resource = get_hero(hero_id)
+				_hero_hp[hero_id] = mini(saved, hero.max_hp) if hero != null else saved
+				hero_healed.emit(hero_id, _hero_hp[hero_id])
+				return
 		_hero_alive[hero_id] = false
 		hero_died.emit(hero_id)
 

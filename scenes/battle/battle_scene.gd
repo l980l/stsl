@@ -5987,6 +5987,9 @@ func _make_power_item(base_key: String, v: int, owner_id: String = "", params: D
 		lbl.text = label_fmt % [params.get("bonus_value", 3), v] if label_fmt.contains("%") else label_fmt
 	else:
 		lbl.text = label_fmt % v if label_fmt.contains("%") else label_fmt
+	# 예약된 보너스는 누가 받는지 보여야 한다 (같은 줄이 영웅마다 생긴다).
+	if base_key.begins_with("power.queued_") and owner_id != "" and TeamManager.has_hero(owner_id):
+		lbl.text = "%s: %s" % [tr(TeamManager.get_hero(owner_id).hero_name), lbl.text]
 	if params.has("upgrade_tick_period"):
 		var period: int = int(params.upgrade_tick_period)
 		lbl.text += " [%d/%d +%d]" % [int(params.get("_upgrade_tick_count", 0)) % period, period, int(params.get("upgrade_tick_bonus", 0))]
@@ -6720,7 +6723,7 @@ func _card_target_type(card: Resource) -> String:
 		# rule_id 효과는 기존 EffectType을 확장한다. 표적이 필요한 규칙은 여기서
 		# 일반 효과와 같은 선택 흐름으로 합친다.
 		match effect.rule_id:
-			"heal_ally_if_owner_hp_below", "block_ally_if_owner_survives":
+			"heal_ally_if_owner_hp_below", "block_ally_if_owner_survives", "ally_attack_discount", "ally_next_card_free":
 				has_ally_target = true
 			"revive_or_heal":
 				for entry in _hero_nodes:

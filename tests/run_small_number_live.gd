@@ -35,7 +35,8 @@ func _run() -> void:
 		var upgraded: Resource = card.duplicate(true)
 		gm.upgrade_card(upgraded)
 		if card.card_name == "card.cleopatra.poison_purge.name":
-			_check(upgraded.effects[0].target == "ALL" and upgraded.effects[1].value == card.effects[1].value, "poison purge upgrades scope without DOT inflation")
+			# 파티 연결 개편: 1강은 독의 하한·상한만 올리고, 제거한 수치 1당 독은 그대로다.
+			_check(upgraded.effects[0].rule_params.per_stack == card.effects[0].rule_params.per_stack and upgraded.effects[0].rule_params.min == card.effects[0].rule_params.min + 1, "poison purge upgrade raises the floor without inflating poison per stack")
 		_check(Profile._candidate_signature(upgraded) == Profile._candidate_signature(pair.upgraded), key + " upgrade")
 		_check(Profile.is_upgrade_meaningful(card, upgraded), key + " meaningful upgrade")
 		var again: Resource = load("res://resources/cards/card_revision_v3.gd").apply(card)
