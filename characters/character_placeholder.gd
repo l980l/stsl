@@ -5,6 +5,7 @@
 extends Node2D
 
 const CHARACTER_ART_CACHE := preload("res://characters/character_art_cache.gd")
+const PixelSprite := preload("res://characters/pixel_sprite.gd")
 
 const _FLASH_SHADER := """
 shader_type canvas_item;
@@ -31,6 +32,7 @@ var _flash_mat: ShaderMaterial = null
 var _flash_tween: Tween = null
 var _gray_tween: Tween = null
 var _illust_sprite: Sprite2D = null
+var pixel: Sprite2D = null  # 픽셀 그림 (없으면 null — 일러스트를 쓴다)
 
 func _ready() -> void:
 	var shader := Shader.new()
@@ -38,8 +40,34 @@ func _ready() -> void:
 	_flash_mat = ShaderMaterial.new()
 	_flash_mat.shader = shader
 	body.material = _flash_mat
-	# 영웅 일러스트 — node.name ("Napoleon") → owner_id ("napoleon") → assets/art/heroes/{id}.png
+	refresh_art()
+	_build_animations()
+	anim_player.play("idle")
+
+# 픽셀 그림이 있으면 그것을, 없으면 일러스트를 보여 준다. 디버그 전환(Shift+J) 때도 부른다.
+func refresh_art() -> void:
+	# node.name ("Napoleon") → owner_id ("napoleon")
 	var hero_id: String = name.to_snake_case()
+	if pixel != null:
+		pixel.queue_free()
+		pixel = null
+	if PixelSprite.has(hero_id):
+		pixel = PixelSprite.new()
+		pixel.material = _flash_mat
+		add_child(pixel)
+		pixel.setup(hero_id)
+		body.color = Color(0, 0, 0, 0)
+	elif _illust_sprite == null:
+		_load_illustration(hero_id)
+	if _illust_sprite != null:
+		_illust_sprite.visible = pixel == null
+
+func play_pixel(anim: String) -> void:
+	if pixel != null:
+		pixel.play(anim)
+
+# 영웅 일러스트 — assets/art/heroes/{id}.png
+func _load_illustration(hero_id: String) -> void:
 	var illust_path: String = _HERO_ART_DIR + hero_id + ".png"
 	if ResourceLoader.exists(illust_path):
 		_illust_sprite = Sprite2D.new()
@@ -78,8 +106,6 @@ func _ready() -> void:
 		# flash shader 를 sprite 로 이동
 		_illust_sprite.material = _flash_mat
 		body.material = null
-	_build_animations()
-	anim_player.play("idle")
 
 func flash(color: Color, duration: float) -> void:
 	if _flash_tween and _flash_tween.is_valid(): _flash_tween.kill()

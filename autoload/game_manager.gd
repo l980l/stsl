@@ -93,6 +93,8 @@ var last_battle_gold: int = 0
 
 # 튜토리얼 상태 — 빈 문자열이면 일반 전투
 var tutorial_lesson_id: String = ""
+# 디버그 시범 전투(Space+1·2)로 시작한 연습 판 — 저장된 판을 덮어쓰지도 지우지도 않는다
+var practice_run := false
 
 signal state_changed(new_state: GameState)
 signal gold_changed(new_gold: int)
@@ -186,6 +188,7 @@ func reset() -> void:
 	gold = 0
 	# 튜토리얼 상태 누수 방지 (런 시작 시 항상 비튜토리얼로 출발)
 	tutorial_lesson_id = ""
+	practice_run = false
 	relics.clear()
 	battles_completed = 0
 	enemies_killed_this_run = 0
@@ -210,9 +213,10 @@ func reset() -> void:
 
 # ── Plan 04: 런 관리 ──────────────────────────────────
 
-func start_run(initial_hero_id: String = "napoleon", chapter: int = 1) -> void:
+func start_run(initial_hero_id: String = "napoleon", chapter: int = 1, practice := false) -> void:
 	current_chapter = chapter
 	reset()
+	practice_run = practice
 
 	var tm := _get_tm()
 	if tm:
@@ -238,7 +242,7 @@ func start_run(initial_hero_id: String = "napoleon", chapter: int = 1) -> void:
 			available_node_ids.append(node.node_id)
 	# 스토리: 런(각성) 카운트 증가 + 오버레이 가드 리셋
 	var _pm = _get_autoload("ProgressManager")
-	if _pm:
+	if _pm and not practice:
 		_pm.increment_run_count()
 	_awakening_shown_run = false
 	_realm_intro_act = -1
@@ -1090,6 +1094,7 @@ func to_dict() -> Dictionary:
 
 func from_dict(data: Dictionary) -> void:
 	tutorial_lesson_id = ""
+	practice_run = false
 	current_chapter = data.get("current_chapter", 1)
 	current_act = data.get("current_act", 1)
 	current_floor = data.get("current_floor", 0)

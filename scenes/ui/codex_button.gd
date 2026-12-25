@@ -7,12 +7,15 @@ const CodexOverlayScene := preload("res://scenes/ui/codex_scene.tscn")
 @onready var _btn: Button = $Btn
 
 func _ready() -> void:
-	_btn.icon = load("res://assets/art/ui/icon_codex.svg") as Texture2D
+	refresh_pixel_look()
 	_btn.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_btn.vertical_icon_alignment = VERTICAL_ALIGNMENT_CENTER
 	_btn.pressed.connect(_on_pressed)
 	SacredTheme.attach_tooltip(_btn, tr("ui.main_menu.codex"))
 	SacredTheme.animate_button(_btn)
+
+func refresh_pixel_look() -> void:
+	IconUtils.dress_icon_button(_btn, "icon_codex")
 
 func _on_pressed() -> void:
 	var parent := get_parent()

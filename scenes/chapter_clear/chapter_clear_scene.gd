@@ -1,6 +1,7 @@
 # scenes/chapter_clear/chapter_clear_scene.gd
 extends Node2D
 
+const PixelBackdrop := preload("res://scenes/components/pixel_backdrop.gd")
 const _ROMAN := ["", "I", "II", "III", "IV", "V", "VI"]
 const _ToastScene = preload("res://scenes/ui/hero_unlock_toast.tscn")
 
@@ -29,6 +30,7 @@ func _build_ui() -> void:
 	crosshatch.position = Vector2.ZERO
 	crosshatch.size = Vector2(1920, 1080)
 	add_child(crosshatch)
+	PixelBackdrop.apply(bg, bloom, crosshatch)
 
 	# eyebrow
 	var eyebrow := Label.new()

@@ -5,6 +5,8 @@
 class_name GpuParticleHelpers
 extends Object
 
+const PixelSprite := preload("res://characters/pixel_sprite.gd")
+
 # ── 텍스처 캐시 (한 번 생성 후 재사용) ──
 static var _circle_tex: Texture2D
 static var _square_tex: Texture2D
@@ -17,6 +19,7 @@ static var _petal_tex: Texture2D
 static var _halo_tex: Texture2D
 static var _mote_halo_tex: Texture2D
 static var _soul_tex: Texture2D
+static var _puff_tex: Texture2D
 
 # Test runners can release process-wide generated textures before the rendering
 # server shuts down. Only call after active particle scenes have been freed.
@@ -32,6 +35,7 @@ static func release_cached_textures() -> void:
 	_halo_tex = null
 	_mote_halo_tex = null
 	_soul_tex = null
+	_puff_tex = null
 
 # 100% 솔리드 원 + 가장자리 1px 안티앨리어싱.
 # CPU draw_circle(pos, r, col) 과 거의 동일 — 가장자리 페이드 없음.
@@ -51,6 +55,27 @@ static func circle_tex() -> Texture2D:
 					img.set_pixel(x, y, Color(1, 1, 1, 1.0 - (d - 31.0)))
 		_circle_tex = ImageTexture.create_from_image(img)
 	return _circle_tex
+
+# 도트판 불꽃·연기 뭉치 — circle_tex 와 같은 크기(반경 31)의 울퉁불퉁한 덩어리에 그늘 두 단계.
+# 큰 입자가 매끈한 원으로 겹치면 도트로 줄여도 손으로 찍은 것처럼 보이지 않는다.
+static func puff_tex() -> Texture2D:
+	if _puff_tex == null:
+		var lobes := [Vector3(-3, 2, 20), Vector3(-14, -9, 13), Vector3(5, -16, 13), Vector3(17, -3, 12),
+			Vector3(11, 14, 13), Vector3(-8, 17, 12), Vector3(-19, 6, 10)]  # 덩어리마다 가운데 x, y 와 반경
+		var img := Image.create(64, 64, false, Image.FORMAT_RGBA8)
+		for y in 64:
+			for x in 64:
+				var p := Vector2(x - 31.5, y - 31.5)
+				var depth := -99.0  # 가장자리에서 안쪽으로 얼마나 들어왔는지
+				var lit := -99.0    # 왼쪽 위에서 빛을 받는 쪽
+				for l: Vector3 in lobes:
+					depth = maxf(depth, l.z - p.distance_to(Vector2(l.x, l.y)))
+					lit = maxf(lit, l.z * 0.72 - p.distance_to(Vector2(l.x - 3.0, l.y - 4.0)))
+				if depth > 0.0:
+					var v := 1.0 if lit > 0.0 else (0.8 if depth > 4.0 else 0.6)
+					img.set_pixel(x, y, Color(v, v, v, 1.0))
+		_puff_tex = ImageTexture.create_from_image(img)
+	return _puff_tex
 
 # mote 헤일로 — 코어 원 + 큰 헤일로 원 합성 (원본 _draw_glow_pass mote 와 동일).
 # 원본: draw_circle(pos, pr, col) + draw_circle(pos, pr*1.8, col*0.5).
@@ -425,7 +450,9 @@ static func make_emitter(opts: Dictionary) -> GPUParticles2D:
 	ps.one_shot = bool(opts.get("one_shot", true))
 	ps.explosiveness = float(opts.get("explosiveness", 1.0))
 	ps.emitting = true
-	ps.texture = opts.get("texture", circle_tex())
+	# 도트 하나(2px)보다 충분히 큰 둥근 입자만 뭉치 그림으로 바꾼다. 작은 것은 줄이면 어차피 점이다.
+	var puff: bool = PixelSprite.enabled and not opts.has("texture") and float(opts.get("size_max", 2.0)) >= 7.0
+	ps.texture = puff_tex() if puff else opts.get("texture", circle_tex())
 	ps.local_coords = false  # 부모(_target 따라가지 않음 — 발화 시점 좌표 고정)
 
 	var mat := ParticleProcessMaterial.new()
@@ -481,6 +508,9 @@ static func make_emitter(opts: Dictionary) -> GPUParticles2D:
 			float(opts.get("start_alpha", 1.0)),
 			float(opts.get("end_alpha", 0.0)))
 	# 회전 (chunk)
+	if puff:
+		mat.angle_min = -40.0
+		mat.angle_max = 40.0
 	if opts.has("angle_min") and opts.has("angle_max"):
 		mat.angle_min = float(opts["angle_min"])
 		mat.angle_max = float(opts["angle_max"])

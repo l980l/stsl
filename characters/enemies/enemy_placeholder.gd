@@ -5,6 +5,7 @@
 extends Node2D
 
 const CHARACTER_ART_CACHE := preload("res://characters/character_art_cache.gd")
+const PixelSprite := preload("res://characters/pixel_sprite.gd")
 
 const _FLASH_SHADER := """
 shader_type canvas_item;
@@ -29,6 +30,7 @@ var _flash_mat: ShaderMaterial = null
 var _flash_tween: Tween = null
 var _gray_tween: Tween = null
 var _illust_sprite: Sprite2D = null
+var pixel: Sprite2D = null  # 픽셀 그림 (없으면 null — 일러스트를 쓴다)
 var _enemy_id: String = ""    # "{myth}_{name}" 형식 — 페이즈 swap 시 사용
 var _phase: int = 0
 
@@ -51,11 +53,39 @@ func set_enemy_id(enemy_name: String) -> void:
 		# fallback — enemy_name 그대로 사용
 		_enemy_id = enemy_name
 	_phase = 0
-	_load_sprite(0)
+	refresh_art()
+
+# 픽셀 그림이 있으면 그것을, 없으면 일러스트를 보여 준다. 디버그 전환(Shift+J) 때도 부른다.
+func refresh_art() -> void:
+	if pixel != null:
+		pixel.queue_free()
+		pixel = null
+	var sheet := _enemy_id if _phase <= 0 else "%s_p%d" % [_enemy_id, _phase]
+	if PixelSprite.has(sheet):
+		pixel = PixelSprite.new()
+		pixel.material = _flash_mat
+		add_child(pixel)
+		pixel.setup(sheet)
+		body.color = Color(0, 0, 0, 0)
+	else:
+		_load_sprite(_phase)
+	if _illust_sprite != null:
+		_illust_sprite.visible = pixel == null
+
+func play_pixel(anim: String) -> void:
+	if pixel != null:
+		pixel.play(anim)
 
 # battle_scene._on_boss_phase_changed 가 호출. _p{phase}.png 없으면 직전 sprite 유지.
 func swap_to_phase(phase: int) -> void:
 	if phase <= 0 or _enemy_id == "":
+		return
+	if pixel != null:
+		var sheet := "%s_p%d" % [_enemy_id, phase]
+		if PixelSprite.has(sheet):
+			_phase = phase
+			pixel.setup(sheet)
+			pixel.play("phase")
 		return
 	var path := _ENEMY_ART_DIR + "%s_p%d.png" % [_enemy_id, phase]
 	if not ResourceLoader.exists(path):

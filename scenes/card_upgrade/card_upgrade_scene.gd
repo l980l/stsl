@@ -1,6 +1,7 @@
 # scenes/card_upgrade/card_upgrade_scene.gd
 extends Node2D
 
+const PixelBackdrop := preload("res://scenes/components/pixel_backdrop.gd")
 const CARD_SCENE := preload("res://scenes/card/card_scene_v2.tscn")
 func _make_card() -> Control:
 	return CARD_SCENE.instantiate()
@@ -50,6 +51,7 @@ func _build_ui(upgradeable: Array) -> void:
 	var crosshatch := SacredTheme.make_crosshatch_overlay()
 	crosshatch.size = Vector2(1920, 1080)
 	add_child(crosshatch)
+	PixelBackdrop.apply(bg, bloom, crosshatch)
 
 	_build_header(960.0)
 

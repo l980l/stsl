@@ -1,6 +1,7 @@
 # scenes/chapter_select/chapter_select_scene.gd
 extends Node2D
 
+const PixelBackdrop := preload("res://scenes/components/pixel_backdrop.gd")
 const _ROMAN  := ["", "I", "II", "III", "IV", "V", "VI"]
 const _CRESTS := ["", "✦", "†", "❀", "☩", "∞", "?"]
 
@@ -30,6 +31,7 @@ func _build_ui() -> void:
 	crosshatch.position = Vector2.ZERO
 	crosshatch.size = Vector2(1920, 1080)
 	add_child(crosshatch)
+	PixelBackdrop.apply(bg, bloom, crosshatch)
 
 	# 상단 eyebrow
 	var eyebrow := Label.new()
@@ -75,7 +77,7 @@ func _build_ui() -> void:
 
 	# 뒤로 — 아이콘만 (Serif arrow), 호버 시 살짝 위로 + 커짐
 	var btn_back := TextureButton.new()
-	btn_back.texture_normal = load("res://assets/art/ui/back_arrow.svg")
+	IconUtils.dress_button(btn_back, "back_arrow")
 	btn_back.ignore_texture_size = true
 	btn_back.stretch_mode = TextureButton.STRETCH_KEEP_ASPECT_CENTERED
 	btn_back.position = Vector2(60, 960)
@@ -175,7 +177,8 @@ func _make_chapter_card(chapter: Dictionary, idx: int) -> void:
 	var crest_svg := "res://assets/art/ui/chapter%d_crest.svg" % chapter["id"]
 	if ResourceLoader.exists(crest_svg):
 		var crest_tex := TextureRect.new()
-		crest_tex.texture = load(crest_svg)
+		crest_tex.texture = IconUtils.get_ui_icon("chapter%d_crest" % chapter["id"])
+		crest_tex.texture_filter = IconUtils.icon_filter(crest_tex.texture)  # 140×100점의 2배
 		crest_tex.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		crest_tex.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		crest_tex.position = Vector2(card_w / 2.0 - 140, 55)
@@ -200,11 +203,10 @@ func _make_chapter_card(chapter: Dictionary, idx: int) -> void:
 	# ── 잠금 아이콘 (잠긴 경우) ──
 	if not unlocked:
 		var lock_tex := TextureRect.new()
-		lock_tex.texture = load("res://assets/art/ui/lock_icon.svg")
+		lock_tex.texture = IconUtils.get_ui_icon("lock_icon")
 		lock_tex.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		lock_tex.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		lock_tex.position = Vector2(card_w / 2.0 - 30, 158)
-		lock_tex.size = Vector2(60, 60)
+		IconUtils.place_icon(lock_tex, Rect2(card_w / 2.0 - 30, 158, 60, 60), 48.0)
 		lock_tex.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		card.add_child(lock_tex)
 
