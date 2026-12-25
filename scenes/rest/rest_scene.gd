@@ -297,7 +297,7 @@ func _build_choices(frame: Panel) -> void:
 	for ch in _rest_choices(_get_tm()):
 		_build_choice_card(row, ch)
 
-# 휴식처 선택지: 회복, 카드 강화, 쓰러진 영웅마다 살리기 하나, 떠나기.
+# 휴식처 선택지: 회복, 카드 강화, 혼자면 동료 맞이하기, 쓰러진 영웅마다 살리기 하나, 떠나기.
 # 쓰러진 영웅은 파티 인원보다 적어(전원 쓰러지면 런이 끝난다) 많아야 다섯 장이다.
 func _rest_choices(tm: Object) -> Array:
 	var can_upgrade := _has_upgradeable_cards()
@@ -321,6 +321,15 @@ func _rest_choices(tm: Object) -> Array:
 			"action": _on_upgrade_pressed,
 		},
 	]
+	if GameManager.can_recruit_at_rest():
+		choices.append({
+			"label": tr("ui.rest.btn_recruit"),
+			"tags": [{"text": tr("ui.rest.recruit_tag"), "color": SacredPalette.BRASS_300}],
+			"disabled": false,
+			"leave": false,
+			"close_anim": true,
+			"action": GameManager.recruit_at_rest,
+		})
 	for hero in _fallen_heroes(tm):
 		choices.append({
 			"label": tr("ui.rest.btn_revive_format") % tr(hero.hero_name),

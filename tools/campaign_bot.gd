@@ -380,7 +380,9 @@ func _route_score(id: int, memo: Dictionary) -> float:
 		MapNode.RoomType.ELITE:
 			value = 45.0 if not GameManager.first_elite_recruit_done else -35.0
 		MapNode.RoomType.REST:
-			value = 25.0
+			# 혼자면 휴식처도 영입 기회다.
+			value = 45.0 if TeamManager.heroes.size() == 1 and GameManager.current_act == 1 \
+					and not GameManager.first_elite_recruit_done and node.floor_num >= GameManager.REST_RECRUIT_FLOOR else 25.0
 		MapNode.RoomType.EVENT:
 			value = 12.0
 		MapNode.RoomType.SHOP, MapNode.RoomType.SECRET:
@@ -786,6 +788,10 @@ func _choose_rest(scene: Node) -> void:
 				scene.call("_on_revive_pressed", hero.hero_id)
 				_act("rest_revive", {"hero": hero.hero_id})
 				return
+	if GameManager.can_recruit_at_rest():
+		GameManager.recruit_at_rest()
+		_act("rest_recruit")
+		return
 	if scene.has_method("_on_heal_pressed"):
 		scene.call("_on_heal_pressed")
 	else:

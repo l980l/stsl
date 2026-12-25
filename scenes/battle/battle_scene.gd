@@ -103,6 +103,9 @@ var _turn_queue_faces: Dictionary = {}  # 일러스트 경로 → 윗부분 정�
 const TURN_QUEUE_CHIP := 48
 const TURN_QUEUE_PREVIEW_COUNT: int = 5
 
+# 화면 가운데 알림의 윗변. 위 배너와, 확대했을 때 가운데 영웅의 이름·체력 막대 사이 빈 띠다.
+const TOAST_Y := 150.0
+
 # UI 전용 CanvasLayer — 카메라 zoom 영향 없음 (카드/패널/버튼/라벨 등)
 var _ui_layer: CanvasLayer = null
 
@@ -126,6 +129,8 @@ var _defeat_layer: CanvasLayer = null
 var _defeat_awaiting_input: bool = false
 
 var _drag_card: Resource = null
+# 적과 아군을 모두 고르는 카드(혈전)에서 이미 고른 적. -1이 아니면 버튼을 뗀 채 아군을 클릭하기를 기다리는 중이다.
+var _ally_step_enemy: int = -1
 var _drag_no_chevron: bool = false
 var _drag_cancel_ready: bool = false
 var _drag_chevrons: Array = []
@@ -1244,7 +1249,7 @@ func _on_signature_fired(enemy_index: int, signature_name: String, target_hero_i
 	toast.modulate = Color(1, 1, 1, 0.0)  # 흰색 — fade(a)만, 색은 아이콘 그라데이션·라벨이 담당
 	toast.z_index = 2000  # 시그니처 토스트 — popup 위, debug 아래
 	toast.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	toast.position = Vector2(WINDOW_W / 2.0 - 200, 280)
+	toast.position = Vector2(WINDOW_W / 2.0 - 200, TOAST_Y)
 	toast.size = Vector2(400, 60)
 	var sig_tex: Texture2D = IconUtils.get_signature_icon(signature_name)
 	if sig_tex != null:
@@ -1259,7 +1264,7 @@ func _on_signature_fired(enemy_index: int, signature_name: String, target_hero_i
 	toast.add_child(sig_lbl)
 	sig_lbl.set_meta("dot_color", Color.WHITE)
 	BattleDots.attach_text(sig_lbl)
-	add_child(toast)
+	_ui_add(toast)  # 화면 가운데 알림 — 영웅 확대 때 밀리지 않게 UI 층에
 	var tw := create_tween()
 	tw.tween_property(toast, "modulate:a", 1.0, 0.225)
 	tw.tween_interval(1.5)
@@ -1282,7 +1287,7 @@ func _on_cards_exhausted_by_enemy(card_names: Array) -> void:
 	toast.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	toast.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	toast.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	toast.position = Vector2(WINDOW_W / 2.0 - 300, 320)
+	toast.position = Vector2(WINDOW_W / 2.0 - 300, TOAST_Y)
 	toast.size = Vector2(600, 80)
 	toast.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	if PixelSprite.enabled:  # 글 속 ❌ 대신 도트 그림을 글 위에 놓는다
@@ -1294,7 +1299,7 @@ func _on_cards_exhausted_by_enemy(card_names: Array) -> void:
 		IconUtils.place_icon(mark, Rect2(toast.size.x * 0.5 - 14.0, -30.0, 28, 28), 28.0)
 		toast.add_child(mark)
 	BattleDots.attach_text(toast)
-	add_child(toast)
+	_ui_add(toast)  # 화면 가운데 알림 — 영웅 확대 때 밀리지 않게 UI 층에
 	var tw := create_tween()
 	tw.tween_property(toast, "modulate:a", 1.0, 0.225)
 	tw.tween_interval(3.0)
@@ -1936,9 +1941,9 @@ func _format_intent_tooltip(_enemy_index: int, intent: Resource) -> String:
 func _drag_hint_text() -> String:
 	if _drag_card == null:
 		return ""
-	match _card_target_type(_drag_card):
+	match _drag_target_type():
 		"enemy", "enemy_ally": return tr("battle.drag_enemy")
-		"ally":     return tr("battle.drag_ally")
+		"ally":     return tr("battle.drag_ally") if _ally_step_enemy < 0 else tr("ui.battle.modal.ally_target.title")
 		"dead_ally": return tr("battle.drag_dead_ally")
 		_:          return tr("battle.drag_release")
 
@@ -2326,7 +2331,7 @@ func _on_card_drag_moved(_card: Resource, screen_pos: Vector2) -> void:
 	SacredTheme.set_named_cursor(_drag_cursor_for(screen_pos))
 	_message_label.text = tr("battle.cancel_use") if _drag_cancel_ready and screen_pos.y >= BOTTOM_Y else _drag_hint_text()
 	# enemy 타겟 카드일 때 — 호버 중인 적 인덱스 검출 → 카드 데미지 표시에 target vulnerable 반영
-	var target_type := _card_target_type(_drag_card)
+	var target_type := _drag_target_type()
 	if target_type == "enemy" or target_type == "enemy_ally":
 		var hover_idx: int = -1
 		for i in range(_enemy_nodes.size()):
@@ -2349,6 +2354,8 @@ func _set_drag_card_target(enemy_index: int) -> void:
 func _on_card_drag_released(_card: Resource, screen_pos: Vector2) -> void:
 	if _drag_card != null:
 		_finish_drag(screen_pos)
+	if _ally_step_enemy >= 0:
+		return  # 아군을 고를 때까지 전체 화면을 유지한다
 	# 드래그 종료 — 카드가 사용되면 _on_card_played 가 VFX_PLAYING 으로 전환했을 것.
 	# 여전히 DRAGGING 이면 = 취소 → 영웅 줌인 복귀.
 	_cam_on_drag_canceled()
@@ -3413,10 +3420,10 @@ func _on_hero_turn_skipped(hero_id: String) -> void:
 	toast.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	toast.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	toast.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	toast.position = Vector2(WINDOW_W / 2.0 - 250, 300)
+	toast.position = Vector2(WINDOW_W / 2.0 - 250, TOAST_Y)
 	toast.size = Vector2(500, 50)
 	BattleDots.attach_text(toast)
-	add_child(toast)
+	_ui_add(toast)  # 화면 가운데 알림 — 영웅 확대 때 밀리지 않게 UI 층에
 	var tw := create_tween()
 	tw.tween_property(toast, "modulate:a", 1.0, 0.225)
 	tw.tween_interval(1.2)
@@ -4175,7 +4182,7 @@ func _spawn_summon_burst(hero_id: String, caster_pos: Vector2, count: int) -> vo
 	)
 	fx.play(caster_pos, pillar_positions[0])
 
-# 보스 phase 전환 — 보스 위치 build-up → core erupt + 6겹 shockwave + 화면 flash·shake + cinematic title + letterbox
+# 보스 phase 전환 — 보스 위치 build-up → core erupt + 6겹 shockwave + 화면 flash·shake
 func _spawn_boss_phase_change(target_pos: Vector2, foot_pos: Vector2, _phase_num: int) -> void:
 	var fx: Node2D = _VFX_BOSS_PHASE.new()
 	add_child(fx)
@@ -4196,8 +4203,7 @@ func _spawn_boss_phase_change(target_pos: Vector2, foot_pos: Vector2, _phase_num
 		await get_tree().create_timer(0.1).timeout
 		if is_inside_tree():
 			_play_screen_shake()
-	# cinematic letterbox + title toast — 사용자 요청으로 제거
-	# _spawn_boss_phase_cinematic(_phase_num)
+	# 화면 위아래 띠와 PHASE 자막은 사용자 요청으로 뺐다
 
 # 일반 몬스터 phase 전환 — 가벼운 시각 (inward motes + 작은 충격파 + 지면 ring) + 전용 SFX
 func _spawn_monster_phase_change(target_pos: Vector2, foot_pos: Vector2, _phase_num: int) -> void:
@@ -4207,70 +4213,6 @@ func _spawn_monster_phase_change(target_pos: Vector2, foot_pos: Vector2, _phase_
 	fx.position = Vector2.ZERO
 	fx.play(target_pos, foot_pos)
 	AudioManager.play_sfx("monster_phase_changed")
-
-# cinematic letterbox bars + "PHASE %d" 큰 텍스트 (페이드인/아웃)
-func _spawn_boss_phase_cinematic(phase_num: int) -> void:
-	# letterbox 위 띠
-	var bar_top := ColorRect.new()
-	bar_top.color = Color(0, 0, 0, 1.0)
-	bar_top.size = Vector2(WINDOW_W, 0)
-	bar_top.position = Vector2(0, 0)
-	bar_top.z_index = 2100
-	bar_top.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(bar_top)
-	# letterbox 아래 띠
-	var bar_bot := ColorRect.new()
-	bar_bot.color = Color(0, 0, 0, 1.0)
-	bar_bot.size = Vector2(WINDOW_W, 0)
-	bar_bot.position = Vector2(0, WINDOW_H)
-	bar_bot.z_index = 2100
-	bar_bot.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(bar_bot)
-	# letterbox 슬라이드 인 (위·아래에서)
-	var bar_h: float = WINDOW_H * 0.09
-	var tw_bars := create_tween().set_parallel(true)
-	tw_bars.tween_property(bar_top, "size:y", bar_h, 0.4).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-	tw_bars.tween_property(bar_bot, "size:y", bar_h, 0.4).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-	tw_bars.tween_property(bar_bot, "position:y", WINDOW_H - bar_h, 0.4).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-	# title text (build 후 등장 — 약 0.55s 대기)
-	await get_tree().create_timer(0.55).timeout
-	if not is_inside_tree():
-		return
-	# title 컨테이너 (eyebrow + 큰 PHASE + sub)
-	var title := Label.new()
-	title.text = "— PHASE %d —" % phase_num
-	title.add_theme_font_size_override("font_size", 92)
-	title.add_theme_color_override("font_color", Color(1.0, 0.843, 0.415))  # 황금
-	title.add_theme_color_override("font_outline_color", Color(0.290, 0.050, 0.062))  # 검빨 outline
-	title.add_theme_constant_override("outline_size", 12)
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	title.size = Vector2(WINDOW_W, 140)
-	title.position = Vector2(0, WINDOW_H * 0.32)
-	title.z_index = 2200
-	title.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	title.modulate = Color(1, 1, 1, 0)
-	title.scale = Vector2(0.7, 0.7)
-	title.pivot_offset = title.size / 2.0
-	BattleDots.attach_text(title)
-	add_child(title)
-	var tw_title := create_tween()
-	tw_title.tween_property(title, "modulate:a", 1.0, 0.25)
-	tw_title.parallel().tween_property(title, "scale", Vector2(1.0, 1.0), 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	tw_title.tween_interval(1.0)
-	tw_title.tween_property(title, "modulate:a", 0.0, 0.45)
-	tw_title.parallel().tween_property(title, "scale", Vector2(1.05, 1.05), 0.45)
-	tw_title.tween_callback(title.queue_free)
-	# letterbox 페이드아웃 (title 사라진 후)
-	await get_tree().create_timer(1.6).timeout
-	if not is_inside_tree():
-		return
-	var tw_out := create_tween().set_parallel(true)
-	tw_out.tween_property(bar_top, "size:y", 0.0, 0.45).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
-	tw_out.tween_property(bar_bot, "size:y", 0.0, 0.45).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
-	tw_out.tween_property(bar_bot, "position:y", WINDOW_H, 0.45).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
-	tw_out.chain().tween_callback(bar_top.queue_free)
-	tw_out.tween_callback(bar_bot.queue_free)
 
 # 적 PREPARE intent — 자기 위치에 작은 orb + 발치 ring + 머리 위 glyph (절제된 차분 VFX)
 func _spawn_prepare(target_pos: Vector2, foot_pos: Vector2 = Vector2.ZERO) -> void:
@@ -6219,6 +6161,9 @@ func _refresh_synergy_hud() -> void:
 	_refresh_hud()
 
 func _input(event: InputEvent) -> void:
+	if _ally_step_enemy >= 0:
+		_ally_step_input(event)
+		return
 	# 카드 드래그 중 우클릭 → 사용 취소 (핸드 드랍과 동일 처리)
 	if _drag_card != null and event is InputEventMouseButton \
 			and event.pressed and event.button_index == MOUSE_BUTTON_RIGHT:
@@ -6855,7 +6800,7 @@ func _finish_drag(drop_pos: Vector2) -> void:
 	if drop_pos.y >= BOTTOM_Y:
 		_cleanup_drag()
 		return
-	match _card_target_type(_drag_card):
+	match _drag_target_type():
 		"enemy":
 			for i in range(_enemy_nodes.size()):
 				var panel: ColorRect = _enemy_nodes[i]["panel"]
@@ -6874,9 +6819,11 @@ func _finish_drag(drop_pos: Vector2) -> void:
 					continue
 				if dual_panel.get_global_rect().has_point(drop_pos):
 					_last_card_play_pos = drop_pos
-					var dual_card := _drag_card
+					if _needs_ally_step(_drag_card):
+						_start_ally_step(i)
+						return
+					BattleManager.play_card(_drag_card, i)
 					_cleanup_drag()
-					_show_enemy_ally_target_dialog(dual_card, i)
 					return
 			_cleanup_drag()
 		"ally":
@@ -6909,37 +6856,61 @@ func _finish_drag(drop_pos: Vector2) -> void:
 			BattleManager.play_card(_drag_card, -1)
 			_cleanup_drag()
 
-# 혈전처럼 적과 아군을 모두 지정하는 카드는 먼저 적을 고른 뒤 작은 선택창으로 회복 대상을 고른다.
-# 카드는 확인 전까지 사용되지 않으므로 취소해도 손패·에너지가 보존된다.
-func _show_enemy_ally_target_dialog(card: Resource, enemy_index: int) -> void:
-	var dlg := ConfirmationDialog.new()
-	dlg.title = tr("ui.battle.modal.ally_target.title")
-	dlg.ok_button_text = tr("ui.battle.modal.ally_target.confirm")
-	dlg.cancel_button_text = tr("ui.battle.modal.ally_target.cancel")
-	dlg.min_size = Vector2i(330, 140)
-	var choice := OptionButton.new()
-	choice.custom_minimum_size = Vector2(280, 36)
-	var target_ids: Array[String] = []
+# ── 적과 아군을 모두 고르는 카드(혈전) ──
+# 적에게 놓으면 화살표가 그 적에서 이어지고, 빛나는 아군을 클릭하면 카드를 쓴다.
+# 다른 곳 클릭·우클릭·ESC는 취소이고, 그때까지 손패와 에너지는 그대로다.
+
+func _drag_target_type() -> String:
+	return "ally" if _ally_step_enemy >= 0 else _card_target_type(_drag_card)
+
+# 회복이 일어나지 않거나 고를 아군이 하나뿐이면 묻지 않는다.
+func _needs_ally_step(card: Resource) -> bool:
+	if TeamManager.get_living_heroes().size() <= 1:
+		return false
+	for effect in card.effects:
+		if effect.rule_id == "heal_ally_if_owner_hp_below":
+			var owner_res: Resource = TeamManager.get_hero(card.owner_id)
+			var hp_percent := int(effect.rule_params.get("hp_percent", 100))
+			if owner_res != null and TeamManager.get_current_hp(card.owner_id) * 100 > owner_res.max_hp * hp_percent:
+				return false
+	return true
+
+func _start_ally_step(enemy_index: int) -> void:
+	_ally_step_enemy = enemy_index
+	var enemy_panel: ColorRect = _enemy_nodes[enemy_index]["panel"]
+	_drag_start_pos = enemy_panel.get_global_rect().get_center()
+	for entry in _enemy_nodes:
+		if entry["panel"].visible:
+			_stop_target_bloom(entry["panel"])
 	for entry in _hero_nodes:
-		var hero_id: String = entry["hero_id"]
-		if hero_id == "" or not entry["panel"].visible or not TeamManager.is_alive(hero_id):
-			continue
-		var hero_res = TeamManager.get_hero(hero_id)
-		choice.add_item(tr(hero_res.hero_name) if hero_res != null else hero_id)
-		target_ids.append(hero_id)
-	dlg.add_child(choice)
-	if target_ids.is_empty():
-		dlg.queue_free()
-		return
-	dlg.confirmed.connect(func() -> void:
-		var selected: int = choice.selected
-		if selected >= 0 and selected < target_ids.size():
-			BattleManager.play_card(card, enemy_index, target_ids[selected])
-		dlg.queue_free()
-	)
-	dlg.canceled.connect(func() -> void: dlg.queue_free())
-	add_child(dlg)
-	dlg.popup_centered()
+		if entry["panel"].visible and TeamManager.is_alive(entry["hero_id"]):
+			_start_target_bloom(entry["panel"], Color(0.4, 2.0, 0.6))
+	_message_label.text = _drag_hint_text()
+	SacredTheme.set_named_cursor(_drag_cursor_for(_drag_end_pos))
+
+func _cancel_ally_step() -> void:
+	_cleanup_drag()
+	_cam_on_drag_canceled()
+
+func _ally_step_input(event: InputEvent) -> void:
+	if event is InputEventMouseMotion:
+		_drag_end_pos = event.global_position
+		SacredTheme.set_named_cursor(_drag_cursor_for(_drag_end_pos))
+	elif event is InputEventMouseButton and event.pressed:
+		get_viewport().set_input_as_handled()
+		if event.button_index == MOUSE_BUTTON_LEFT:
+			for entry in _hero_nodes:
+				if entry["panel"].visible and TeamManager.is_alive(entry["hero_id"]) \
+						and entry["panel"].get_global_rect().has_point(event.global_position):
+					_last_card_play_pos = event.global_position
+					BattleManager.play_card(_drag_card, _ally_step_enemy, entry["hero_id"])
+					_cancel_ally_step()  # 카드가 나갔으면 카메라는 이미 이펙트 상태라 그대로 있다
+					return
+		if event.button_index in [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT]:
+			_cancel_ally_step()
+	elif event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
+		get_viewport().set_input_as_handled()
+		_cancel_ally_step()
 
 func _cleanup_drag() -> void:
 	_hide_card_readout()
@@ -6957,6 +6928,7 @@ func _cleanup_drag() -> void:
 			if btn.has_method("set_target_enemy_index"):
 				btn.set_target_enemy_index(-1)
 	_drag_card = null
+	_ally_step_enemy = -1
 	_selected_card = null
 	_message_label.text = tr("battle.msg_player_turn") if BattleManager.is_player_turn else ""
 	for entry in _enemy_nodes:
@@ -6994,7 +6966,7 @@ func _drag_cursor_for(pos: Vector2) -> String:
 		return "grabbing"
 	if _drag_cancel_ready and pos.y >= BOTTOM_Y:
 		return "denied"
-	match _card_target_type(_drag_card):
+	match _drag_target_type():
 		"enemy", "enemy_ally":
 			for i in range(_enemy_nodes.size()):
 				var panel: ColorRect = _enemy_nodes[i]["panel"]
@@ -7023,7 +6995,7 @@ func _drag_arrow_color(pos: Vector2) -> Color:
 		return _ARROW_GOLD
 	if pos.y >= BOTTOM_Y:
 		return _ARROW_GRAY
-	match _card_target_type(_drag_card):
+	match _drag_target_type():
 		"enemy", "enemy_ally":
 			for i in range(_enemy_nodes.size()):
 				var panel: ColorRect = _enemy_nodes[i]["panel"]
