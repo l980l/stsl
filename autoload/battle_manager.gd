@@ -3167,7 +3167,8 @@ func _deal_damage_to_enemy(enemy_index: int, incoming_amount: float, damage_type
 	_check_phase_transition(enemy_index)
 	_check_win_condition()
 
-func _deal_damage_to_hero(hero_id: String, incoming_amount: float, damage_type: String = "", is_crit: bool = false, from_enemy_index: int = -1, action_block: Dictionary = {}) -> void:
+# leave_alive: 취약 같은 배율이 붙은 뒤에도 영웅 체력을 1 아래로 내리지 않는다 (인과응보용).
+func _deal_damage_to_hero(hero_id: String, incoming_amount: float, damage_type: String = "", is_crit: bool = false, from_enemy_index: int = -1, action_block: Dictionary = {}, leave_alive: bool = false) -> void:
 	if debug_hero_invincible:
 		return
 	if team_mgr == null or not team_mgr.is_alive(hero_id):
@@ -3220,6 +3221,8 @@ func _deal_damage_to_hero(hero_id: String, incoming_amount: float, damage_type: 
 	if action_block.has(hero_id):
 		action_block[hero_id] = maxi(0, int(action_block[hero_id]) - absorbed)
 	amount -= absorbed
+	if leave_alive:
+		amount = clampi(amount, 0, team_mgr.get_current_hp(hero_id) - 1)
 	if amount > 0:
 		damage_taken_this_battle += amount
 		team_mgr.take_damage(hero_id, amount)

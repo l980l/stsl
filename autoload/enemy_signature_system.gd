@@ -57,10 +57,11 @@ static func on_enemy_death(bm: Object, idx: int) -> void:
 		var reflect: int = int(taken * 0.25 / hp_mul)
 		if reflect > 0 and bm.team_mgr:
 			# 인과응보는 이긴 전투를 뒤집지 않는다: 영웅 체력을 1 아래로 내리지 않는다(사용자 결정 2026-10-31).
+			# 취약이면 피해가 1.5배로 불어나므로, 미리 깎은 값만으로는 모자라다. 마지막 체력 1은 피해 함수가 지킨다.
 			for hero in bm.team_mgr.get_living_heroes():
 				var survivable: int = mini(reflect, bm.team_mgr.get_current_hp(hero.hero_id) - 1 + bm._hero_block.get(hero.hero_id, 0))
 				if survivable > 0:
-					bm._deal_damage_to_hero(hero.hero_id, survivable, "")
+					bm._deal_damage_to_hero(hero.hero_id, survivable, "", false, -1, {}, true)
 			bm.signature_fired.emit(idx, "karma", "")  # 토스트용 (사망 시 1회)
 
 # ─── Hook: 적 턴 시작 ───
