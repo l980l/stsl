@@ -257,4 +257,5 @@ func _on_hero_selected(hero_id: String) -> void:
 		GameManager.complete_hero_recruit(hero_id)
 	else:
 		GameManager.start_run(hero_id, GameManager.current_chapter)
+		SaveManager.save()  # 하던 판의 저장은 새 런이 시작된 이때 바뀐다
 		SceneTransition.go("res://scenes/map/map_scene.tscn")

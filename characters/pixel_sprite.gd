@@ -74,6 +74,14 @@ func play(anim: String) -> void:
 	_show_frame(randi() % _meta["anims"][anim]["holds"].size() if anim == "idle" else 0)
 	set_process(true)
 
+# 쓰러진 채로 전투에 들어온 캐릭터 — 쓰러지는 동작 없이 마지막 자세로 둔다.
+func lie_dead() -> void:
+	if not _meta["anims"].has("death"):
+		return
+	_anim = "death"
+	_show_frame(_meta["anims"]["death"]["holds"].size() - 1)
+	set_process(false)
+
 func _process(delta: float) -> void:
 	_left -= delta * _speed
 	while _left <= 0.0:

@@ -1,6 +1,8 @@
 # scenes/game_over/game_over_scene.gd
 extends Node2D
 
+const PixelBackdrop := preload("res://scenes/components/pixel_backdrop.gd")
+const StatPanel := preload("res://scenes/components/stat_panel.gd")
 const _ToastScene = preload("res://scenes/ui/hero_unlock_toast.tscn")
 
 func _ready() -> void:
@@ -18,9 +20,14 @@ func _build_ui() -> void:
 	bg.size = Vector2(1920, 1080)
 	add_child(bg)
 
+	var crosshatch := SacredTheme.make_crosshatch_overlay()
+	crosshatch.size = Vector2(1920, 1080)
+	add_child(crosshatch)
+	PixelBackdrop.apply(bg, null, crosshatch)
+
 	var title := Label.new()
 	title.text = tr("ui.game_over.victory") if is_win else tr("ui.game_over.defeat")
-	title.position = Vector2(660, 200)
+	title.position = Vector2(660, 130)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.theme_type_variation = "TitleLabel"
 	title.add_theme_font_size_override("font_size", 72)
@@ -35,7 +42,7 @@ func _build_ui() -> void:
 	if _story_txt != "" and _story_txt != _story_key:
 		var story_lbl := Label.new()
 		story_lbl.text = _story_txt
-		story_lbl.position = Vector2(460, 300)
+		story_lbl.position = Vector2(460, 250)
 		story_lbl.size = Vector2(1000, 70)
 		story_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		story_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -44,18 +51,21 @@ func _build_ui() -> void:
 		story_lbl.modulate = Color(0.74, 0.71, 0.64)
 		add_child(story_lbl)
 
-	var info := Label.new()
-	info.text = tr("ui.game_over.stats") % [GameManager.current_floor, GameManager.gold]
-	info.position = Vector2(660, 380)
-	info.size = Vector2(600, 80)
-	info.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	info.theme_type_variation = "SubLabel"
-	info.add_theme_font_size_override("font_size", 28)
-	add_child(info)
+	var stats := [
+		[tr("ui.game_over.stat_reached"), "ACT %d · FLOOR %d / %d" % [GameManager.current_act, GameManager.current_floor + 1, MapGenerator.FLOORS]],
+		[tr("ui.game_over.stat_lost_to"), _last_enemy_names()],
+		[tr("ui.game_over.stat_battles"), str(GameManager.battles_completed)],
+		[tr("ui.game_over.stat_kills"), str(GameManager.enemies_killed_this_run)],
+		[tr("ui.chapter_clear.stat_gold"), str(GameManager.gold)],
+		[tr("ui.chapter_clear.stat_relics"), str(GameManager.relics.size())],
+	]
+	if is_win:
+		stats.remove_at(1)
+	StatPanel.add(self, Vector2(580, 350), 760, tr("ui.chapter_select.chapter%d.name" % GameManager.current_chapter), stats)
 
 	var btn := Button.new()
 	btn.text = tr("ui.game_over.btn_main_menu")
-	btn.position = Vector2(810, 520)
+	btn.position = Vector2(810, 400 + StatPanel.height(stats.size()))
 	btn.theme_type_variation = "PrimaryButton"
 	btn.add_theme_font_size_override("font_size", 24)
 	btn.pressed.connect(_on_main_menu)
@@ -63,6 +73,16 @@ func _build_ui() -> void:
 	btn.size = Vector2(300, 60)
 	LabelUtils.fit_text(btn, 24, 14)
 	SacredTheme.animate_button(btn)
+
+# 같은 이름은 "×2" 로 묶는다.
+func _last_enemy_names() -> String:
+	var counts := {}
+	for key in GameManager.last_battle_enemies:
+		counts[key] = counts.get(key, 0) + 1
+	var names: Array[String] = []
+	for key in counts:
+		names.append(tr(key) + (" ×%d" % counts[key] if counts[key] > 1 else ""))
+	return ", ".join(names)
 
 func _on_main_menu() -> void:
 	SceneTransition.go("res://scenes/main_menu/main_menu_scene.tscn")

@@ -302,7 +302,7 @@ func _on_defaults() -> void:
 		"cam_zoom_speed":   GameSettings.CAM_ZOOM_SPEED_DEFAULT,
 		"kill_cam":         "on" if GameSettings.KILL_CAM_DEFAULT else "off",
 		"msaa":             GameSettings.MSAA_DEFAULT,
-		"window_size":      GameSettings.WINDOW_SIZE_DEFAULT,
+		"window_size":      GameSettings.fit_window_size_key(GameSettings.WINDOW_SIZE_DEFAULT),
 		"language":         LocaleManager.LOCALES[_initial_locale_idx],
 	}
 	for gid in defaults:

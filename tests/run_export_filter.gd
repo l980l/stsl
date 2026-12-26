@@ -37,6 +37,8 @@ func _init() -> void:
 		presets += 1
 		var label: String = cfg.get_value(section, "name", section)
 		var filters: PackedStringArray = String(cfg.get_value(section, "exclude_filter")).split(",", false)
+		var included: PackedStringArray = String(cfg.get_value(section, "include_filter", "")).split(",", false)
+		_check(_excluded("res://assets/licenses/third_party.txt", included), "%s: 라이선스 글을 함께 넣는다" % label)
 		# 원본이 없는 체크아웃에서도 영웅 폴더가 빠졌는지 알 수 있게 카드 그림 경로를 원본 경로로 바꿔 본다.
 		var sources := _files(SOURCE_DIR).filter(func(f: String) -> bool: return not f.begins_with(TYPE_DIR) and not f.ends_with(".gitkeep"))
 		for card: String in cards:
