@@ -45,6 +45,8 @@ func _run() -> void:
 	_test_summon_cap()
 	_test_plain_summons()
 	_test_one_hit()
+	_test_act3_one_hits()
+	_test_jormungandr_poison()
 	_test_kronos_haste()
 	_test_heal_ally()
 	await _test_chip_width()
@@ -257,6 +259,43 @@ func _test_one_hit() -> void:
 	_same(_payoff(ra).value, 390, "라-호라크티 충전 값")
 	all = _strike(ra, 3, _payoff(ra), {"vulnerable": 3})
 	_check(all.min() > 55 and all.max() < 100, "라-호라크티: 충전 전체가 취약이어도 100 미만 %s" % [all])
+
+# 3막 엘리트의 예고 없는 공격(충전 강타가 아닌 것)은 막 배율을 곱해도 100(영웅 최대 체력)을 넘지 않는다.
+func _test_act3_one_hits() -> void:
+	var gm := GM.new()
+	var registry: Dictionary = gm._get_mythology_registry()
+	var over: Array = []
+	var seen := 0
+	for myth: String in registry:
+		var act_file: GDScript = registry[myth]["acts"][2]
+		for method: Variant in act_file.elites():
+			var enemy: Resource = act_file.call(method[0] if method is Array else method, null)
+			gm._apply_act_difficulty([enemy], 3)
+			var converted: Resource = SmallNumbers.convert(enemy)
+			for pattern: Array in [converted.intent_pattern] + converted.phase_patterns:
+				for it: Resource in pattern:
+					if it.action_type == A.ATTACK:
+						seen += 1
+						if it.value >= 100:
+							over.append("%s %d" % [enemy.enemy_name, it.value])
+	gm.free()
+	_check(seen >= 36 and over.is_empty(), "3막 엘리트: 예고 없는 한 방이 막 배율 포함 100 미만 (공격 %d개, 넘는 것 %s)" % [seen, over])
+	# 이시스는 스스로 취약을 건 뒤에 때린다. 실제로 들어오는 피해로 본다.
+	var isis: Resource = EgyptianAct3.isis_phantom(null)
+	var hit := _find(isis, func(i: Resource) -> bool: return i.action_type == A.ATTACK and i.target == T.LOWEST_HP)
+	var single: int = _strike(isis, 3, hit, {"vulnerable": 3}).max()
+	_check(single > 90 and single <= 130, "이시스의 환영: 취약 뒤 한 방이 막 배율 포함 130 이하 (%d)" % single)
+	isis = EgyptianAct3.isis_phantom(null)
+	hit = _find(isis, func(i: Resource) -> bool: return i.action_type == A.ATTACK and i.target == T.ALL)
+	var all := _strike(isis, 3, hit, {"vulnerable": 3})
+	_check(all.min() > 70 and all.max() < 100, "이시스의 환영: 전체 공격이 취약이어도 100 미만 %s" % [all])
+
+# 요르문간드르의 독은 3턴 지속인데 세 행동마다 다시 걸려 끊기지 않고 쌓인다. 값을 조금만 올려도 크게 아프다.
+func _test_jormungandr_poison() -> void:
+	var boss: Resource = SmallNumbers.convert(NorseAct3.jormungandr(null))
+	var poison: Array = boss.phase_patterns.map(func(pattern: Array) -> int:
+		return pattern.filter(func(i: Resource) -> bool: return i.action_type == A.DEBUFF and i.status_type == "poison")[0].value)
+	_same(poison, [3, 4, 6], "요르문간드르: 페이즈별 독")
 
 # ─── 기존 결함 수리 ───
 

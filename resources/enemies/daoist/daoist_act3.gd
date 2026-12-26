@@ -60,7 +60,7 @@ static func black_tortoise(scene: PackedScene) -> Resource:
 	var i4 := IntentRes.new()
 	i4.action_type = IntentRes.ActionType.BUFF; i4.value = 2; i4.status_type = "strength"
 	var i5 := IntentRes.new()
-	i5.action_type = IntentRes.ActionType.ATTACK; i5.value = 210; i5.target = IntentRes.TargetType.RANDOM; i5.damage_type = "blunt"
+	i5.action_type = IntentRes.ActionType.ATTACK; i5.value = 190; i5.target = IntentRes.TargetType.RANDOM; i5.damage_type = "blunt"
 	e.intent_pattern = [i1, i2, i3, i4, i5]
 	e.charm_resistance = 20
 	# 상성: 이도류 견제 — 가시 등껍질
