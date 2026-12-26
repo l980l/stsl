@@ -14,6 +14,7 @@ static func garuda(scene: PackedScene) -> Resource:
 	var i2 := IntentRes.new()
 	i2.action_type = IntentRes.ActionType.ATTACK; i2.value = 60; i2.target = IntentRes.TargetType.ALL; i2.damage_type = "fire"
 	e.intent_pattern = [i1, i2]
+	e.mechanics.append({"id": "predator", "amt_strength": 20, "amt_poison": 20, "n_wait": 1})
 	return e
 
 static func yaksha(scene: PackedScene) -> Resource:
@@ -80,19 +81,16 @@ static func virudhaka(scene: PackedScene) -> Resource:
 	return e
 
 static func vajrapani(scene: PackedScene) -> Resource:
-	# T1-BERSERK: HP 50% 미만 strength +3 (금강 분노)
+	# 공격 ↔ 방어 두 박자. 둘이 함께면 엇박으로 돌고, 하나가 쓰러지면 남은 쪽이 힘을 물려받는다 (paired)
 	var e := EnemyRes.new()
 	e.enemy_name = "enemy.buddhist.vajrapani"; e.max_hp = 500; e.character_scene = scene
 	e.mythology = "buddhist"
 	var i1 := IntentRes.new()
-	i1.action_type = IntentRes.ActionType.BUFF; i1.value = 2; i1.status_type = "strength"
+	i1.action_type = IntentRes.ActionType.ATTACK; i1.value = 140; i1.target = IntentRes.TargetType.RANDOM; i1.damage_type = "blunt"
 	var i2 := IntentRes.new()
-	i2.action_type = IntentRes.ActionType.ATTACK; i2.value = 100; i2.target = IntentRes.TargetType.RANDOM; i2.damage_type = "blunt"
-	var i3 := IntentRes.new()
-	i3.action_type = IntentRes.ActionType.ATTACK; i3.value = 130; i3.target = IntentRes.TargetType.RANDOM; i3.damage_type = "blunt"
-	e.intent_pattern = [i1, i2, i3]
-	e.phase_thresholds = [0.5]
-	e.phase_buffs = [[{"status": "strength", "value": 3}]]
+	i2.action_type = IntentRes.ActionType.BUFF; i2.value = 100; i2.status_type = "block"
+	e.intent_pattern = [i1, i2]
+	e.mechanics.append({"id": "paired", "amt_inherit": 20})
 	return e
 
 # ──── 신규 14종 ────
@@ -143,6 +141,7 @@ static func hungry_ghost(scene: PackedScene) -> Resource:
 	e.intent_pattern = [i1, i2, i3]
 	e.phase_thresholds = [0.5]
 	e.phase_buffs = [[{"status": "strength", "value": 2}]]
+	e.mechanics.append({"id": "devour", "n_full": 3, "n_per_hero_turn": 1, "pick": "cheapest"})
 	return e
 
 static func naga_spawn(scene: PackedScene) -> Resource:
@@ -160,6 +159,7 @@ static func naga_spawn(scene: PackedScene) -> Resource:
 	var dt := IntentRes.new()
 	dt.action_type = IntentRes.ActionType.DEBUFF; dt.value = 20; dt.status_type = "poison"; dt.target = IntentRes.TargetType.ALL
 	e.death_trigger = dt
+	e.mechanics.append({"id": "predator", "role": "prey"})  # 가루다의 먹이
 	return e
 
 static func rakshasa(scene: PackedScene) -> Resource:
@@ -336,4 +336,14 @@ static func encounters() -> Array:
 		["sky_beast", "earth_spirit", "wrathful_spirit", "cursed_monk"],
 		["vajrapani", "deva_soldier", "ashura_warrior"],
 		["mara_general", "hell_guardian"],
+	]
+
+# 같은 단계(1~10)가 뽑혔을 때 encounters() 의 조합과 번갈아 나오는 조합. 한 단계에 하나까지, 혼자인 영웅은 6단계까지만 만난다.
+static func encounter_variants() -> Array:
+	return [
+		{"stage": 6, "pack": ["garuda", "naga_spawn", "naga_spawn"]},
+		{"stage": 9, "pack": ["karmic_fiend", "naga_spawn", "naga_spawn"]},
+		{"stage": 7, "pack": ["hell_guardian", "lotus_spirit"]},
+		{"stage": 8, "pack": ["vajrapani", "vajrapani", "deva_soldier"]},
+		{"stage": 10, "pack": ["mara_general", "cursed_monk"]},
 	]

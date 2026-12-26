@@ -8,6 +8,7 @@ const SoldierSquad := preload("res://scenes/battle/soldier_squad.gd")
 const CARD_SCENE := preload("res://scenes/card/card_scene_v2.tscn")
 const CardReadout := preload("res://scenes/battle/battle_card_readout.gd")
 const PixelSprite := preload("res://characters/pixel_sprite.gd")
+const SignatureSys := preload("res://autoload/enemy_signature_system.gd")
 const BattleDots := preload("res://scenes/battle/battle_dots.gd")
 const _PixelFx := preload("res://scenes/vfx/pixel_fx.gd")
 const _PIXEL_PASS_SHADER := preload("res://assets/shaders/pixel_pass.gdshader")
@@ -48,6 +49,7 @@ const SIDEBAR_X := 1620.0
 const SIDEBAR_Y := 80.0    # turn_queue (y 18~52) 아래, 캐릭터 패널 위
 const SIDEBAR_SLOT_VSPACE := 100.0  # row 간 거리 — 인텐트 칩(이름 위 32px)이 윗줄 상태 아이콘과 겹치지 않게
 const SIDEBAR_SLOT_HSPACE := 230.0  # col 간 거리 (hp_bar 폭 211 + 19px gap)
+const SIDEBAR_EDGE_PAD := 8.0  # 목록의 상태 줄이 화면 오른쪽 끝에서 띄우는 거리
 const SIDEBAR_SLOTS_PER_ROW := 3   # 위쪽/아래쪽 각 3 슬롯, 우측부터 채움
 var _enemy_sidebar_tween: Tween = null
 const TOKEN_TILE_W := 111
@@ -187,13 +189,18 @@ const STATUS_INTERNAL_KEYS := [
 ]
 
 func _trf(key: String, args) -> String:
-	if key in ["signature.greek.desc", "signature.daoist.desc", "battle.signature.hubris.desc", "battle.signature.yin_yang.desc"] and preload("res://resources/balance/combat_scale.gd").enabled():
-		key += ".small"
+	var sig := SignatureSys.sig_of(key)
+	if sig != "":
+		key = SignatureSys.desc_key(sig)
 	if key == "synergy.napoleon_yi.desc" and preload("res://resources/balance/combat_scale.gd").enabled():
 		key = "synergy.napoleon_yi.small.desc"
 	var s := tr(key)
 	if "%d" in s or "%s" in s or "%f" in s:
-		return s % args
+		s = s % args
+		# 몬스터 장치 문구는 "%d을"처럼 조사를 하나로 적어 둔다. 한국어에서는 채운 숫자에 맞게 고친다 (카드 설명과 같은 규칙).
+		if key.begins_with("mech.") and TranslationServer.get_locale().begins_with("ko"):
+			s = EffectResource.fix_korean_number_particles(s)
+		return s
 	return s.replace("%%", "%")
 
 # damage_type 영어 키 → i18n 번역. 미등록 dtype 은 raw 영어 fallback.
@@ -210,35 +217,14 @@ func _i18n_status_kw(status_type: String) -> String:
 
 # 신화 시그니처 desc 의 %s placeholder 에 들어갈 번역된 키워드 args 배열.
 # signature.X.desc 가 동적 합성 형식으로 변경 (Attack/Vulnerable 등 raw 영어 제거).
+# 값은 enemy_signature_system.gd 가 정한다.
 func _signature_desc_args(mythology: String) -> Array:
-	match mythology:
-		"greek":
-			return [BattleManager._combat_literal(25), tr("status.strength.name"), BattleManager._combat_literal(2)]
-		"norse":
-			return [tr("status.strength.name")]
-		"egyptian":
-			return [tr("keyword.attack"), tr("status.vulnerable.name")]
-		"daoist":
-			return [tr("status.strength.name"), tr("keyword.block"), BattleManager._combat_literal(15)]
-		"japanese":
-			return [tr("keyword.block"), BattleManager._combat_literal(20)]
-		_:
-			return []  # buddhist 등 raw 키워드 없는 desc
+	return SignatureSys.desc_args(mythology)
 
 # battle.signature.X.desc 키 → placeholder args.
 # 시그니처 보스 emoji 아이콘 / 활성 시너지 tooltip 에 사용.
 func _battle_sig_desc_args(desc_key: String) -> Array:
 	match desc_key:
-		"battle.signature.hubris.desc":
-			return [BattleManager._combat_literal(25), tr("status.strength.name"), BattleManager._combat_literal(2)]
-		"battle.signature.ragnarok.desc":
-			return [tr("status.strength.name")]
-		"battle.signature.egyptian_curse.desc":
-			return [tr("status.vulnerable.name")]
-		"battle.signature.yin_yang.desc":
-			return [tr("status.strength.name"), tr("keyword.block"), BattleManager._combat_literal(15)]
-		"battle.signature.kekkai.desc":
-			return [tr("keyword.block"), BattleManager._combat_literal(20)]
 		"synergy.yi_cleopatra.desc", "synergy.joan_yi.desc", "synergy.joan_genghis.desc":
 			return [BattleManager._combat_literal(30)]
 		"synergy.joan_cleopatra.desc":
@@ -248,7 +234,7 @@ func _battle_sig_desc_args(desc_key: String) -> Array:
 		"synergy.genghis_cleopatra.desc":
 			return [BattleManager._combat_literal(5)]
 		_:
-			return []  # battle.signature.karma.desc 및 일반 synergy desc
+			return SignatureSys.desc_args(SignatureSys.sig_of(desc_key))  # 시그니처가 아니면 빈 배열
 
 func _ready() -> void:
 	var profile_started := Time.get_ticks_usec()
@@ -1154,6 +1140,8 @@ func _connect_signals() -> void:
 	BattleManager.morale_changed.connect(_on_morale_changed)
 	BattleManager.active_powers_changed.connect(_on_active_powers_changed)
 	BattleManager.enemy_counter_changed.connect(_on_enemy_counter_changed)
+	BattleManager.mech_changed.connect(_on_mech_changed)
+	BattleManager.mech_toast.connect(_on_mech_toast)
 	BattleManager.card_pick_requested.connect(_on_card_pick_requested)
 	BattleManager.boss_phase_changed.connect(_on_boss_phase_changed)
 	BattleManager.enemy_spawned.connect(_on_enemy_spawned)
@@ -1243,6 +1231,14 @@ func _on_signature_fired(enemy_index: int, signature_name: String, target_hero_i
 	_signatures_shown_this_turn[signature_name] = true
 	# 토스트 라벨 (화면 중앙 페이드)
 	var color: Color = SIGNATURE_COLORS.get(signature_name, Color(1.0, 0.85, 0.3))
+	_show_center_toast(tr("battle.signature.%s.toast" % signature_name), color, IconUtils.get_signature_icon(signature_name), _signature_gradient(signature_name))
+	# 적 위치에 색상 플래시 (시그니처 색상)
+	_burst_signature_at_enemy(enemy_index, color)
+	# 신화별 cinematic VFX spawn
+	_spawn_signature_vfx(enemy_index, signature_name, target_hero_id)
+
+# 화면 가운데 알림 한 줄 — 신화 시그니처와 몬스터 장치가 같이 쓴다. 떴다가 스스로 사라진다.
+func _show_center_toast(text: String, color: Color, icon_tex: Texture2D, icon_grad: Array) -> Control:
 	# 아이콘 + 텍스트 HBox (modulate 가 자식에 전파되어 색·페이드 일괄 적용)
 	var toast := HBoxContainer.new()
 	toast.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -1252,11 +1248,10 @@ func _on_signature_fired(enemy_index: int, signature_name: String, target_hero_i
 	toast.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	toast.position = Vector2(WINDOW_W / 2.0 - 200, TOAST_Y)
 	toast.size = Vector2(400, 60)
-	var sig_tex: Texture2D = IconUtils.get_signature_icon(signature_name)
-	if sig_tex != null:
-		toast.add_child(_disc_icon(sig_tex, _signature_gradient(signature_name), 46))
+	if icon_tex != null:
+		toast.add_child(_disc_icon(icon_tex, icon_grad, 46))
 	var sig_lbl := Label.new()
-	sig_lbl.text = tr("battle.signature.%s.toast" % signature_name)
+	sig_lbl.text = text
 	sig_lbl.theme_type_variation = "TitleLabel"
 	sig_lbl.add_theme_font_size_override("font_size", 32)
 	sig_lbl.modulate = color  # 라벨은 시그니처 단색
@@ -1271,10 +1266,86 @@ func _on_signature_fired(enemy_index: int, signature_name: String, target_hero_i
 	tw.tween_interval(1.5)
 	tw.tween_property(toast, "modulate:a", 0.0, 0.525)
 	tw.tween_callback(toast.queue_free)
-	# 적 위치에 색상 플래시 (시그니처 색상)
-	_burst_signature_at_enemy(enemy_index, color)
-	# 신화별 cinematic VFX spawn
-	_spawn_signature_vfx(enemy_index, signature_name, target_hero_id)
+	return toast
+
+# ── 몬스터 장치 표시 (형식: resources/enemies/mechanics/README.md) ──
+
+func _on_mech_changed(target: String) -> void:
+	for i in range(_enemy_nodes.size()):
+		if target == "" or target == "enemy_%d" % i:
+			_update_enemy_ui(i)  # 상태 줄도 함께 다시 그린다
+	for hero_id: String in _hero_status_containers:
+		if target == "" or target == hero_id:
+			_refresh_status_icons_hero(hero_id)
+
+func _on_mech_toast(_enemy_index: int, text_key: String, args: Array, icon: String) -> void:
+	var color := Color(1.0, 0.85, 0.3)
+	var toast := _show_center_toast(_trf(text_key, args), color, _mech_icon(icon), [color.lightened(0.22), color.darkened(0.45)])
+	# 같은 순간에 여러 장치가 알리면 겹치지 않게 아래로 쌓는다.
+	toast.position.y += 52.0 * get_tree().get_nodes_in_group("mech_toast").size()
+	toast.add_to_group("mech_toast")
+
+# "status:vulnerable" / "intent:warning" / "signature:hubris" / "ui:clock" → 기존 아이콘. 빈 글자면 null.
+func _mech_icon(spec: String) -> Texture2D:
+	var name_part := spec.get_slice(":", 1)
+	match spec.get_slice(":", 0):
+		"status": return IconUtils.get_status_icon(name_part)
+		"intent": return IconUtils.get_intent_named(name_part)
+		"signature": return IconUtils.get_signature_icon(name_part)
+		"ui": return IconUtils.get_ui_icon(name_part)
+	return null
+
+# 장치 표시 한 칸 — 카드 카운터 칩과 같은 모양 (아이콘 20px + 짧은 글자 + 툴팁).
+func _make_readout_chip(r: Dictionary) -> Control:
+	var color: Color = r.get("color", SacredPalette.BONE_100)
+	var hbox := HBoxContainer.new()
+	hbox.set_meta("mech_readout", true)
+	hbox.add_theme_constant_override("separation", 1)
+	hbox.custom_minimum_size = Vector2(0, 20)
+	hbox.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	hbox.mouse_filter = Control.MOUSE_FILTER_STOP
+	if r.get("tip_key", "") != "":
+		SacredTheme.attach_tooltip(hbox, _trf(r["tip_key"], r.get("tip_args", [])))
+	var tex := _mech_icon(r.get("icon", ""))
+	if tex != null:
+		var icon := TextureRect.new()
+		icon.texture = tex
+		IconUtils.fit_icon(icon, 20.0)
+		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		icon.modulate = Color.WHITE if IconUtils.is_pixel_icon(tex) else color
+		icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		hbox.add_child(icon)
+	var text := str(r.get("text", ""))
+	if text != "":
+		var lbl := Label.new()
+		lbl.text = text
+		lbl.theme_type_variation = "EyebrowLabel"
+		_outline_hud_label(lbl, color)
+		lbl.add_theme_font_size_override("font_size", SacredTheme.FS_SMALL)
+		lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		lbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		if PixelSprite.enabled:
+			# 도트 글자는 테마 글꼴보다 넓다. 그려지는 너비만큼 자리를 잡아야 다음 칩에 가려지지 않는다.
+			# 배율 1 에서 첫 칸(20px)으로 그린다. 카메라가 확대하면 배율로 나눈 너비가 이보다 좁다.
+			var px: int = BattleDots.TIERS[0]
+			var locale := TranslationServer.get_locale()
+			lbl.custom_minimum_size.x = ceilf(BattleDots.PixelUi.font(px, locale).get_string_size(
+				text, HORIZONTAL_ALIGNMENT_LEFT, -1, BattleDots.PixelUi.snap_size(px, locale)).x)
+		hbox.add_child(lbl)
+		BattleDots.attach_text(lbl)
+	return hbox
+
+# 살아 있는 적의 회색 표시 (허물·잠듦). 값이 바뀔 때만 캐릭터에 알린다. 죽은 적은 사망 연출이 맡는다.
+func _apply_mech_gray(index: int, level: float) -> void:
+	var node = _enemy_char_nodes[index] if index < _enemy_char_nodes.size() else null
+	if not is_instance_valid(node) or not node.has_method("set_gray_level") or not BattleManager.is_enemy_alive(index):
+		return
+	if is_equal_approx(float(node.get_meta("mech_gray", 0.0)), level):
+		return
+	node.set_meta("mech_gray", level)
+	node.set_gray_level(level)
 
 # 적 SPECIAL 인텐트가 카드를 이번 전투 동안 exhaust 시켰을 때 — 토스트 알림
 func _on_cards_exhausted_by_enemy(card_names: Array) -> void:
@@ -1386,7 +1457,7 @@ func _on_enemy_spawned(enemy_index: int) -> void:
 		add_child(char_node)
 		# enemy_placeholder 에 enemy_name 전달 → 일러스트 로드 (set_enemy_id 가 _ready 후 호출되도록 add_child 이후)
 		if char_node.has_method("set_enemy_id"):
-			char_node.set_enemy_id(enemy.enemy_name)
+			char_node.set_enemy_id(enemy.art_id if enemy.art_id != "" else enemy.enemy_name)
 		char_node.set_meta("ground_shadow", sh_node)
 		_enemy_char_nodes[enemy_index] = char_node
 		_fit_slot_to_art(entry, char_node)
@@ -1597,7 +1668,7 @@ func _setup_enemies() -> void:
 			var sh_enemy := _add_ground_shadow(self, foot_pos, 90.0, 16.0, 0.45, int(slot_pos.y + SLOT_H) - 1)
 			add_child(char_node)
 			if char_node.has_method("set_enemy_id"):
-				char_node.set_enemy_id(enemy.enemy_name)
+				char_node.set_enemy_id(enemy.art_id if enemy.art_id != "" else enemy.enemy_name)
 			char_node.set_meta("ground_shadow", sh_enemy)
 			_enemy_char_nodes[i] = char_node
 			_fit_slot_to_art(entry, char_node)
@@ -1743,6 +1814,18 @@ func _update_enemy_ui(index: int) -> void:
 					var _ew_st: Dictionary = BattleManager.get_enemy_status(index)
 					counter_warn = _ew_st.get("charge_remaining", 0) > 0
 				var tip_parts: Array[String] = []
+				# 장치가 의도를 가렸으면 경고 칩 하나와 그 설명만 (충전 경고도 새어 나가지 않게)
+				for it in intents:
+					var info: Dictionary = BattleManager.mech_intent_info(index, it)
+					if bool(info.get("hidden", false)):
+						counter_warn = false
+						intents = []
+						tip_parts.append(_trf(info.get("tip_key", "mech.hidden_intent.tip"), info.get("tip_args", [])))
+						var veil := _make_icon_chip("warning", Color(0.75, 0.75, 0.75), 28)
+						veil.mouse_filter = Control.MOUSE_FILTER_STOP
+						SacredTheme.attach_tooltip(veil, tip_parts[0])
+						intent_box.add_child(veil)
+						break
 				for it in intents:
 					tip_parts.append(_format_intent_tooltip(index, it))
 				if counter_warn:
@@ -1815,6 +1898,9 @@ func _disc_icon(tex: Texture2D, grad: Array, sz: int) -> Control:
 func _make_intent_chip(enemy_index: int, intent: Resource) -> Control:
 	# 아이콘+숫자 칩 (이모지 라벨 대체). 색은 _intent_color 로 틴트, 숫자는 _intent_number.
 	var tex: Texture2D = IconUtils.get_intent_icon_for(intent)
+	var info: Dictionary = BattleManager.mech_intent_info(enemy_index, intent)
+	if info.get("icon", "") != "":
+		tex = _mech_icon(info["icon"])
 	var color: Color = _intent_color_for(intent)
 	var tip: String = _format_intent_tooltip(enemy_index, intent)
 	if tex == null:
@@ -1858,6 +1944,9 @@ func _make_icon_chip(icon_name: String, color: Color, sz: int, grad: Array = [])
 
 # 인텐트 칩에 표시할 숫자 (없으면 -1). 수치는 라벨에, 설명은 툴팁에.
 func _intent_number(enemy_index: int, intent: Resource) -> int:
+	var info: Dictionary = BattleManager.mech_intent_info(enemy_index, intent)
+	if info.has("number"):
+		return int(info["number"])
 	match intent.action_type:
 		IntentRes.ActionType.ATTACK:
 			return BattleManager.get_intent_display_damage(enemy_index, intent)
@@ -1877,6 +1966,9 @@ func _intent_number(enemy_index: int, intent: Resource) -> int:
 func _format_intent_label(enemy_index: int, intent: Resource) -> String:
 	# intent 1개의 라벨 문자열 (이모지 또는 ATTACK 수치 포함).
 	# 가로 묶음 표시 (multi-intent) 와 단일 표시 양쪽에서 사용.
+	var info: Dictionary = BattleManager.mech_intent_info(enemy_index, intent)
+	if info.get("label_key", "") != "":
+		return _trf(info["label_key"], info.get("label_args", []))
 	match intent.action_type:
 		IntentRes.ActionType.ATTACK:
 			return _trf("battle.intent.attack", BattleManager.get_intent_display_damage(enemy_index, intent))
@@ -1911,8 +2003,11 @@ func _format_intent_label(enemy_index: int, intent: Resource) -> String:
 			return tr("battle.intent.special")
 		_:                                return "?"
 
-func _format_intent_tooltip(_enemy_index: int, intent: Resource) -> String:
+func _format_intent_tooltip(enemy_index: int, intent: Resource) -> String:
 	# 인텐트 hover 시 표시 — 수치는 인텐트 라벨에 이미 있으므로 툴팁은 키워드 이름만.
+	var info: Dictionary = BattleManager.mech_intent_info(enemy_index, intent)
+	if info.get("tip_key", "") != "":
+		return _trf(info["tip_key"], info.get("tip_args", []))
 	var v: int = intent.value
 	match intent.action_type:
 		IntentRes.ActionType.ATTACK:
@@ -4088,7 +4183,7 @@ func _on_synergy_counter_vfx(caster_hero_id: String, target_enemy_index: int, st
 	if beam == null:
 		return
 	_spawn_synergy_beam(beam, caster.global_position, enemy_node.global_position, status_type, _foot_pos(enemy_node),
-		func() -> void: BattleManager.apply_synergy_status_to_enemy(target_enemy_index, status_type, stacks))
+		func() -> void: BattleManager.apply_synergy_status_to_enemy(target_enemy_index, status_type, stacks, caster_hero_id))
 
 # 시너지 생명 흡수 VFX — 적 위치에서 각 아군에게 빔 (신의 원정/성스러운 독).
 # 각 빔의 임팩트 시점에 해당 영웅 회복 적용 → 회복 폰트가 흡수 임팩트에 동기.
@@ -4986,6 +5081,10 @@ func _apply_enemy_sidebar_to_entry(entry: Dictionary, slot_idx: int) -> void:
 		var base_pos: Vector2 = bp[key]
 		# sidebar 에서 node 위치 = sidebar_panel + (node.base - panel.base)
 		var sb_screen: Vector2 = sidebar_panel_screen + (base_pos - panel_base)
+		if key == "status_box":
+			# 칩이 많으면 상태 줄이 화면 오른쪽 밖으로 나간다. 넘친 만큼만 왼쪽으로 당긴다 (목록에서는 화면 배율 1 로 그려진다).
+			# 칩은 줄의 왼쪽부터 놓인다. 줄의 size 는 한번 늘면 줄지 않으니 칩이 실제로 차지하는 너비로 잰다.
+			sb_screen.x = minf(sb_screen.x, maxf(0.0, WINDOW_W - SIDEBAR_EDGE_PAD - node.get_combined_minimum_size().x))
 		var sb_self: Vector2 = _screen_to_self(sb_screen)
 		node.position = base_pos.lerp(sb_self, t)
 		# sig_icon 만 scale 1.0 (작은 Label hover hit area 보존). 나머지는 sidebar 시 1.0.
@@ -5857,6 +5956,11 @@ func _make_status_label(key: String, val: int, status: Dictionary) -> Control:
 	fallback_lbl.mouse_filter = Control.MOUSE_FILTER_STOP
 	return fallback_lbl
 
+# 장치가 상태 Dictionary 에 둔 내부 값(mech_…)은 아이콘으로 그리지 않는다.
+# 약점(weakness_…)은 hero_weakness 장치가 있으면 그 장치의 표시 칩이 대신 그린다.
+func _is_mech_status(key: String) -> bool:
+	return key.begins_with("mech_") or (key.begins_with("weakness_") and BattleManager.mech_has_global("hero_weakness"))
+
 func _refresh_status_icons_hero(hero_id: String) -> void:
 	var box: HBoxContainer = _hero_status_containers.get(hero_id)
 	if box == null:
@@ -5868,8 +5972,10 @@ func _refresh_status_icons_hero(hero_id: String) -> void:
 	var marked_by: Array = status.get("marked_by", [])
 	if marked_by.size() > 0:
 		box.add_child(_make_status_label("marked_by", marked_by.size(), status))
+	for r: Dictionary in BattleManager.mech_hero_readouts(hero_id):
+		box.add_child(_make_readout_chip(r))
 	for key in status:
-		if key in STATUS_INTERNAL_KEYS or key == "marked_by":
+		if key in STATUS_INTERNAL_KEYS or key == "marked_by" or _is_mech_status(key):
 			continue
 		# speed_bonus / speed_penalty — Array of {value, dur}. 합산값으로 label 생성
 		if key in ["speed_bonus", "speed_penalty"] and typeof(status[key]) == TYPE_ARRAY:
@@ -5919,6 +6025,11 @@ func _refresh_status_icons_enemy(index: int) -> void:
 		lbl.modulate = Color(1.0, 0.75, 0.3)
 		hbox.add_child(lbl)
 		box.add_child(hbox)
+	var gray: float = 0.0
+	for r: Dictionary in BattleManager.mech_enemy_readouts(index):
+		box.add_child(_make_readout_chip(r))
+		gray = maxf(gray, float(r.get("gray", 0.0)))
+	_apply_mech_gray(index, gray)
 	var status: Dictionary = BattleManager.get_enemy_status(index)
 	# dynamic_resistance — current_weakness 가 설정된 적은 이번 턴 통하는 약점 속성 표시
 	var cur_weak: String = status.get("current_weakness", "")
@@ -5945,7 +6056,7 @@ func _refresh_status_icons_enemy(index: int) -> void:
 	if marked_by_arr.size() > 0:
 		box.add_child(_make_status_label("marked_by", marked_by_arr.size(), status))
 	for key in status:
-		if key in STATUS_INTERNAL_KEYS or key == "marked_by":
+		if key in STATUS_INTERNAL_KEYS or key == "marked_by" or _is_mech_status(key):
 			continue
 		# speed_bonus / speed_penalty — Array 합산
 		if key in ["speed_bonus", "speed_penalty"] and typeof(status[key]) == TYPE_ARRAY:

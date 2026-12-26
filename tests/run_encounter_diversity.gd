@@ -43,7 +43,7 @@ func _run() -> void:
 	_check(summary.new.normal_consecutive == 0 and summary.new.elite_consecutive == 0, "authored pools never repeat consecutive same-kind encounters")
 	_check(summary.new.normal_repeats < summary.old.normal_repeats, "normal repeated packs decrease versus old policy")
 	_check(summary.new.elite_repeats < summary.old.elite_repeats, "elite repeated packs decrease versus old policy")
-	_check(checks.size() == 59, "all mandatory rule and real-save checks executed")
+	_check(checks.size() == 61, "all mandatory rule and real-save checks executed")
 	var sources := {}
 	for path in ["autoload/game_manager.gd", "autoload/map_generator.gd", "autoload/save_manager.gd", "resources/map_node_resource.gd", "tests/run_encounter_diversity.gd"]:
 		sources[path] = FileAccess.get_sha256("res://" + path)
@@ -99,6 +99,22 @@ func _unit_checks() -> void:
 		_check(solo.slice(gm.SOLO_ENCOUNTER_STAGES).all(func(w: float) -> bool: return w == 0.0) and solo.any(func(w: float) -> bool: return w > 0.0),
 			"solo hero never meets the hard packs on floor %d" % floor_idx)
 	_check(gm._solo_encounter_weights(gm._normal_encounter_weights(10, 0)) == gm._normal_encounter_weights(10, 0), "early floors are unchanged for a solo hero")
+	var base: Array = range(10).map(func(i: int) -> Array: return ["base%d" % i])
+	var extra: Array = range(10).map(func(i: int) -> Dictionary: return {"stage": i + 1, "pack": ["variant%d" % i]})
+	var outside := 0
+	var solo_hard := 0
+	var solo_variants := 0
+	for floor_idx in range(13):
+		var full: Array[float] = gm._normal_encounter_weights(10, floor_idx)
+		var alone: Array[float] = gm._solo_encounter_weights(full)
+		for _i in range(100):
+			if full[int(gm._pick_weighted_encounter(base, floor_idx, "normal:test", extra)[0].right(1))] <= 0.0:
+				outside += 1
+			var met: String = gm._pick_fresh_stage(base, extra, alone, "normal:alone")[0]
+			solo_variants += int(met.begins_with("variant"))
+			solo_hard += int(int(met.right(1)) >= gm.SOLO_ENCOUNTER_STAGES)
+	_check(outside == 0, "variants never leave the difficulty window of their stage")
+	_check(solo_hard == 0 and solo_variants > 0, "solo hero meets variants only up to the solo stage limit")
 	gm.reset()
 	gm.act_mythologies = ["egyptian", "greek", "norse"]
 	for _i in range(2):
@@ -183,6 +199,7 @@ func _sample_paths() -> Array:
 	var rows: Array = []
 	for myth in Catalog.MYTH_ORDER:
 		var encounters: Array = registry[myth].normals.encounters()
+		var variants: Array = registry[myth].normals.encounter_variants()
 		for act in [1, 2, 3]:
 			var elite_names: Array = registry[myth].acts[act - 1].elites()
 			for seed_value in range(100):
@@ -196,13 +213,13 @@ func _sample_paths() -> Array:
 						gm.encounter_counts.clear()
 						gm.encounter_species_counts.clear()
 						gm.last_encounters.clear()
-						row.arms[arm] = _sample_arm(gm, path, encounters, elite_names, myth, arm)
+						row.arms[arm] = _sample_arm(gm, path, encounters, variants, elite_names, myth, arm)
 					rows.append(row)
 		print("Encounter paths completed: " + myth)
 	gm.free()
 	return rows
 
-func _sample_arm(gm: Node, path: Array, packs: Array, elite_names: Array, myth: String, arm: String) -> Dictionary:
+func _sample_arm(gm: Node, path: Array, packs: Array, variants: Array, elite_names: Array, myth: String, arm: String) -> Dictionary:
 	var result := {"normals": 0, "normal_repeats": 0, "normal_consecutive": 0, "species_repeats": 0, "species_visits": 0, "elites": 0, "elite_repeats": 0, "elite_consecutive": 0, "band_violations": 0, "normal_index_sum": 0, "sequence": []}
 	var seen := {}
 	var species := {}
@@ -213,7 +230,7 @@ func _sample_arm(gm: Node, path: Array, packs: Array, elite_names: Array, myth: 
 		if node.room_type == Room.RoomType.BATTLE:
 			kind = "normal"
 			if arm == "new":
-				chosen = gm._pick_weighted_encounter(packs, node.floor_num, "normal:" + myth)
+				chosen = gm._pick_weighted_encounter(packs, node.floor_num, "normal:" + myth, variants)
 			else:
 				var weights: Array[float] = gm._normal_encounter_weights(packs.size(), node.floor_num)
 				if arm == "old":
@@ -223,6 +240,8 @@ func _sample_arm(gm: Node, path: Array, packs: Array, elite_names: Array, myth: 
 						weights.append(maxf(0.0, 4.0 - absf(i - target)))
 				chosen = gm._weighted_pick(packs, weights)
 			var index: int = packs.find(chosen)
+			if index < 0:
+				index = int(variants.filter(func(v: Dictionary) -> bool: return v["pack"] == chosen)[0]["stage"]) - 1
 			result.normal_index_sum += index
 			result.normals += 1
 			if gm._normal_encounter_weights(packs.size(), node.floor_num)[index] <= 0.0:

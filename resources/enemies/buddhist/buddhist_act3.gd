@@ -133,17 +133,24 @@ static func acalanatha(scene: PackedScene) -> Resource:
 	var p2i6 := IntentRes.new()
 	p2i6.action_type = IntentRes.ActionType.DEBUFF; p2i6.value = 50; p2i6.status_type = "poison"
 	p2i6.target = IntentRes.TargetType.RANDOM
-	# acalanatha (부동명왕, 진노의 명왕) — 분노의 저주: 페이즈 1,2 에서 INFLICT_WEAKNESS weakness_holy.
-	var p1i_curse := IntentRes.new()
-	p1i_curse.action_type = IntentRes.ActionType.INFLICT_WEAKNESS; p1i_curse.value = 3; p1i_curse.status_type = "weakness_holy"
-	p1i_curse.target = IntentRes.TargetType.ALL; p1i_curse.play_animation = "debuff"
-	var p2i_curse := IntentRes.new()
-	p2i_curse.action_type = IntentRes.ActionType.INFLICT_WEAKNESS; p2i_curse.value = 3; p2i_curse.status_type = "weakness_holy"
-	p2i_curse.target = IntentRes.TargetType.ALL; p2i_curse.play_animation = "debuff"
+	# 진노의 불: 페이즈 1·2 에서 신성 화염 약점을 걸고, 다음 공격을 신성 화염으로 바꿔 친다.
+	var p1i_weak := IntentRes.new()
+	p1i_weak.action_type = IntentRes.ActionType.SPECIAL; p1i_weak.value = 3; p1i_weak.status_type = "mech:hero_weakness:inflict:holy_fire"
+	p1i_weak.target = IntentRes.TargetType.ALL; p1i_weak.play_animation = "debuff"
+	var p1i_shift := IntentRes.new()
+	p1i_shift.action_type = IntentRes.ActionType.SPECIAL; p1i_shift.value = 1; p1i_shift.status_type = "mech:hero_weakness:shift:holy_fire"
+	p1i_shift.play_animation = "buff"
+	var p2i_weak := IntentRes.new()
+	p2i_weak.action_type = IntentRes.ActionType.SPECIAL; p2i_weak.value = 3; p2i_weak.status_type = "mech:hero_weakness:inflict:holy_fire"
+	p2i_weak.target = IntentRes.TargetType.ALL; p2i_weak.play_animation = "debuff"
+	var p2i_shift := IntentRes.new()
+	p2i_shift.action_type = IntentRes.ActionType.SPECIAL; p2i_shift.value = 1; p2i_shift.status_type = "mech:hero_weakness:shift:holy_fire"
+	p2i_shift.play_animation = "buff"
+	e.mechanics.append({"id": "hero_weakness"})
 	e.phase_patterns = [
 		[p0i1, p0i2, p0i3, p0i4, p0i5, p0i6],
-		[p1i_curse, p1i1, p1i2, p1i3, p1i4, p1i5],
-		[p2i_curse, p2i1, p2i2, p2i3, p2i4, p2i5, p2i6]
+		[p1i_weak, p1i_shift, p1i2, p1i1, p1i4, p1i3, p1i5],
+		[p2i_weak, p2i_shift, p2i1, p2i2, p2i3, p2i4, p2i5, p2i6]
 	]
 	e.intent_pattern = e.phase_patterns[0]
 	e.charm_resistance = 20

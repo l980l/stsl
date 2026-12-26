@@ -12,7 +12,7 @@ static func iwato_guardian(scene: PackedScene) -> Resource:
 	var i1 := IntentRes.new()
 	i1.action_type = IntentRes.ActionType.BUFF; i1.value = 70; i1.status_type = "block"
 	var i2 := IntentRes.new()
-	i2.action_type = IntentRes.ActionType.ATTACK; i2.value = 170; i2.target = IntentRes.TargetType.RANDOM; i2.damage_type = "holy_slash"
+	i2.action_type = IntentRes.ActionType.ATTACK; i2.value = 170; i2.target = IntentRes.TargetType.ALL; i2.damage_type = "holy_slash"
 	var i3 := IntentRes.new()
 	i3.action_type = IntentRes.ActionType.BUFF; i3.value = 50; i3.status_type = "block"
 	var i4 := IntentRes.new()
@@ -119,22 +119,27 @@ static func yamata_no_orochi(scene: PackedScene) -> Resource:
 	var p2i5 := IntentRes.new()
 	p2i5.action_type = IntentRes.ActionType.BUFF; p2i5.value = 3; p2i5.status_type = "strength"
 	# yamata_no_orochi (8 머리 뱀) — turn_modes [head1, head2, head3] 3-mode 순환 (8 머리 추상).
-	# 각 모드 다른 공격 의미. + INFLICT_WEAKNESS weakness_fire (스사노오 전설 — 화살 약점).
 	e.turn_modes = ["head1", "head2", "head3"]
 	var p1i_switch := IntentRes.new()
 	p1i_switch.action_type = IntentRes.ActionType.FORM_SWITCH; p1i_switch.play_animation = "buff"
 	var p2i_switch := IntentRes.new()
 	p2i_switch.action_type = IntentRes.ActionType.FORM_SWITCH; p2i_switch.play_animation = "buff"
-	var p2i_curse := IntentRes.new()
-	p2i_curse.action_type = IntentRes.ActionType.INFLICT_WEAKNESS; p2i_curse.value = 3; p2i_curse.status_type = "weakness_fire"
-	p2i_curse.target = IntentRes.TargetType.ALL; p2i_curse.play_animation = "debuff"
+	# 불뿜기: 페이즈 2 에서 화염 약점을 걸고, 다음 공격을 화염으로 바꿔 친다.
+	var p2i_weak := IntentRes.new()
+	p2i_weak.action_type = IntentRes.ActionType.SPECIAL; p2i_weak.value = 3; p2i_weak.status_type = "mech:hero_weakness:inflict:fire"
+	p2i_weak.target = IntentRes.TargetType.ALL; p2i_weak.play_animation = "debuff"
+	var p2i_shift := IntentRes.new()
+	p2i_shift.action_type = IntentRes.ActionType.SPECIAL; p2i_shift.value = 1; p2i_shift.status_type = "mech:hero_weakness:shift:fire"
+	p2i_shift.play_animation = "buff"
+	e.mechanics.append({"id": "hero_weakness"})
 	e.phase_patterns = [
 		[p0i1, p0i2, p0i3, p0i4, p0i5],
 		[p1i_switch, p1i1, p1i2, p1i3, p1i4, p1i5],
-		[p2i_switch, p2i_curse, p2i1, p2i2, p2i3, p2i4, p2i5]
+		[p2i_switch, p2i_weak, p2i_shift, p2i1, p2i2, p2i3, p2i4, p2i5]
 	]
 	e.intent_pattern = e.phase_patterns[0]
 	e.charm_resistance = 20
+	Counters.boss_attacks(e, 1.0, 2.3, 1.0)
 	return e
 
 static func elites() -> Array:

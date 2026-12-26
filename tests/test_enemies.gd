@@ -145,10 +145,10 @@ func test_minotaur_pattern() -> void:
 	print("[TestEnemies] test_minotaur_pattern")
 	var gm := _make_gm()
 	var m: Resource = GreekAct1.minotaur(_make_dummy_scene())
-	# 엘리트 상성(elite_counter_design.md): 병사 2명 지우기가 세 번째에 끼고, 공격은 1막 배율 3.5배.
+	# 엘리트 상성(elite_counter_design.md): 병사 2명 지우기가 세 번째에 끼고, 공격은 이 엘리트만 2.8배.
 	_assert(m.intent_pattern.size() == 4, "미노타우로스 패턴 4개 (병사 지우기 포함)")
 	_assert(m.intent_pattern[2].action_type == IntentRes.ActionType.DISPEL and m.intent_pattern[2].status_type == "tokens" and m.intent_pattern[2].value == 2, "미노타우로스 세 번째 = 병사 2명 지우기")
-	_assert(m.intent_pattern[3].value == 910, "미노타우로스 네 번째 공격 260 × 3.5 = 910")
+	_assert(m.intent_pattern[3].value == 728, "미노타우로스 네 번째 공격 260 × 2.8 = 728")
 
 func test_medusa_pattern_and_status_type() -> void:
 	print("[TestEnemies] test_medusa_pattern_and_status_type")
@@ -624,7 +624,7 @@ func test_buddhist_normals_shape() -> void:
 	_assert(e1.intent_pattern.size() == 3, "야차 인텐트 3개")
 	var e2: Resource = M.vajrapani(scene)
 	_assert(e2.max_hp == 500, "금강역사 HP 500")
-	_assert(e2.intent_pattern.size() == 3, "금강역사 인텐트 3개")
+	_assert(e2.intent_pattern.size() == 2, "금강역사 인텐트 2개(공격·방어)")
 	var e3: Resource = M.garuda(scene)
 	_assert(e3.max_hp == 280, "가루다 HP 280")
 

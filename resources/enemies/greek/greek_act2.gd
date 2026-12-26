@@ -3,6 +3,7 @@
 const EnemyRes  = preload("res://resources/enemy_resource.gd")
 const IntentRes = preload("res://resources/intent_resource.gd")
 const Counters  = preload("res://resources/enemies/elite_counters.gd")
+const SleepyHeads = preload("res://resources/enemies/mechanics/sleepy_heads.gd")
 
 # ──── 엘리트 3종 ────
 
@@ -11,18 +12,16 @@ static func cerberus(scene: PackedScene) -> Resource:
 	e.grade = EnemyRes.Grade.ELITE
 	e.enemy_name = "enemy.greek.cerberus"; e.max_hp = 2000; e.character_scene = scene
 	e.mythology = "greek"
-	var i1 := IntentRes.new()
-	i1.action_type = IntentRes.ActionType.ATTACK; i1.value = 170; i1.target = IntentRes.TargetType.RANDOM; i1.damage_type = "bite_attack"
-	var i2 := IntentRes.new()
-	i2.action_type = IntentRes.ActionType.ATTACK; i2.value = 170; i2.target = IntentRes.TargetType.RANDOM; i2.damage_type = "bite_attack"
-	var i3 := IntentRes.new()
-	i3.action_type = IntentRes.ActionType.ATTACK; i3.value = 140; i3.target = IntentRes.TargetType.ALL; i3.damage_type = "fire"
-	var i4 := IntentRes.new()
-	i4.action_type = IntentRes.ActionType.BUFF; i4.value = 5; i4.status_type = "strength"
-	e.intent_pattern = [i1, i2, i3, i4]
+	# 물기: 한 차례에 머리 셋이 한 번씩. 스킬 카드를 낼 때마다 머리 하나가 잠든다 (sleepy_heads)
+	var breath := IntentRes.new()
+	breath.action_type = IntentRes.ActionType.ATTACK; breath.value = 140; breath.target = IntentRes.TargetType.ALL; breath.damage_type = "fire"
+	var rage := IntentRes.new()
+	rage.action_type = IntentRes.ActionType.BUFF; rage.value = 5; rage.status_type = "strength"
+	e.intent_pattern = [SleepyHeads.bite(60, 3), SleepyHeads.bite(60, 3), breath, rage]
 	# 상성: 학익진 견제 — 세 머리가 영웅마다 병사 3명을 삼킨다
 	Counters.insert(e, Counters.dispel("tokens", 3), 2)
 	Counters.harden(e, 2)
+	e.mechanics = [{"id": "sleepy_heads", "n_heads": 3, "n_per_head": 1, "n_max_asleep": 2}, {"id": "charge_break", "off": true}]
 	return e
 
 static func charon(scene: PackedScene) -> Resource:
@@ -43,6 +42,7 @@ static func charon(scene: PackedScene) -> Resource:
 	# 상성: 필사즉생 견제 — 죽음 가까운 영웅을 마킹하고 태운다
 	Counters.insert(e, Counters.execute_mark(), 1)
 	Counters.harden(e, 2)
+	e.mechanics.append({"id": "ferry_toll", "n_toll": 8, "n_turns": 6, "n_max": 40})
 	return e
 
 static func erinyes(scene: PackedScene) -> Resource:
@@ -125,6 +125,7 @@ static func hades(scene: PackedScene) -> Resource:
 	]
 	e.intent_pattern = e.phase_patterns[0]
 	e.charm_resistance = 20
+	Counters.boss_attacks(e, 1.4, 5.0)
 	return e
 
 # ──── API ────

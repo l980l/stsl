@@ -23,7 +23,7 @@ static func ares_hound(scene: PackedScene) -> Resource:
 	e.intent_pattern = [i1, i2, i3, i4]
 	# 상성: 약탈 견제 — 몸에 붙은 마킹을 물어뜯어 없앤다
 	Counters.insert(e, Counters.cleanse("cleanse_marks"), 2)
-	Counters.harden(e, 3)
+	Counters.harden(e, 3, 2.8)
 	return e
 
 static func poseidon_apostle(scene: PackedScene) -> Resource:
@@ -110,14 +110,8 @@ static func kronos(scene: PackedScene) -> Resource:
 	p2i2.action_type = IntentRes.ActionType.ATTACK; p2i2.value = 280; p2i2.target = IntentRes.TargetType.ALL; p2i2.damage_type = "holy_fire"
 	var p2i3 := IntentRes.new()
 	p2i3.action_type = IntentRes.ActionType.ATTACK; p2i3.value = 320; p2i3.target = IntentRes.TargetType.LOWEST_HP; p2i3.damage_type = "holy_arrow"
-	# kronos (시간의 신) — 시간의 변천: 페이즈 1, 2 에서 CHANGE_AFFINITY (신성 속성 동적 변경).
-	# 페이즈 2 진입 시 double_action 5 (Renoir Enrage 영감) — 가속화 시간.
-	e.phase_buffs = [[], [], [{"status": "double_action", "value": 5}]]
-	e.dynamic_affinity_pool = ["holy_strike", "holy_fire", "holy_arrow", "holy_slash"]
-	var p1i_aff := IntentRes.new()
-	p1i_aff.action_type = IntentRes.ActionType.CHANGE_AFFINITY; p1i_aff.play_animation = "buff"
-	var p2i_aff := IntentRes.new()
-	p2i_aff.action_type = IntentRes.ActionType.CHANGE_AFFINITY; p2i_aff.play_animation = "buff"
+	# 페이즈 2 진입 시 double_action 3 (Renoir Enrage 영감) — 가속화 시간. phase_buffs 의 칸 번호는 떠나는 페이즈다.
+	e.phase_buffs = [[], [{"status": "double_action", "value": 3}]]
 	# 페이즈 2 — 시간 응집 차지업 (counter 가능): 2턴 후 280 ALL holy_fire + vulnerable 3 ALL
 	var p2_charge_atk := IntentRes.new()
 	p2_charge_atk.action_type = IntentRes.ActionType.ATTACK; p2_charge_atk.value = 280; p2_charge_atk.target = IntentRes.TargetType.ALL; p2_charge_atk.damage_type = "holy_fire"
@@ -127,10 +121,24 @@ static func kronos(scene: PackedScene) -> Resource:
 	var p2_charge := IntentRes.new()
 	p2_charge.action_type = IntentRes.ActionType.CHARGE_UP; p2_charge.charge_turns = 2; p2_charge.payoff_intents = [p2_charge_atk, p2_charge_dbf]
 	e.counter_window_intent = {"enabled": true}
+	# 시간의 낫: 페이즈 1·2 에서 신성 베기 약점을 걸고, 다음 공격을 신성 베기로 바꿔 친다.
+	var p1i_weak := IntentRes.new()
+	p1i_weak.action_type = IntentRes.ActionType.SPECIAL; p1i_weak.value = 3; p1i_weak.status_type = "mech:hero_weakness:inflict:holy_slash"
+	p1i_weak.target = IntentRes.TargetType.ALL; p1i_weak.play_animation = "debuff"
+	var p1i_shift := IntentRes.new()
+	p1i_shift.action_type = IntentRes.ActionType.SPECIAL; p1i_shift.value = 1; p1i_shift.status_type = "mech:hero_weakness:shift:holy_slash"
+	p1i_shift.play_animation = "buff"
+	var p2i_weak := IntentRes.new()
+	p2i_weak.action_type = IntentRes.ActionType.SPECIAL; p2i_weak.value = 3; p2i_weak.status_type = "mech:hero_weakness:inflict:holy_slash"
+	p2i_weak.target = IntentRes.TargetType.ALL; p2i_weak.play_animation = "debuff"
+	var p2i_shift := IntentRes.new()
+	p2i_shift.action_type = IntentRes.ActionType.SPECIAL; p2i_shift.value = 1; p2i_shift.status_type = "mech:hero_weakness:shift:holy_slash"
+	p2i_shift.play_animation = "buff"
+	e.mechanics.append({"id": "hero_weakness"})
 	e.phase_patterns = [
 		[p0i1, p0i2, p0i3, p0i4],
-		[p1i_aff, p1i1, p1i2, p1i3, p1i4],
-		[p2i_aff, p2i1, p2_charge, p2i2, p2i3]
+		[p1i_weak, p1i_shift, p1i4, p1i1, p1i2, p1i3],
+		[p2i_weak, p2i_shift, p2i3, p2i1, p2_charge, p2i2]
 	]
 	e.intent_pattern = e.phase_patterns[0]
 	# 카드 타입 카운터: 기술 카드 5장마다 영웅 전체에 취약 +2 부여

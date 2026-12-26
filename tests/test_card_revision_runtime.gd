@@ -18,7 +18,8 @@ func _check(ok: bool, label: String) -> void:
 		failed += 1
 		print("  FAIL: v3 " + label)
 
-func _battle(ids: Array = ["napoleon", "musashi"], enemy_count: int = 1):
+# signature: 신화 이름을 주면 적에게 그 신화의 시그니처 장치가 붙는다(붙는 때가 전투 준비라 미리 정해야 한다).
+func _battle(ids: Array = ["napoleon", "musashi"], enemy_count: int = 1, signature: String = ""):
 	var bm = BM.new()
 	bm.team_mgr = TM.new()
 	bm.deck_mgr = DM.new()
@@ -32,7 +33,8 @@ func _battle(ids: Array = ["napoleon", "musashi"], enemy_count: int = 1):
 	for _i in range(enemy_count):
 		var enemy = Enemy.new()
 		enemy.max_hp = 5000
-		enemy.signatures_enabled = false
+		enemy.mythology = signature
+		enemy.signatures_enabled = signature != ""
 		var intent = Intent.new()
 		intent.action_type = Intent.ActionType.ATTACK
 		intent.value = 100
@@ -79,38 +81,37 @@ func run_all() -> Dictionary:
 	_check(bm.team_mgr.get_current_hp("napoleon") == 925, "weak one affects next attack")
 	_check(bm._enemy_status[0].get("weak", 0) == 0, "weak expires after attack")
 	_free(bm)
-	bm = _battle(["napoleon"])
-	bm._enemies[0].mythology = "buddhist"
-	bm._enemies[0].signatures_enabled = true
+	bm = _battle(["napoleon"], 1, "buddhist")
 	bm._enemy_hp[0] = 1000
-	bm._deal_damage_to_enemy(0, 900)
+	bm._deal_damage_to_enemy(0, 900, "", false, "napoleon")
+	bm._current_actor_id = "hero:napoleon"
 	bm._apply_status_to_enemy(0, "poison", 100)
 	bm._tick_enemy_poison(0)
 	_check(bm.team_mgr.get_current_hp("napoleon") == 750, "poison death includes damage and karma hooks")
 	_free(bm)
 	# 인과응보는 이긴 전투를 뒤집지 않는다. 취약(받는 피해 1.5배)이어도 체력 1은 남는다.
-	bm = _battle(["napoleon", "musashi"])
-	bm._enemies[0].mythology = "buddhist"
-	bm._enemies[0].signatures_enabled = true
+	bm = _battle(["napoleon", "musashi"], 1, "buddhist")
 	var karma_lost := [false]
 	bm.battle_lost.connect(func() -> void: karma_lost[0] = true)
+	for id: String in ["napoleon", "musashi"]:
+		bm.team_mgr._hero_hp[id] = 300
 	bm._apply_status_to_hero("napoleon", "vulnerable", 3)
 	bm._hero_block["napoleon"] = 100
-	bm._deal_damage_to_enemy(0, 5000)
-	_check(not bm._enemy_alive[0], "karma test enemy dies from one hit")
+	bm._deal_damage_to_enemy(0, 2500, "", false, "napoleon")
+	bm._deal_damage_to_enemy(0, 2500, "", false, "musashi")
+	_check(not bm._enemy_alive[0], "karma test enemy dies")
 	_check(bm.team_mgr.get_current_hp("napoleon") == 1, "karma leaves a vulnerable hero at 1 hp")
 	_check(bm.team_mgr.get_current_hp("musashi") == 1, "karma leaves a normal hero at 1 hp")
 	_check(bm._hero_block.get("napoleon", 0) == 0, "karma spends block before health")
 	_check(bm.team_mgr.get_living_heroes().size() == 2 and not karma_lost[0], "karma never turns a won battle into a loss")
 	_free(bm)
 	# 체력이 넉넉하면 취약 배율은 그대로 붙는다 (바뀌지 않은 동작).
-	bm = _battle(["napoleon", "musashi"])
-	bm._enemies[0].mythology = "buddhist"
-	bm._enemies[0].signatures_enabled = true
+	bm = _battle(["napoleon", "musashi"], 1, "buddhist")
 	bm._enemy_hp[0] = 400
 	bm._apply_status_to_hero("napoleon", "vulnerable", 3)
-	bm._deal_damage_to_enemy(0, 400)
-	_check(bm.team_mgr.get_current_hp("napoleon") == 850, "karma still grows by half on a vulnerable hero")
-	_check(bm.team_mgr.get_current_hp("musashi") == 900, "karma returns a quarter of damage taken")
+	bm._deal_damage_to_enemy(0, 200, "", false, "napoleon")
+	bm._deal_damage_to_enemy(0, 200, "", false, "musashi")
+	_check(bm.team_mgr.get_current_hp("napoleon") == 925, "karma still grows by half on a vulnerable hero")
+	_check(bm.team_mgr.get_current_hp("musashi") == 950, "karma returns a quarter of the damage that hero dealt")
 	_free(bm)
 	return {"passed": passed, "failed": failed}

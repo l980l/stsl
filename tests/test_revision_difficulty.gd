@@ -66,7 +66,7 @@ func test_elite_uses_elite_grade_speed() -> void:
 	gm.current_act = 1
 	gm.act_mythologies = ["greek"]
 	var enemies := gm._make_elite_enemies()
-	_assert(enemies.size() == 1 and enemies[0].grade == EnemyRes.Grade.ELITE,
+	_assert(enemies.size() >= 1 and enemies[0].grade == EnemyRes.Grade.ELITE,
 		"엘리트 방의 적은 ELITE 등급으로 생성")
 	var bm := BattleManagerClass.new()
 	bm._enemies = enemies

@@ -179,6 +179,21 @@ func _build_tally(cx: float) -> void:
 		num.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		LabelUtils.fit_text(num, 24, 14, box_w)
 
+	# 카론에게 뱃삯을 잃었으면 집계 칸 아래에 한 줄로 알린다. 위의 획득 금화와 실제 잔액이 다른 까닭이다.
+	if GameManager.last_battle_toll > 0:
+		var toll := Label.new()
+		toll.name = "TollLine"
+		toll.text = tr("mech.ferry_toll.toast_lost") % GameManager.last_battle_toll
+		if TranslationServer.get_locale().begins_with("ko"):
+			toll.text = EffectResource.fix_korean_number_particles(toll.text)  # "15을" → "15를"
+		toll.add_theme_font_size_override("font_size", SacredTheme.FS_SMALL)
+		toll.add_theme_color_override("font_color", Color(1.0, 0.4, 0.4))
+		toll.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		toll.position = Vector2(start_x, 226.0 + box_h + 1.0)  # 칸 아래(288)와 진행 표시(314) 사이. 글자 줄 높이는 23
+		toll.size = Vector2(total_w, 23.0)
+		add_child(toll)
+		LabelUtils.fit_text(toll, SacredTheme.FS_SMALL, SacredTheme.FS_SMALL, total_w)
+
 func _build_section_header(sx: float, sw: float, cx: float) -> void:
 	var P := SacredPalette
 

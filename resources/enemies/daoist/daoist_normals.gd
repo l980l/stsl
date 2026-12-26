@@ -45,6 +45,7 @@ static func hermit_ghost(scene: PackedScene) -> Resource:
 	var i3 := IntentRes.new()
 	i3.action_type = IntentRes.ActionType.ATTACK; i3.value = 90; i3.target = IntentRes.TargetType.RANDOM; i3.damage_type = "slash"
 	e.intent_pattern = [i1, i2, i3]
+	e.mechanics.append({"id": "husk", "pct_revive": 50})
 	return e
 
 static func mountain_spirit(scene: PackedScene) -> Resource:
@@ -340,4 +341,12 @@ static func encounters() -> Array:
 		["fire_salamander", "iron_guard", "wind_sprite", "earth_dragon"],
 		["azure_guardian", "celestial_lion", "nine_tailed_spirit"],
 		["dragon_king_child", "immortal_warrior"],
+	]
+
+# 같은 단계(1~10)가 뽑혔을 때 encounters() 의 조합과 번갈아 나오는 조합. 한 단계에 하나까지, 혼자인 영웅은 6단계까지만 만난다.
+static func encounter_variants() -> Array:
+	return [
+		{"stage": 6, "pack": ["nine_tailed_spirit", "elder_hermit"]},
+		{"stage": 8, "pack": ["dao_disciple", "dao_disciple", "immortal_warrior"]},
+		{"stage": 9, "pack": ["dragon_king_child", "wind_sprite", "celestial_lion"]},
 	]

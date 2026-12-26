@@ -332,3 +332,11 @@ static func encounters() -> Array:
 		["jotun_soldier", "garmr", "nidhogg_scale"],
 		["frost_giant", "ragnarok_herald"],
 	]
+
+# 같은 단계(1~10)가 뽑혔을 때 encounters() 의 조합과 번갈아 나오는 조합. 한 단계에 하나까지, 혼자인 영웅은 6단계까지만 만난다.
+static func encounter_variants() -> Array:
+	return [
+		{"stage": 10, "pack": ["draugr", "berserker", "garmr"]},
+		{"stage": 8, "pack": ["ragnarok_herald", "raven_scout", "raven_scout"]},
+		{"stage": 7, "pack": ["frost_giant", "einherjar_ghost"]},
+	]

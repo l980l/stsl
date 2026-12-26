@@ -119,6 +119,7 @@ static func osiris(scene: PackedScene) -> Resource:
 		[p1_i1, p1_i_dispel, p1_i2, p1_i2b, p1_i3, p1_i4, p1_i4b, p1_i5, p1_i6],
 	]
 	e.charm_resistance = 20
+	Counters.boss_attacks(e, 1.4)
 	return e
 
 # ──── API ────

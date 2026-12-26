@@ -11,7 +11,7 @@ static func white_tiger(scene: PackedScene) -> Resource:
 	var i1 := IntentRes.new()
 	i1.action_type = IntentRes.ActionType.BUFF; i1.value = 3; i1.status_type = "strength"
 	var i2 := IntentRes.new()
-	i2.action_type = IntentRes.ActionType.ATTACK; i2.value = 180; i2.target = IntentRes.TargetType.RANDOM; i2.damage_type = "bite_attack"
+	i2.action_type = IntentRes.ActionType.ATTACK; i2.value = 140; i2.target = IntentRes.TargetType.RANDOM; i2.damage_type = "bite_attack"
 	var i3 := IntentRes.new()
 	i3.action_type = IntentRes.ActionType.ATTACK; i3.value = 160; i3.target = IntentRes.TargetType.RANDOM; i3.damage_type = "bite_attack"
 	var i4 := IntentRes.new()
@@ -114,8 +114,8 @@ static func jade_emperor(scene: PackedScene) -> Resource:
 	var p2i7 := IntentRes.new()
 	p2i7.action_type = IntentRes.ActionType.BUFF; p2i7.value = 3; p2i7.status_type = "strength"
 	# jade_emperor (옥황상제) — turn_modes [heaven, earth] FORM_SWITCH. 페이즈 1,2 천계/지상 모드 순환.
-	# dynamic_resistance_pool — 오행 면역 (Kunino Quad-Converge 영감, 매 enemy turn 1 속성만 통함).
-	e.dynamic_resistance_pool = ["holy_strike", "holy_arrow", "holy_fire", "holy_slash", "blunt"]
+	# weakness_cycle — 약점이 옥황상제의 차례마다 베기 → 사격 → 둔기 → 주술 순으로 돈다.
+	e.mechanics.append({"id": "weakness_cycle", "order": ["slash", "shot", "blunt", "hex"], "pct_off": 20, "stack_stance": false})
 	e.turn_modes = ["heaven", "earth"]
 	var p1i_switch := IntentRes.new()
 	p1i_switch.action_type = IntentRes.ActionType.FORM_SWITCH; p1i_switch.play_animation = "buff"
@@ -127,7 +127,8 @@ static func jade_emperor(scene: PackedScene) -> Resource:
 	var p2_charge := IntentRes.new()
 	p2_charge.action_type = IntentRes.ActionType.CHARGE_UP; p2_charge.charge_turns = 2; p2_charge.payoff_intents = [p2_charge_atk]
 	e.counter_window_intent = {"enabled": true}
-	# 페이즈 1·2 — 천계 군단 SUMMON (celestial_lion 2마리, 각 페이즈 1회)
+	# 페이즈 1·2 — 천계 군단 SUMMON (celestial_lion 2마리, 각 페이즈 1회). 불려 온 사자에는 음양을 붙이지 않는다.
+	e.set_meta("plain_summons", true)
 	var p1i_summon := IntentRes.new()
 	p1i_summon.action_type = IntentRes.ActionType.SUMMON; p1i_summon.value = 2; p1i_summon.status_type = "celestial_lion"
 	p1i_summon.play_animation = "buff"

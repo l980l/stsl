@@ -166,6 +166,13 @@ func set_dead_grayscale(duration: float = 0.6) -> void:
 		0.0, 1.0, duration
 	).set_ease(Tween.EASE_OUT)
 
+# 살아 있는 적의 회색 정도 (0 = 원색, 1 = 흑백) — 허물·잠든 상태처럼 되돌릴 수 있는 표시용.
+func set_gray_level(level: float) -> void:
+	if _flash_mat == null:
+		return
+	if _gray_tween and _gray_tween.is_valid(): _gray_tween.kill()
+	_flash_mat.set_shader_parameter("desat", clampf(level, 0.0, 1.0))
+
 func _build_animations() -> void:
 	var lib := AnimationLibrary.new()
 	lib.add_animation("idle", _make_idle())
