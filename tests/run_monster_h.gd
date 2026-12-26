@@ -431,6 +431,91 @@ func _test_chip_width() -> void:
 
 # ─── 영웅 확대 화면의 적 목록 ───
 
+func _screen_rect(scene: Node, node: Control, size: Vector2) -> Rect2:
+	var cam: Camera2D = scene._camera
+	return Rect2((node.position - cam.position) * cam.zoom + Vector2(scene.WINDOW_W, scene.WINDOW_H) * 0.5, size * node.scale * cam.zoom)
+
+func _list_enemies(scene: Node, count: int) -> void:
+	scene._sidebar_count = count
+	for i in range(count):
+		scene._enemy_nodes[i]["transition_t"] = 1.0
+		scene._enemy_nodes[i]["sidebar_slot_idx"] = i
+		scene._apply_enemy_sidebar_to_entry(scene._enemy_nodes[i], i)
+
+# 신화 문양은 행동 칩·HP 바·화면 맨 위 단추와 겹치지 않고, 목록은 유물 줄을 덮지 않는다.
+func _test_sig_icon(scene: Node, total: int) -> void:
+	var bm := root.get_node("BattleManager")
+	var relics: Array = load("res://resources/relic_catalog.gd").get_all_relics()
+	var before: Array = root.get_node("GameManager").relics.duplicate()
+	root.get_node("GameManager").relics.assign(relics.slice(0, 22 - bm.get_active_synergies().size()))
+	scene._refresh_hud()
+	for i in 3:
+		await process_frame
+	scene._cam_tween.kill()
+	scene._enemy_sidebar_tween.kill()
+	var icons: Array = scene._relic_container.get_children().filter(func(n: Node) -> bool: return not n.is_queued_for_deletion())
+	_same([icons.size(), icons[0].size.x], [22, 48.0], "유물 22개가 큰 그림으로 놓인다")
+	# 케르베로스(3번)는 세 번 때리고, 크로노스(4번)는 충전 중이라 양옆에 경고가 붙는다.
+	bm._enemy_phase[4] = 2
+	bm._enemy_intent_index[4] = 4
+	bm._enemy_status[4]["charge_remaining"] = 1
+	scene._update_enemy_ui(4)
+	await process_frame
+	var counts: Array = [3, 4].map(func(i: int) -> int: return scene._enemy_nodes[i]["intent_box"].get_child_count())
+	_same(counts, [3, 4], "케르베로스 칩 셋, 충전 중인 크로노스 칩 넷")
+	var cam: Camera2D = scene._camera
+	var bad: Array = []
+	for zoomed: bool in [false, true]:
+		cam.zoom = scene.CAM_ZOOM_HERO if zoomed else Vector2.ONE
+		for count in range(1, total + 1) if zoomed else [total]:
+			if zoomed:
+				_list_enemies(scene, count)
+			else:
+				for i in range(total):
+					scene._enemy_nodes[i]["transition_t"] = 0.0
+					scene._apply_enemy_sidebar_to_entry(scene._enemy_nodes[i], i)
+			for i in range(count):
+				var entry: Dictionary = scene._enemy_nodes[i]
+				var box: Control = entry["intent_box"]
+				var sig: Control = entry["sig_icon"]
+				var art: Control = sig.get_child(0)
+				var sig_rect := _screen_rect(scene, sig, sig.size)
+				sig_rect = Rect2(sig_rect.position + art.position * sig.scale * cam.zoom, art.size * sig.scale * cam.zoom)
+				var chips := Rect2(box.get_child(0).position, Vector2.ZERO)
+				for chip: Control in box.get_children():
+					chips = chips.merge(Rect2(chip.position, chip.size))
+				chips = Rect2(_screen_rect(scene, box, box.size).position + chips.position * box.scale * cam.zoom, chips.size * box.scale * cam.zoom)
+				var where := "%s 적 %d 중 %d번" % ["목록" if zoomed else "전장", count, i]
+				if chips.intersects(sig_rect):
+					bad.append("%s: 칩 끝 %.0f > 문양 %.0f" % [where, chips.end.x, sig_rect.position.x])
+				if sig_rect.intersects(_screen_rect(scene, entry["hp_bar"], entry["hp_bar"].size)):
+					bad.append("%s: 문양과 HP 바" % where)
+				if zoomed:
+					for icon: Control in icons:
+						if chips.intersects(icon.get_global_rect()) or _screen_rect(scene, entry["hp_bar"], entry["hp_bar"].size).intersects(icon.get_global_rect()):
+							bad.append("%s: 유물을 덮는다" % where)
+	_check(bad.is_empty(), "문양·칩·HP 바·유물 줄이 겹치지 않는다 %s" % [bad.slice(0, 4)])
+	# 키가 달라 이름표가 올라가는 양이 달라도, 확대 화면에 남는 적의 이름표는 맨 윗줄에 닿지 않는다.
+	var kept := 0
+	var high: Array = []
+	for hero_id: String in TRIO:
+		var hero_pos: Vector2 = scene._hero_char_nodes[hero_id].global_position
+		for slot in range(total):
+			for lift in range(0, 151, 2):
+				var top: Vector2 = scene._enemy_slot_pos(slot, total) - Vector2(0, lift)
+				var entry := {"base_positions": {"panel": top, "intent_box": top - Vector2(0, 9)}}
+				if scene._is_enemy_visible_after_zoom(entry, Vector2(top.x - 400.0, hero_pos.y)):
+					kept += 1
+					if (top.y - 9.0 - hero_pos.y) * scene.CAM_ZOOM_HERO.y + scene.WINDOW_H * 0.5 < 50.0:
+						high.append("%s 칸 %d 올림 %d" % [hero_id, slot, lift])
+	_check(kept > 0 and high.is_empty(), "확대 화면에 남는 적의 이름표가 책·설정 단추 아래에 있다 (남는 경우 %d) %s" % [kept, high.slice(0, 3)])
+	root.get_node("GameManager").relics.assign(before)
+	scene._refresh_hud()
+	bm._enemy_phase[4] = 0
+	bm._enemy_intent_index[4] = 0
+	bm._enemy_status[4].erase("charge_remaining")
+	scene._update_enemy_ui(4)
+
 # 적이 1~6이고 어느 영웅의 차례든 목록은 영웅의 이름·HP 를 가리지 않고, 옆 칸끼리도 겹치지 않는다.
 func _test_enemy_list() -> void:
 	var sm := root.get_node("SaveManager")
@@ -461,6 +546,7 @@ func _test_enemy_list() -> void:
 		_check(false, "적 여섯 전투가 영웅 차례까지 간다")
 		return
 	var scene: Node = current_scene
+	await _test_sig_icon(scene, pack.size())
 	for i in range(pack.size()):
 		for status: String in ["weak", "vulnerable", "strength"]:
 			bm._apply_status_to_enemy(i, status, 12)  # 상태 줄을 길게
@@ -470,8 +556,7 @@ func _test_enemy_list() -> void:
 	scene._enemy_sidebar_tween.kill()
 	var cam: Camera2D = scene._camera
 	cam.zoom = scene.CAM_ZOOM_HERO
-	var on_screen := func(node: Control, size: Vector2) -> Rect2:
-		return Rect2((node.position - cam.position) * cam.zoom + Vector2(scene.WINDOW_W, scene.WINDOW_H) * 0.5, size * node.scale * cam.zoom)
+	var on_screen := func(node: Control, size: Vector2) -> Rect2: return _screen_rect(scene, node, size)
 	var hits: Array = []
 	var crossed: Array = []
 	var left := INF
@@ -483,13 +568,10 @@ func _test_enemy_list() -> void:
 			for key: String in ["name_lbl", "hp_bar"]:
 				hero_rects.append(on_screen.call(entry[key], entry[key].size))
 		for count in range(1, pack.size() + 1):
-			scene._sidebar_count = count
+			_list_enemies(scene, count)
 			var rows: Array = []
 			for i in range(count):
 				var entry: Dictionary = scene._enemy_nodes[i]
-				entry["transition_t"] = 1.0
-				entry["sidebar_slot_idx"] = i
-				scene._apply_enemy_sidebar_to_entry(entry, i)
 				rows.append(on_screen.call(entry["status_box"], entry["status_box"].get_combined_minimum_size()))
 				longest = maxf(longest, rows[i].size.x)
 				for rect: Rect2 in [on_screen.call(entry["intent_box"], entry["intent_box"].size), on_screen.call(entry["hp_bar"], entry["hp_bar"].size), rows[i]]:
