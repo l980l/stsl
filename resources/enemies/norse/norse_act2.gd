@@ -33,19 +33,21 @@ static func norn(scene: PackedScene) -> Resource:
 	e.grade = EnemyRes.Grade.ELITE
 	e.enemy_name = "enemy.norse.norn"; e.max_hp = 1900; e.character_scene = scene
 	e.mythology = "norse"
+	# 선고(1차례)는 4차례 시작에 터진다. 취약은 그 전에 풀려 겹치지 않고, 약화는 선고를 깨는 마지막 라운드를 방해한다.
 	var i1 := IntentRes.new()
-	i1.action_type = IntentRes.ActionType.DEBUFF; i1.value = 2; i1.status_type = "weak"
-	i1.target = IntentRes.TargetType.ALL
+	i1.action_type = IntentRes.ActionType.SPECIAL; i1.status_type = "mech:doom"
 	var i2 := IntentRes.new()
 	i2.action_type = IntentRes.ActionType.DEBUFF; i2.value = 2; i2.status_type = "vulnerable"
 	i2.target = IntentRes.TargetType.ALL
 	var i3 := IntentRes.new()
-	i3.action_type = IntentRes.ActionType.ATTACK; i3.value = 170; i3.target = IntentRes.TargetType.RANDOM; i3.damage_type = "holy_blunt"
+	i3.action_type = IntentRes.ActionType.DEBUFF; i3.value = 2; i3.status_type = "weak"
+	i3.target = IntentRes.TargetType.ALL
 	var i4 := IntentRes.new()
-	i4.action_type = IntentRes.ActionType.BUFF; i4.value = 6; i4.status_type = "strength"
+	i4.action_type = IntentRes.ActionType.ATTACK; i4.value = 170; i4.target = IntentRes.TargetType.RANDOM; i4.damage_type = "holy_blunt"
 	e.intent_pattern = [i1, i2, i3, i4]
+	e.mechanics.append({"id": "doom", "n_turns": 3, "pct_doom": 130, "pct_break": 65})
 	# 상성: 저주 견제 — 운명은 저주를 받아들이지 않는다
-	Counters.insert(e, Counters.cleanse("cleanse_debuff"), 2)
+	Counters.insert(e, Counters.cleanse("cleanse_debuff"), 3)
 	Counters.harden(e, 2)
 	return e
 
@@ -70,7 +72,7 @@ static func vanir_elf(scene: PackedScene) -> Resource:
 	e.intent_pattern = e.phase_patterns[0]
 	# 상성: 몽골 기병 견제 — 화살비가 영웅마다 병사 3명을 쓸어 낸다
 	Counters.insert(e, Counters.dispel("tokens", 3), 2)
-	Counters.harden(e, 2)
+	Counters.harden(e, 2, 2.8)
 	return e
 
 # ──── 보스 ────
@@ -131,3 +133,7 @@ static func elites() -> Array:
 
 static func boss() -> String:
 	return "surtr"
+
+# 호위. 형식은 resources/enemies/escort_packs.gd
+static func escorts() -> Dictionary:
+	return {"troll_warrior": {"pack": ["runestone_golem"], "mech": {"id": "escort_brace", "amt_brace": 100, "n_stun": 1}}}

@@ -50,6 +50,9 @@ const EffRes   = preload("res://resources/effect_resource.gd")
 const IntentRes = preload("res://resources/intent_resource.gd")
 const RelicRes = preload("res://resources/relic_resource.gd")
 const ChoiceRes = preload("res://resources/event_choice_resource.gd")
+const Monsters = preload("res://resources/monster_catalog.gd")
+const EscortPacks = preload("res://resources/enemies/escort_packs.gd")
+const Mechanics = preload("res://autoload/enemy_mechanic_system.gd")
 
 func _init() -> void:
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(OUT_DIR))
@@ -292,7 +295,17 @@ func _generate_cards() -> void:
 # 적 도감
 # ─────────────────────────────────────────
 
+# 장치 행동(mech:<id>[:<동작>:<속성>])의 이름. 전투 밖이라 장치에 묻지 못하고 번역 키 규칙으로 찾는다.
+func _mech_intent_text(intent: Resource) -> String:
+	var parsed: Dictionary = Mechanics.parse_intent(intent)
+	for key: String in ["mech.%s.intent_%s" % [parsed["id"], parsed["arg"].get_slice(":", 0)], "mech.%s.intent" % parsed["id"]]:
+		if tr(key) != key:
+			return tr(key)
+	return parsed["id"]
+
 func _format_intent(intent: Resource) -> String:
+	if not Mechanics.parse_intent(intent).is_empty():
+		return "MECH %s (%s)" % [intent.status_type.trim_prefix(Mechanics.INTENT_PREFIX), _mech_intent_text(intent)]
 	var s: String = _action_type_name(intent.action_type)
 	if intent.value > 0:
 		s += " %d" % intent.value
@@ -325,6 +338,8 @@ func _enemy_section_md(enemy: Resource, act: int, category: String) -> String:
 			else:
 				threshold_str = "최종 페이즈"
 			s += "**Phase %d** (%s): %s\n\n" % [pi, threshold_str, _format_pattern(enemy.phase_patterns[pi])]
+	for mech: Dictionary in Monsters.mechanic_texts(enemy):
+		s += "**장치**: %s — %s\n\n" % [mech["name"], mech["desc"]]
 	return s
 
 func _enemy_csv_rows(enemy: Resource, act: int, category: String) -> Array:
@@ -345,11 +360,18 @@ func _enemy_csv_rows(enemy: Resource, act: int, category: String) -> Array:
 					_action_type_name(intent.action_type), intent.value,
 					_target_name(intent.target) if intent.action_type in [IntentRes.ActionType.ATTACK, IntentRes.ActionType.DEBUFF] else "",
 					intent.status_type, intent.condition])
+	for mech: Dictionary in Monsters.mechanic_texts(enemy):
+		rows.append([act, category, enemy.enemy_name, enemy.max_hp, "", "", "MECH", "", "", mech["id"], ""])
 	return rows
 
 func _gen_mythology(md: String, csv_rows: Array, act_num: int, title: String,
 		normals: Array, elites1: Array, boss1: Resource,
 		elites2: Array, boss2: Resource, elites3: Array, boss3: Resource) -> String:
+	for main: Resource in elites1 + [boss1] + elites2 + [boss2] + elites3 + [boss3]:
+		for act_mod: GDScript in Monsters._ACTS[main.mythology]:
+			var method: String = main.enemy_name.get_slice(".", 2)
+			if method in act_mod.elites() + [act_mod.boss()]:
+				EscortPacks.decorate(act_mod, method, main)
 	md += "## %s\n\n" % title
 	md += "### 일반 적\n\n"
 	for e in normals:
@@ -377,6 +399,35 @@ func _gen_mythology(md: String, csv_rows: Array, act_num: int, title: String,
 	md += _enemy_section_md(boss3, act_num + 2, "boss")
 	csv_rows.append_array(_enemy_csv_rows(boss3, act_num + 2, "boss"))
 	return md
+
+func _pack_names(myth: String, pack: Array) -> String:
+	return " + ".join(pack.map(func(factory: String) -> String: return tr("enemy.%s.%s" % [myth, factory])))
+
+func _variants_md() -> String:
+	var md := "## 조우 변형\n\n| 신화 | 단계 | 구성 |\n|---|---|---|\n"
+	for myth: String in Monsters.MYTH_ORDER:
+		for variant: Dictionary in Monsters._NORMALS[myth].encounter_variants():
+			md += "| %s | %d | %s |\n" % [myth, variant["stage"], _pack_names(myth, variant["pack"])]
+	return md + "\n"
+
+func _escorts_md() -> String:
+	var md := "## 호위\n\n영웅이 셋이면 전원, 둘이면 1마리(체력·공격 2/3), 혼자면 1마리(1/3)가 붙는다.\n\n"
+	md += "| 신화 | 막 | 본체 | 호위 | 보정 |\n|---|---|---|---|---|\n"
+	for myth: String in Monsters.MYTH_ORDER:
+		for act_mod: GDScript in Monsters._ACTS[myth]:
+			for main_name: String in act_mod.elites() + [act_mod.boss()]:
+				var s: Dictionary = EscortPacks.spec(act_mod, main_name)
+				if s.is_empty():
+					continue
+				var changes: Array = []
+				for entry: Array in [["main_hp", "본체 체력"], ["main_atk", "본체 공격"], ["escort_scale", "호위 체력·공격"]]:
+					if s.has(entry[0]):
+						changes.append("%s ×%s" % [entry[1], s[entry[0]]])
+				if s.has("heal"):
+					changes.append("호위 회복 %d" % s["heal"])
+				md += "| %s | %d | %s | %s | %s |\n" % [myth, Monsters._ACTS[myth].find(act_mod) + 1, tr("enemy.%s.%s" % [myth, main_name]),
+					_pack_names(myth, s["pack"]), "—" if changes.is_empty() else ", ".join(changes)]
+	return md + "\n"
 
 func _generate_enemies() -> void:
 	var md: String = "# 적 도감 (자동 생성)\n\n"
@@ -449,6 +500,7 @@ func _generate_enemies() -> void:
 		[JapaneseAct3.iwato_guardian(null), JapaneseAct3.susanoo_blade(null), JapaneseAct3.jorogumo(null)],
 		JapaneseAct3.yamata_no_orochi(null))
 
+	md += _variants_md() + _escorts_md()
 	_write_text("enemies.md", md)
 	_write_csv("enemies.csv", csv_rows)
 

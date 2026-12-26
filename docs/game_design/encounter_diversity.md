@@ -52,3 +52,13 @@ bash tools/run_live_balance_checks.sh run_small_number_live test_tutorial_integr
 - 최종 정본: `log/live-balance/STSL-tutorial-validation-live-IuYmlU/run_encounter_diversity.log`, `/Users/kimkwanhyeon/Library/Application Support/STSL-tutorial-validation-live-IuYmlU/encounter_diversity.json`. 경로/조우 원시 배열·개별 검사·소스29지문·commit+dirty를 저장했고29지문을 실제 파일과 대조했다.
 - 작은정수1672(`wXt0VZ`), 튜토리얼312/희생99(`iQ5tZ9`), 최종 전체 기존 단위 회귀4161(`YgpIRu`) 통과·실패0. 네 최종 실행의 SCRIPT ERROR/ERROR/WARNING0·`git diff --check` 통과. 실플레이 저장/설정/아트는 보존하고 Master무음/Dummy/격리 저장을 유지했다.
 - 평가하지 않은 것: 실전 체력 손실/승률·전체 캠페인경제·이벤트가 많은 경로의 최대반복·아트/행동패턴이 비슷한 다른ID의 체감 중복·재미 설문. 보스/몬스터 수치/기존 무리 구성을 변경하지 않았다. 커밋·푸시 없음.
+
+## 조우 변형 (2026-12-26, 사용자 결정 "이것들도 전부 적용하자")
+
+몬스터 평가 문서의 "함께라면 좋을 조합"을 기존 조우를 지우지 않고 **변형**으로 더했다. 신화마다 기본 조우 10개는 그대로다.
+
+- 변형은 각 신화 일반 적 파일의 `encounter_variants()`에 `{"stage": 단계, "pack": [...]}`로 적는다. 모두 20개다(그리스 3, 이집트 3, 북유럽 3, 불교 5, 도교 3, 일본 3).
+- 고르는 순서: 위 규칙대로 **단계를 먼저** 고른다(가중치·이력은 단계 기준 그대로). 그 단계에 변형이 있으면 기본 조우와 변형 가운데 하나를 고른다. 직전 조합이 아닌 것, 덜 나온 것, 덜 본 종의 순으로 고르고 동률만 무작위다.
+- 그래서 변형은 단계를 고르는 가중치를 바꾸지 않는다. 혼자일 때의 6단계 상한도 그대로 적용된다. 단계의 등장 횟수는 그 단계에 있는 조합들의 합으로 센다.
+- 변형이 있는 단계: 그리스 7·9·10, 이집트 6·8·10, 북유럽 7·8·10, 불교 6·7·8·9·10, 도교 6·8·9, 일본 7·8·10. 측정 뒤 9개를 옮긴 값이다. 변형을 더하거나 옮길 때는 같은 단계 기본 조우와 손실이 2%p(또는 30%) 넘게 차이 나지 않는지 잰다.
+- 확인: `bash tools/run_live_balance_checks.sh run_encounter_diversity`(62개), `run_monster_g`. 측정값과 조합 목록은 `docs/game_design/monster_review_2026-12-26.md` 7절과 12절에 있다.

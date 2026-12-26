@@ -23,6 +23,8 @@ static func vaisravana(scene: PackedScene) -> Resource:
 	e.charm_resistance = 20
 	# 상성: 무심 견제 — 수호 천왕이 받은 피해의 절반을 모아 되갚는다
 	Counters.insert(e, Counters.counter_prepare(50), 3)
+	# 거의 공격하지 않는 벽이라 인과응보를 크게 돌려준다(기본 25%)
+	e.mechanics.append({"id": "sig_buddhist", "pct_reflect": 80})
 	Counters.harden(e, 1)
 	return e
 

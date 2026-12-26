@@ -168,6 +168,7 @@ func test_ares_soldier_berserk_strength_on_phase() -> void:
 	var bm := _make_bm()
 	bm.team_mgr.add_hero(_make_hero("napoleon", 200))
 	var ares: Resource = GreekNormals.ares_soldier(null)
+	ares.signatures_enabled = false  # 큰 한 방에 붙는 휴브리스의 strength 를 섞지 않는다
 	bm.setup_battle([ares])
 	bm.start_player_turn()
 	# HP 380 → 180 (50% 이하 = 190) 도달 위해 200 데미지
@@ -324,19 +325,22 @@ func _make_signature_enemy(myth: String, hp: int = 100) -> Resource:
 	e.signatures_enabled = true
 	return e
 
-# 그리스 휴브리스 — 단일 25+ 피해 받음 → 다음 턴 strength +2
+# 그리스 휴브리스 — 한 번에 피해 150 이상(지금 수치 15) → 그 자리에서 strength +10, 전투마다 5번까지
 func test_signature_greek_hubris() -> void:
 	print("[TestEnemyMechanics] test_signature_greek_hubris")
 	var bm := _make_bm()
 	bm.team_mgr.add_hero(_make_hero("napoleon", 100))
-	var greek_enemy := _make_signature_enemy("greek", 200)
+	var greek_enemy := _make_signature_enemy("greek", 2000)
 	bm.setup_battle([greek_enemy])
 	bm.start_player_turn()
-	bm._deal_damage_to_enemy(0, 30)  # 25+ 임계 충족
-	_assert(bm._enemy_status[0].get("greek_hubris_pending", false), "휴브리스 pending 설정")
-	bm.end_player_turn()  # 적 턴 시작 → 시그니처 발동
-	_assert(bm._enemy_status[0].get("strength", 0) == 2, "다음 턴 strength +2 자동")
-	_assert(not bm._enemy_status[0].get("greek_hubris_pending", false), "pending 플래그 해제")
+	bm._deal_damage_to_enemy(0, 149, "", false, "napoleon")
+	_assert(bm._enemy_status[0].get("strength", 0) == 0, "문턱 아래 피해 149 → 휴브리스 미발동")
+	bm._deal_damage_to_enemy(0, 150, "", false, "napoleon")
+	_assert(bm._enemy_status[0].get("strength", 0) == 10, "피해 150 → 차례를 넘기지 않고 strength +10")
+	_assert(bm.mech_state(0, "sig_greek").get("n", 0) == 1, "발동 횟수 1")
+	for _i in range(5):
+		bm._deal_damage_to_enemy(0, 150, "", false, "napoleon")
+	_assert(bm._enemy_status[0].get("strength", 0) == 50, "전투마다 5번까지 → strength 50 에서 멈춤")
 
 # 북유럽 라그나로크 — HP 30% 미만 → 모든 적 strength +1 (1회)
 func test_signature_norse_ragnarok() -> void:
@@ -371,7 +375,7 @@ func test_signature_egyptian_curse_stack() -> void:
 	bm.end_player_turn()  # 적 ATTACK 발동
 	_assert(bm._hero_status["napoleon"].get("vulnerable", 0) >= 1, "이집트 ATTACK → vulnerable 자동 부여")
 
-# 불교 인과응보 — 사망 시 받은 누적 피해 25%를 ALL 영웅에 반환
+# 불교 인과응보 — 사망 시 피해를 준 영웅마다 그 영웅이 준 피해의 25%를 반환
 func test_signature_buddhist_karma() -> void:
 	print("[TestEnemyMechanics] test_signature_buddhist_karma")
 	var bm := _make_bm()
@@ -379,57 +383,76 @@ func test_signature_buddhist_karma() -> void:
 	var buddhist_enemy := _make_signature_enemy("buddhist", 100)
 	bm.setup_battle([buddhist_enemy])
 	bm.start_player_turn()
-	bm._deal_damage_to_enemy(0, 100)  # 즉사 — damage_taken = 100
+	bm._deal_damage_to_enemy(0, 100, "", false, "napoleon")  # 즉사
 	_assert(not bm._enemy_alive[0], "불교 적 사망")
 	# 25% 반환 = 25
 	_assert(bm.team_mgr.get_current_hp("napoleon") == 175, "인과응보 → napoleon HP 200 - 25 = 175")
+	# 둘이 나눠 때리면 각자 준 만큼만 돌려받는다.
+	bm = _make_bm()
+	bm.team_mgr.add_hero(_make_hero("napoleon", 200))
+	bm.team_mgr.add_hero(_make_hero("musashi", 200))
+	bm.setup_battle([_make_signature_enemy("buddhist", 200)])
+	bm._deal_damage_to_enemy(0, 120, "", false, "napoleon")
+	bm._deal_damage_to_enemy(0, 80, "", false, "musashi")
+	_assert(bm.team_mgr.get_current_hp("napoleon") == 170, "120 을 준 napoleon → 200 - 30 = 170")
+	_assert(bm.team_mgr.get_current_hp("musashi") == 180, "80 을 준 musashi → 200 - 20 = 180")
 
-# 도교 음양 — 매 턴 공격형(strength +1) ↔ 방어형(block +15) 자동 교대
+# 도교 음양 — 자기 차례가 끝날 때마다 음(받는 피해 절반) ↔ 양(주는 피해 1.5배)
 func test_signature_daoist_yin_yang() -> void:
 	print("[TestEnemyMechanics] test_signature_daoist_yin_yang")
 	var bm := _make_bm()
 	bm.team_mgr.add_hero(_make_hero("napoleon", 200))
-	var daoist := _make_signature_enemy("daoist", 200)
+	var daoist := _make_signature_enemy("daoist", 2000)
 	bm.setup_battle([daoist])
 	bm.start_player_turn()
-	bm.end_player_turn()  # 1번째 적 턴 — 공격형
-	_assert(bm._enemy_status[0].get("strength", 0) == 1, "1턴 공격형 → strength +1")
-	_assert(bm._enemy_status[0].get("daoist_stance", -1) == 1, "다음 자세 = 방어형")
-	bm.end_player_turn()  # 2번째 적 턴 — 방어형
-	_assert(bm._enemy_block[0] >= 15, "2턴 방어형 → block +15")
-	_assert(bm._enemy_status[0].get("daoist_stance", -1) == 0, "다음 자세 = 공격형")
+	_assert(bm.mech_state(0, "sig_daoist").get("yang") == false, "첫 자리의 적은 음으로 시작")
+	bm._deal_damage_to_enemy(0, 100)
+	_assert(bm.get_enemy_hp(0) == 1950, "음 → 받는 피해 절반")
+	bm.end_player_turn()
+	_assert(bm.team_mgr.get_current_hp("napoleon") == 195, "음의 공격은 보통 세기 (200 - 5)")
+	_assert(bm.mech_state(0, "sig_daoist").get("yang") == true, "차례가 끝나면 양")
+	bm._deal_damage_to_enemy(0, 100)
+	_assert(bm.get_enemy_hp(0) == 1850, "양 → 받는 피해 그대로")
+	bm.end_player_turn()
+	_assert(bm.team_mgr.get_current_hp("napoleon") == 188, "양의 공격은 1.5배 (195 - 7)")
+	_assert(bm.mech_state(0, "sig_daoist").get("yang") == false, "다시 음")
+	_assert(bm._enemy_status[0].get("strength", 0) == 0 and bm._enemy_block[0] == 0, "옛 효과(strength·block) 없음")
 
-# 일본 결계 — 매 5턴마다 자기 block +20
+# 일본 결계 — 공격 한 번을 막고 벗겨진다. 자기 차례가 2번 끝나면 다시 생긴다
 func test_signature_japanese_ward() -> void:
 	print("[TestEnemyMechanics] test_signature_japanese_ward")
 	var bm := _make_bm()
 	bm.team_mgr.add_hero(_make_hero("napoleon", 200))
-	var japanese := _make_signature_enemy("japanese", 300)
+	var japanese := _make_signature_enemy("japanese", 3000)
 	bm.setup_battle([japanese])
 	bm.start_player_turn()
-	# 4턴 진행 — 결계 미발동
-	for _t in range(4):
-		bm.end_player_turn()
-		bm.start_player_turn()
-	_assert(bm._enemy_status[0].get("japanese_turn_count", 0) == 4, "4턴 카운트")
-	_assert(bm._enemy_block[0] < 20, "5턴 전엔 결계 미발동")
-	bm.end_player_turn()  # 5턴째 — 결계 발동
-	_assert(bm._enemy_status[0].get("japanese_turn_count", 0) == 5, "5턴 카운트")
-	_assert(bm._enemy_block[0] >= 20, "5턴마다 결계 → block +20")
+	bm._deal_damage_to_enemy(0, 100)
+	_assert(bm.get_enemy_hp(0) == 3000 and bm.mech_state(0, "sig_japanese").get("ward") == 0, "첫 공격은 0, 결계가 벗겨진다")
+	bm._deal_damage_to_enemy(0, 100)
+	_assert(bm.get_enemy_hp(0) == 2900, "벗겨진 뒤에는 그대로 맞는다")
+	bm.end_player_turn()
+	_assert(bm.mech_state(0, "sig_japanese").get("ward") == 0, "차례 한 번으로는 돌아오지 않는다")
+	bm._deal_damage_to_enemy(0, 100)
+	_assert(bm.get_enemy_hp(0) == 2800, "결계 없는 라운드")
+	bm.end_player_turn()
+	_assert(bm.mech_state(0, "sig_japanese").get("ward") == 1, "차례가 두 번 끝나면 다시 생긴다")
+	bm._deal_damage_to_enemy(0, 100)
+	_assert(bm.get_enemy_hp(0) == 2800, "다시 생긴 결계가 막는다")
+	_assert(bm._enemy_block[0] == 0, "옛 효과(block) 없음")
 
 # signatures_enabled = false 인 적은 모든 시그니처 미발동
 func test_signatures_disabled_for_easy_encounter() -> void:
 	print("[TestEnemyMechanics] test_signatures_disabled_for_easy_encounter")
 	var bm := _make_bm()
 	bm.team_mgr.add_hero(_make_hero("napoleon", 100))
-	var greek_easy := _make_signature_enemy("greek", 200)
+	var greek_easy := _make_signature_enemy("greek", 2000)
 	greek_easy.signatures_enabled = false
 	bm.setup_battle([greek_easy])
 	bm.start_player_turn()
-	bm._deal_damage_to_enemy(0, 50)
+	bm._deal_damage_to_enemy(0, 500, "", false, "napoleon")
 	bm.end_player_turn()
 	_assert(bm._enemy_status[0].get("strength", 0) == 0, "signatures_enabled=false → 휴브리스 미발동")
-	_assert(not bm._enemy_status[0].get("greek_hubris_pending", false), "pending 플래그도 미설정")
+	_assert(not bm.mech_has(0, "sig_greek"), "장치도 붙지 않는다")
 
 # ─────────────── Phase 3-3: T3-COUNTER + T3-MARK ───────────────
 
@@ -475,10 +498,8 @@ func test_counter_pool_clears_on_attack() -> void:
 	_assert(bm.team_mgr.get_current_hp("napoleon") == 150, "두 번째 ATTACK은 counter 없이 10 데미지만")
 	_assert(bm._enemy_status[0].get("counter_pool", 0) == 0, "counter_pool 0 유지")
 
-# MARK_TARGET → 마킹된 영웅 공격 시 +50%
+# MARK_TARGET → 마킹된 영웅이 받는 적 공격 피해 +50% 확정 (치명타 확률 증가는 없다)
 func test_mark_target_increases_attack_damage() -> void:
-	# 변경: 기존 +50% boost → 치명타 확률 +30% 시스템 (시드 무관 — 데미지 검증 X)
-	# marked_by 부여 자체 + base dmg 적용 (최소 40 데미지) 만 검증.
 	print("[TestEnemyMechanics] test_mark_target_increases_attack_damage")
 	var bm := _make_bm()
 	bm.team_mgr.add_hero(_make_hero("napoleon", 200))
@@ -492,9 +513,9 @@ func test_mark_target_increases_attack_damage() -> void:
 	bm.start_player_turn()
 	bm.end_player_turn()  # MARK 발동
 	_assert(bm._hero_status.get("napoleon", {}).get("marked_by", []).has(0), "napoleon에 marked_by[0] 추가")
-	bm.end_player_turn()  # ATTACK — base 40 또는 crit 80
+	bm.end_player_turn()  # ATTACK 40 × 1.5
 	var dmg_taken: int = 200 - bm.team_mgr.get_current_hp("napoleon")
-	_assert(dmg_taken == 40 or dmg_taken == 80, "마킹된 영웅 공격 — 40 (base) 또는 80 (crit) 데미지 (실제: %d)" % dmg_taken)
+	_assert(dmg_taken == 60, "마킹된 영웅 공격 — 40 × 1.5 = 60 데미지 (실제: %d)" % dmg_taken)
 
 # 마킹 안 된 영웅엔 보너스 미적용
 func test_mark_target_does_not_affect_unmarked_hero() -> void:

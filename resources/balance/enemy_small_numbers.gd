@@ -37,6 +37,7 @@ static func convert(enemy: Resource) -> Resource:
 	if converted.card_count_trigger is Dictionary:
 		_convert_intent(converted.card_count_trigger.get("intent"), seen)
 	_convert_phase_buffs(converted.phase_buffs)
+	_convert_mechanics(converted)
 	converted.set_meta(PROFILE_META, true)
 	return converted
 
@@ -74,6 +75,18 @@ static func _intent_value_is_hp_like(intent: Resource) -> bool:
 		IntentRes.ActionType.DEBUFF:
 			return intent.status_type == "poison"
 	return false
+
+# 장치 매개변수: amt_ 로 시작하는 값만 체력류다. pct_·n_ 와 그 밖은 그대로 둔다.
+static func _convert_mechanics(enemy: Resource) -> void:
+	var items: Variant = enemy.get("mechanics")
+	if not items is Array:
+		return
+	for item: Variant in items:
+		if not item is Dictionary:
+			continue
+		for key: Variant in item:
+			if str(key).begins_with("amt_"):
+				item[key] = CombatScale.amount(int(item[key]))
 
 static func _convert_phase_buffs(phase_buffs: Array) -> void:
 	for phase in phase_buffs:

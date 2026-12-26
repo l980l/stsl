@@ -42,14 +42,14 @@ func test_convert_scales_complete_boss_graph() -> void:
 	_assert(p0.value == 180 / unit, "phase attack conversion")
 	_assert(poison.status_type == "vulnerable" and poison.value == 2, "vulnerable stack count remains 2")
 	_assert(charge.action_type == IntentRes.ActionType.CHARGE_UP and charge.charge_turns == 2, "charge duration remains 2")
-	_assert(charge.payoff_intents[0].value == 260 / unit and charge.payoff_intents[1].value == 40 / unit, "nested payoff attack/poison are converted")
+	_assert(charge.payoff_intents[0].value == 650 / unit and charge.payoff_intents[1].value == 40 / unit, "nested payoff attack/poison are converted")
 
 func test_convert_preserves_non_hp_values() -> void:
 	print("[TestEnemySmallNumbers] dimensions")
 	var source: Resource = GreekAct3.kronos(null)
 	var scaled: Resource = EnemySmallNumbers.convert(source)
-	var double_action: Dictionary = scaled.phase_buffs[2][0]
-	_assert(double_action.get("status") == "double_action" and int(double_action.get("value")) == 5, "phase action count remains 5")
+	var double_action: Dictionary = scaled.phase_buffs[1][0]
+	_assert(double_action.get("status") == "double_action" and int(double_action.get("value")) == 3, "phase action count remains 3")
 	var source_summoner: Resource = DaoistAct3.jade_emperor(null)
 	var summoner: Resource = EnemySmallNumbers.convert(source_summoner)
 	var summon: Resource = _find_action(summoner, IntentRes.ActionType.SUMMON)

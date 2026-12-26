@@ -120,6 +120,7 @@ static func fjorgynn(scene: PackedScene) -> Resource:
 	]
 	e.intent_pattern = e.phase_patterns[0]
 	e.charm_resistance = 20
+	Counters.boss_attacks(e, 1.25, 3.0)
 	return e
 
 # ──── API ────
@@ -129,3 +130,7 @@ static func elites() -> Array:
 
 static func boss() -> String:
 	return "fjorgynn"
+
+# 호위. 형식은 resources/enemies/escort_packs.gd
+static func escorts() -> Dictionary:
+	return {"skoll": {"pack": ["ice_wolf", "ice_wolf"], "main_atk": 0.85, "escort_scale": 0.55, "mech": {"id": "escort_pack", "pct_rage": 25, "n_max": 2}}}

@@ -44,7 +44,7 @@ static func set_tempest(scene: PackedScene) -> Resource:
 	e.intent_pattern = [i1, i2, i3, i4]
 	# 상성: 몽골 기병 견제 — 폭풍이 영웅마다 병사 4명을 쓸어 낸다
 	Counters.insert(e, Counters.dispel("tokens", 4), 2)
-	Counters.harden(e, 3)
+	Counters.harden(e, 3, 2.8)
 	return e
 
 static func isis_phantom(scene: PackedScene) -> Resource:
@@ -115,12 +115,6 @@ static func ra_horakhty(scene: PackedScene) -> Resource:
 	p2i3.target = IntentRes.TargetType.ALL
 	var p2i4 := IntentRes.new()
 	p2i4.action_type = IntentRes.ActionType.ATTACK; p2i4.value = 300; p2i4.target = IntentRes.TargetType.LOWEST_HP; p2i4.damage_type = "holy_arrow"
-	# ra_horakhty (태양신) — 매번 신성 형태 변화: CHANGE_AFFINITY 페이즈 1,2 (불/태양/별빛).
-	e.dynamic_affinity_pool = ["holy_fire", "holy_strike", "holy_arrow", "fire"]
-	var p1i_aff := IntentRes.new()
-	p1i_aff.action_type = IntentRes.ActionType.CHANGE_AFFINITY; p1i_aff.play_animation = "buff"
-	var p2i_aff := IntentRes.new()
-	p2i_aff.action_type = IntentRes.ActionType.CHANGE_AFFINITY; p2i_aff.play_animation = "buff"
 	# 페이즈 2 — 태양신의 심판 차지업 (counter 가능): 2턴 후 260 ALL fire + vulnerable 3 ALL
 	var p2_charge_atk := IntentRes.new()
 	p2_charge_atk.action_type = IntentRes.ActionType.ATTACK; p2_charge_atk.value = 260; p2_charge_atk.target = IntentRes.TargetType.ALL; p2_charge_atk.damage_type = "fire"
@@ -130,12 +124,27 @@ static func ra_horakhty(scene: PackedScene) -> Resource:
 	var p2_charge := IntentRes.new()
 	p2_charge.action_type = IntentRes.ActionType.CHARGE_UP; p2_charge.charge_turns = 2; p2_charge.payoff_intents = [p2_charge_atk, p2_charge_dbf]
 	e.counter_window_intent = {"enabled": true}
+	# 태양의 불: 페이즈 1·2 에서 신성 화염 약점을 걸고, 다음 공격을 신성 화염으로 바꿔 친다.
+	var p1i_weak := IntentRes.new()
+	p1i_weak.action_type = IntentRes.ActionType.SPECIAL; p1i_weak.value = 3; p1i_weak.status_type = "mech:hero_weakness:inflict:holy_fire"
+	p1i_weak.target = IntentRes.TargetType.ALL; p1i_weak.play_animation = "debuff"
+	var p1i_shift := IntentRes.new()
+	p1i_shift.action_type = IntentRes.ActionType.SPECIAL; p1i_shift.value = 1; p1i_shift.status_type = "mech:hero_weakness:shift:holy_fire"
+	p1i_shift.play_animation = "buff"
+	var p2i_weak := IntentRes.new()
+	p2i_weak.action_type = IntentRes.ActionType.SPECIAL; p2i_weak.value = 3; p2i_weak.status_type = "mech:hero_weakness:inflict:holy_fire"
+	p2i_weak.target = IntentRes.TargetType.ALL; p2i_weak.play_animation = "debuff"
+	var p2i_shift := IntentRes.new()
+	p2i_shift.action_type = IntentRes.ActionType.SPECIAL; p2i_shift.value = 1; p2i_shift.status_type = "mech:hero_weakness:shift:holy_fire"
+	p2i_shift.play_animation = "buff"
+	e.mechanics.append({"id": "hero_weakness"})
 	e.phase_patterns = [
 		[p0i1, p0i2, p0i3, p0i4],
-		[p1i_aff, p1i1, p1i2, p1i3, p1i4],
-		[p2i_aff, p2i1, p2_charge, p2i2, p2i3, p2i4]
+		[p1i_weak, p1i_shift, p1i4, p1i1, p1i2, p1i3],
+		[p2i_weak, p2i_shift, p2i4, p2i3, p2i1, p2_charge, p2i2]
 	]
 	e.intent_pattern = e.phase_patterns[0]
+	Counters.boss_attacks(e, 1.25, 1.5, 1.5)
 	return e
 
 # ──── API ────

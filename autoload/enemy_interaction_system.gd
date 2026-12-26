@@ -43,7 +43,7 @@ static func heal_ally(bm: Object, source_idx: int, target_idx: int, value: int) 
 	var max_hp: int = bm._enemies[target_idx].max_hp
 	var new_hp: int = min(bm._enemy_hp[target_idx] + value, max_hp)
 	bm._enemy_hp[target_idx] = new_hp
-	bm.enemy_damaged.emit(target_idx, new_hp, "")  # HP 변경 시그널 재사용
+	bm.pending_damage_changed.emit(target_idx)  # 체력 막대만 다시 그린다. enemy_damaged 는 피해 숫자를 띄운다.
 	return true
 
 # 동료 1명에게 status 부여 (strength/block 등). status_type=block 은 직접 _enemy_block 갱신.

@@ -21,7 +21,7 @@ static func minotaur(scene: PackedScene) -> Resource:
 	e.charm_resistance = 20
 	# 상성: 군단 견제 — 날뛰며 영웅마다 병사 2명을 쓸어 낸다
 	Counters.insert(e, Counters.dispel("tokens", 2), 2)
-	Counters.harden(e, 1)
+	Counters.harden(e, 1, 2.8)
 	return e
 
 static func medusa(scene: PackedScene) -> Resource:
@@ -49,6 +49,7 @@ static func medusa(scene: PackedScene) -> Resource:
 	# 상성: 조종 견제 — 그녀의 눈빛은 홀리지 않는다
 	e.charm_resistance = 60
 	Counters.harden(e, 1)
+	e.mechanics.append({"id": "petrify_gaze", "n_stacks": 3, "n_self_stacks": 3, "n_self_step": 2, "n_mirror_per_turn": 1})
 	return e
 
 static func gorgon(scene: PackedScene) -> Resource:
@@ -159,10 +160,6 @@ static func hydra(scene: PackedScene) -> Resource:
 	var p2i6 := IntentRes.new()
 	p2i6.action_type = IntentRes.ActionType.BUFF; p2i6.value = 4; p2i6.status_type = "speed_bonus"
 	p2i6.duration = 3
-	# p1i5 — 9개 머리의 독니 표식: 영웅 전체에 weakness_poison 2턴 (다음 poison 공격이 더 아픔)
-	var p1i5 := IntentRes.new()
-	p1i5.action_type = IntentRes.ActionType.INFLICT_WEAKNESS; p1i5.value = 2; p1i5.status_type = "weakness_poison"
-	p1i5.target = IntentRes.TargetType.ALL; p1i5.play_animation = "debuff"
 	# 페이즈 2 — 9개 머리 일제 독숨 차지업 (counter 가능): 2턴 숨고르기 후 260 LOWEST_HP poison + poison 4 ALL
 	var p2_charge_atk := IntentRes.new()
 	p2_charge_atk.action_type = IntentRes.ActionType.ATTACK; p2_charge_atk.value = 260; p2_charge_atk.target = IntentRes.TargetType.LOWEST_HP; p2_charge_atk.damage_type = "acid_spray"
@@ -172,13 +169,24 @@ static func hydra(scene: PackedScene) -> Resource:
 	var p2_charge := IntentRes.new()
 	p2_charge.action_type = IntentRes.ActionType.CHARGE_UP; p2_charge.charge_turns = 2; p2_charge.payoff_intents = [p2_charge_atk, p2_charge_dbf]
 	e.counter_window_intent = {"enabled": true}
+	# 독니: 페이즈 1 에서 독 약점을 걸고, 다음 공격을 독으로 바꿔 친다.
+	var p1i_weak := IntentRes.new()
+	p1i_weak.action_type = IntentRes.ActionType.SPECIAL; p1i_weak.value = 3; p1i_weak.status_type = "mech:hero_weakness:inflict:poison"
+	p1i_weak.target = IntentRes.TargetType.ALL; p1i_weak.play_animation = "debuff"
+	var p1i_shift := IntentRes.new()
+	p1i_shift.action_type = IntentRes.ActionType.SPECIAL; p1i_shift.value = 1; p1i_shift.status_type = "mech:hero_weakness:shift:poison"
+	p1i_shift.play_animation = "buff"
+	e.mechanics.append({"id": "hero_weakness"})
+	# 라운드 피해가 최대 체력의 10% 에 못 미치면 회복하고, 페이즈가 바뀔 때마다 머리를 하나 부른다.
+	e.mechanics.append({"id": "hydra_regrow", "pct_threshold": 10, "pct_heal": 4, "n_max": 6, "n_heads": 1})
 	e.phase_patterns = [
 		[p0i1, p0i2, p0i3],
-		[p1i1, p1i5, p1i2, p1i3, p1i4],
+		[p1i1, p1i_weak, p1i_shift, p1i4, p1i3, p1i2],
 		[p2i1, p2i2, p2_charge, p2i3, p2i4, p2i5, p2i6]
 	]
 	e.intent_pattern = e.phase_patterns[0]
 	e.charm_resistance = 20
+	Counters.boss_attacks(e, 1.0, 2.5)
 	return e
 
 # ──── API ────
@@ -188,3 +196,7 @@ static func elites() -> Array:
 
 static func boss() -> String:
 	return "hydra"
+
+# 호위. 형식은 resources/enemies/escort_packs.gd
+static func escorts() -> Dictionary:
+	return {"medusa": {"pack": ["snake", "snake"], "escort_scale": 0.6, "main_atk": 0.9}}

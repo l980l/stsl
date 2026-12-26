@@ -8,6 +8,7 @@ const IntentRes = preload("res://resources/intent_resource.gd")
 const RelicRes = preload("res://resources/relic_resource.gd")
 const InteractionSys = preload("res://autoload/enemy_interaction_system.gd")
 const SignatureSys = preload("res://autoload/enemy_signature_system.gd")
+const Mechanics = preload("res://autoload/enemy_mechanic_system.gd")
 const EliteCounters = preload("res://resources/enemies/elite_counters.gd")
 
 # VFX 임팩트 지연 조회 — 각 VFX 스크립트의 IMPACT_DELAY 상수 참조 (단일 진실)
@@ -105,6 +106,16 @@ var _enemy_status: Array = []
 var _enemy_intent_index: Array = []
 var _enemy_phase: Array = []
 var _last_attacker: Dictionary = {}
+# ── 몬스터 장치 (enemy_mechanic_system.gd, resources/enemies/mechanics/README.md) ──
+const MECH_MAX_ENEMIES: int = 6       # 화면 자리 수. 죽은 적도 자리를 차지한다.
+const MECH_NO_SOURCE: String = "-"    # _mech_source_hint: 누구의 피해도 아님 (매혹된 적의 공격 등)
+var _mech: Array = []                 # 적마다 {"ids": [장치 id], "p": {id: 매개변수}, "s": {id: 상태}}
+var _mech_hero: Dictionary = {}       # hero_id → {id: 상태}
+var _mech_global: Dictionary = {}     # 전역 장치 id → 상태
+var _mech_ledger: Array = []          # 적마다 {"total": {hero_id: 피해}, "round": {…}, "last": {"hero", "amount"}, "poison_owner": 독을 건 영웅}
+var _mech_hooks: Dictionary = {}      # 이 전투의 장치들이 구현한 훅 이름 (없는 훅은 부르지도 않는다)
+var _mech_source_hint: String = ""    # 지금 들어가는 피해의 주인 (카드 효과·병사·반사)
+var _mech_card_ctx: Resource = null   # 지금 효과를 넣고 있는 카드. 연출을 기다리는 동안과 병사·반사 피해에는 null
 # VFX용 — 현재 행동 중인 공격자 (int=적 인덱스 / String=hero_id / null).
 # _execute_intent 동안만 유효. battle_scene이 lightning 등 빔 VFX 시전자 좌표 결정에 사용.
 var _vfx_caster = null
@@ -199,6 +210,8 @@ signal signature_fired(enemy_index: int, signature_name: String, target_hero_id:
 signal counter_triggered(hero_id: String, enemy_index: int, is_major: bool)  # 카운터 발동 — VFX 트리거 (major = charge 보스 무효)
 signal token_squad_called(hero_id: String, count: int)  # 병사들이 공격하러 나온다 — 화면이 줄을 세운다
 signal token_attack_fired(hero_id: String, token_index: int, enemy_index: int)  # 토큰 (병사) 발사 — VFX/SFX 시각 처리용
+signal mech_changed(target: String)  # 장치 표시가 달라졌다 — "enemy_3" / hero_id / ""(전부)
+signal mech_toast(enemy_index: int, text_key: String, args: Array, icon: String)  # 장치 발동 알림 (icon 은 표시 칩과 같은 형식)
 signal passive_buff_applied(enemy_index: int, status_type: String, value: int)  # phase_buffs / 시그너처 등 intent 외 자동 BUFF — battle_scene 이 VFX spawn 용도
 signal hero_turn_skipped(hero_id: String)  # 스턴 등으로 영웅 차례 자동 종료 — 토스트·VFX 용
 signal synergy_triggered(synergy_key: String, hero_id: String)  # 교차 영웅 시너지 발동 — battle_scene 토스트용
@@ -406,6 +419,8 @@ func get_intent_display_damage(enemy_index: int, intent: Resource) -> int:
 	# FORM_SWITCH offense → out_pct +0.5
 	if _is_enemy_in_offense_mode(enemy_index):
 		ctx.out_pct += 0.5
+	if intent.action_type == IntentRes.ActionType.ATTACK and _mech_hooks.has(&"enemy_outgoing"):
+		Mechanics.fire_owner(self, &"enemy_outgoing", enemy_index, {"ctx": ctx, "intent": intent, "preview": true})
 	# crit_mult = 1.0, dnd_mult = 1.0 (미리보기: 확률·1회성 미포함)
 	return compute_damage(ctx)
 
@@ -778,6 +793,15 @@ func setup_battle(enemies: Array, is_tutorial: bool = false) -> void:
 		_enemy_phase.append(0)
 	is_battle_active = true
 	_hourglass_counter = 0
+	_mech_reset()
+	for _mg_id: String in Mechanics.global_ids():
+		_mech_global[_mg_id] = {}
+		_mech_hooks.merge(Mechanics.hooks_of(_mg_id))
+	_mech_sync()
+	if _mech_hooks.has(&"on_attach"):
+		Mechanics.fire_global(self, &"on_attach", {"spawned": false})
+		for _mi in range(_enemies.size()):
+			Mechanics.fire_owner(self, &"on_attach", _mi, {"spawned": false})
 	_initialize_turn_counters()
 	battle_started.emit()
 	var _gm_bs = _get_gm()
@@ -1001,6 +1025,13 @@ func _start_hero_turn(hid: String) -> void:
 		return
 	_phase_hero_main(hid)
 	turn_started.emit(_current_actor_id)
+	if _mech_hooks.has(&"hero_turn_start"):
+		Mechanics.fire_all(self, &"hero_turn_start", {"hero_id": hid})
+		if not is_battle_active:
+			return
+		if not team_mgr.is_alive(hid):  # 장치가 이 영웅을 쓰러뜨렸다 — 죽은 영웅의 차례를 열어 두지 않는다
+			await end_player_turn()
+			return
 	# 스턴 체크 — 카드 뽑기·power trigger 까지는 정상이지만 본인 행동은 막고 자동 종료.
 	# 잔여 stun -1 후 hero_turn_skipped 시그널 → battle_scene 토스트/VFX, 잠깐 대기 후 end_player_turn.
 	if _hero_status.get(hid, {}).get("stun", 0) > 0:
@@ -1055,6 +1086,10 @@ func _fire_token(owner: String, token_index: int, forced_target: int = -1, extra
 	# 토큰 인덱스 + 타겟 적 전달 — battle_scene 이 병사 타일 위치에서 VFX 발사
 	token_attack_fired.emit(owner, token_index, pick)
 	var bonus: int = _active_powers.get("power.token_bonus_dmg:" + owner, {}).get("value", 0)
+	var _prev_hint: String = _mech_source_hint
+	var _prev_card: Resource = _mech_card_ctx
+	_mech_card_ctx = null
+	_mech_source_hint = owner  # 병사가 준 피해·독은 병사 주인의 것 (source_owner 를 넘기면 결투·처치 보상까지 바뀐다)
 	_firing_token = true
 	_deal_damage_to_enemy(pick, _combat_literal(TOKEN_DMG_PER_STACK) + bonus + extra_damage, _token_dtype_for(owner))
 	_firing_token = false
@@ -1066,6 +1101,8 @@ func _fire_token(owner: String, token_index: int, forced_target: int = -1, extra
 	if owner == "genghis_khan" and team_mgr.is_alive("cleopatra") and _enemy_alive[pick]:
 		_apply_status_to_enemy(pick, "poison", _combat_literal(5))
 		synergy_triggered.emit("synergy.genghis_cleopatra.name", owner)
+	_mech_source_hint = _prev_hint
+	_mech_card_ctx = _prev_card
 	return true
 
 # 람세스의 방패: 아군 영웅(차례 중인 영웅 포함)이 취약한 적을 칠 때마다 클레오파트라 방어 (차례당 3회).
@@ -1431,6 +1468,8 @@ func play_card(card: Resource, target_enemy_index: int, target_hero_id: String =
 		return false
 	_cards_played_this_turn += 1
 	_track_card_type_counters(card)
+	if _mech_hooks.has(&"card_played"):
+		Mechanics.fire_all(self, &"card_played", {"card": card, "owner_id": card.owner_id, "target": target_enemy_index})
 	_start_card_effects(card, target_enemy_index, target_hero_id)  # fire-and-forget
 	return true
 
@@ -1496,6 +1535,8 @@ func end_player_turn() -> void:
 		_trigger_active_powers("player_turn_end", {"hero_id": hid})
 	if deck_mgr and hid != "":
 		deck_mgr.end_hero_turn(hid)
+	if _mech_hooks.has(&"hero_turn_end"):
+		Mechanics.fire_all(self, &"hero_turn_end", {"hero_id": hid})
 	var post_did: bool = _phase_hero_post(hid)
 	if post_did and turn_interval > 0.0:
 		await get_tree().create_timer(turn_interval).timeout
@@ -2027,10 +2068,7 @@ func _apply_revision_effect(card: Resource, effect: Resource, target: int, ally:
 						target = i
 						break
 			if is_counter_window_active(target):
-				_enemy_status[target].erase("charge_remaining")
-				_enemy_status[target].erase("_charge_block_advance")
-				_enemy_intent_index[target] = 0
-				_apply_status_to_enemy(target, "stun", 1)
+				mech_break_charge(target)
 				counter_triggered.emit(hid, target, true)
 			else:
 				if not _hero_status.has(hid):
@@ -2352,6 +2390,11 @@ func _apply_card_effects(card: Resource, target_enemy_index: int, target_hero_id
 	var first_damage_effect := true
 	var _stage_elapsed := 0.0
 	var _pending_cleared := false
+	# 여기서 들어가는 피해·독은 이 카드와 그 주인의 것. 연출을 기다리는 동안에는 꺼 둔다 — 그 사이의 피해는 남의 것이다.
+	var _prev_hint: String = _mech_source_hint
+	var _prev_card: Resource = _mech_card_ctx
+	_mech_source_hint = card.owner_id
+	_mech_card_ctx = card
 	for _op in _ordered:
 		if team_mgr and not team_mgr.is_alive(card.owner_id):
 			break
@@ -2359,6 +2402,8 @@ func _apply_card_effects(card: Resource, target_enemy_index: int, target_hero_id
 		var effect = _op[2]
 		if _stage_d > _stage_elapsed:
 			# 이 효과 VFX 그룹의 impact 까지 대기 (다음 vfx_impact_resolved 신호 = 이 그룹 빔).
+			_mech_source_hint = _prev_hint
+			_mech_card_ctx = _prev_card
 			await _await_vfx_impact((_stage_d - _stage_elapsed) + 0.5)
 			_stage_elapsed = _stage_d
 			if not is_battle_active:
@@ -2371,6 +2416,10 @@ func _apply_card_effects(card: Resource, target_enemy_index: int, target_hero_id
 					for _ei in _pending_estimate:
 						_clear_pending_dmg(_ei, _pending_estimate[_ei])
 				return
+			_prev_hint = _mech_source_hint
+			_prev_card = _mech_card_ctx
+			_mech_source_hint = card.owner_id
+			_mech_card_ctx = card
 		# 첫 실제 적용 직전 1회 pending(예측 데미지) 차감 → 실제 데미지 시그널이 hp 갱신
 		if not _pending_cleared:
 			for _ei in _pending_estimate:
@@ -3007,11 +3056,7 @@ func _apply_card_effects(card: Resource, target_enemy_index: int, target_hero_id
 							break
 				var _cr_a_done: bool = false
 				if is_counter_window_active(_cr_target):
-					_enemy_status[_cr_target].erase("charge_remaining")
-					_apply_status_to_enemy(_cr_target, "stun", 1)
-					_enemy_status[_cr_target].erase("_charge_block_advance")
-					# 패턴 사이클 reset — 차지업 + 후속 공격 (그 패턴 전체) 취소, 다음 사이클은 처음부터
-					_enemy_intent_index[_cr_target] = 0
+					mech_break_charge(_cr_target)
 					counter_triggered.emit(card.owner_id, _cr_target, true)
 					_cr_a_done = true
 				if not _cr_a_done:
@@ -3066,6 +3111,8 @@ func _apply_card_effects(card: Resource, target_enemy_index: int, target_hero_id
 										_deal_damage_to_enemy(target_enemy_index, _bph2, effect.damage_type)
 									_last_attacker[target_enemy_index] = card.owner_id
 			_in_echo_replay = false
+	_mech_source_hint = _prev_hint
+	_mech_card_ctx = _prev_card
 	# 검사의 결의: 첫 공격 카드의 해결이 끝났다. 같은 카드를 이번 차례에 다시 내도 보너스는 없다.
 	if int(_turn_effect_uses.get(card.owner_id, {}).get("first_attack_card", 0)) == card.get_instance_id():
 		_turn_effect_uses[card.owner_id]["first_attack_card"] = 0
@@ -3103,6 +3150,13 @@ func _deal_damage_to_enemy(enemy_index: int, incoming_amount: float, damage_type
 	if _enemy_status[enemy_index].get("invuln", 0) > 0:
 		enemy_damaged.emit(enemy_index, 0, damage_type, false)
 		return
+	var _mech_src: String = _mech_source_of(source_owner)
+	if _mech_hooks.has(&"enemy_incoming"):
+		var _in_ev := {"ctx": ctx, "damage_type": damage_type, "source_hero": _mech_src, "is_crit": is_crit, "card": _mech_card_ctx, "cancel": false}
+		Mechanics.fire_owner(self, &"enemy_incoming", enemy_index, _in_ev)
+		if _in_ev["cancel"]:
+			enemy_damaged.emit(enemy_index, 0, damage_type, false)
+			return
 	# double_next_damage: 플래그 확인·소진 후 ctx.dnd_mult=2.0 (×2는 ctx가 담당)
 	if _consume_dnd_flag():
 		ctx.dnd_mult = 2.0
@@ -3129,6 +3183,7 @@ func _deal_damage_to_enemy(enemy_index: int, incoming_amount: float, damage_type
 	var absorbed: int = min(_enemy_block[enemy_index], amount)
 	_enemy_block[enemy_index] -= absorbed
 	amount -= absorbed
+	var _hp_lost: int = mini(amount, _enemy_hp[enemy_index])
 	_enemy_hp[enemy_index] = max(0, _enemy_hp[enemy_index] - amount)
 	enemy_damaged.emit(enemy_index, amount, damage_type, is_crit)
 	# T3-MIMIC: 플레이어 턴 동안 가한 데미지 누적 (MIMIC 인텐트가 비율로 반사)
@@ -3142,14 +3197,17 @@ func _deal_damage_to_enemy(enemy_index: int, incoming_amount: float, damage_type
 	# 시그니처 hook: 받음 (휴브리스/라그나로크/damage_taken 누적)
 	if amount > 0:
 		SignatureSys.on_enemy_damaged(self, enemy_index, amount)
+		_mech_after_damage(enemy_index, amount, _hp_lost, damage_type, _mech_src, false)
 	_apply_thorns(enemy_index)
-	if _enemy_hp[enemy_index] == 0:
+	if _enemy_hp[enemy_index] == 0 and _enemy_alive[enemy_index] and not _mech_survives(enemy_index, _mech_src):
 		_enemy_alive[enemy_index] = false
 		_remove_from_queue(_actor_id_for_enemy(enemy_index))
 		_kills_this_card += 1
 		_fire_death_trigger(enemy_index)
 		# 시그니처 hook: 사망 (불교 인과응보)
 		SignatureSys.on_enemy_death(self, enemy_index)
+		if _mech_hooks.has(&"enemy_death"):
+			Mechanics.fire_all(self, &"enemy_death", {"dead": enemy_index, "source_hero": _mech_src}, enemy_index)
 		_cleanup_enemy_status_on_death(enemy_index)
 		enemy_died.emit(enemy_index)
 		for _pke in _active_powers:
@@ -3185,6 +3243,8 @@ func _deal_damage_to_hero(hero_id: String, incoming_amount: float, damage_type: 
 		var duel_status: Dictionary = _enemy_status[from_enemy_index]
 		if duel_status.get("duel_lock", 0) > 0 and duel_status.get("duel_lock_owner", "") == hero_id:
 			ctx.in_pct += 0.5
+	if _mech_hooks.has(&"hero_incoming"):
+		Mechanics.fire_all(self, &"hero_incoming", {"hero_id": hero_id, "ctx": ctx, "damage_type": damage_type, "from_enemy": from_enemy_index, "is_crit": is_crit})
 	# counter_pending: 반감(×0.5)만 mitigation에 추가 — 반사·소진·VFX는 아래에서 그대로 처리
 	if status.get("counter_pending", 0) > 0 and from_enemy_index >= 0 and from_enemy_index < _enemies.size():
 		ctx.mitigation.append(0.5)
@@ -3193,7 +3253,13 @@ func _deal_damage_to_hero(hero_id: String, incoming_amount: float, damage_type: 
 	if status.get("counter_pending", 0) > 0 and from_enemy_index >= 0 and from_enemy_index < _enemies.size():
 		var _reflect_amt: int = int(ctx.base * (1.0 + ctx.in_pct))  # vulnerable 적용 후 반사 (구버전 동작 복원)
 		if _enemy_alive[from_enemy_index]:
+			var _prev_hint: String = _mech_source_hint
+			var _prev_card: Resource = _mech_card_ctx
+			_mech_source_hint = hero_id  # 반사 피해는 반사한 영웅의 것
+			_mech_card_ctx = null
 			_deal_damage_to_enemy(from_enemy_index, _reflect_amt, damage_type)
+			_mech_source_hint = _prev_hint
+			_mech_card_ctx = _prev_card
 		_hero_status[hero_id]["counter_pending"] = 0
 		status_applied.emit(hero_id, "counter_pending", 0)
 		# 적 공격 VFX 의 hit reaction 후 counter VFX 발동 (시각 분리)
@@ -3212,7 +3278,7 @@ func _deal_damage_to_hero(hero_id: String, incoming_amount: float, damage_type: 
 				if _vc_ei < _enemy_alive.size() and _enemy_alive[_vc_ei]:
 					synergy_counter_vfx.emit("cleopatra", _vc_ei, "poison", _combat_literal(30)))
 		else:
-			_apply_status_to_enemy(from_enemy_index, "poison", _combat_literal(30))  # 테스트 환경 — VFX 없이 즉시
+			apply_synergy_status_to_enemy(from_enemy_index, "poison", _combat_literal(30), "cleopatra")  # 테스트 환경 — VFX 없이 즉시
 	var block: int = _hero_block.get(hero_id, 0)
 	var absorbed: int = min(block, amount)
 	_hero_block[hero_id] = block - absorbed
@@ -3230,6 +3296,8 @@ func _deal_damage_to_hero(hero_id: String, incoming_amount: float, damage_type: 
 		if _gm_hd and _gm_hd.is_inside_tree():
 			_gm_hd.trigger_relics(RelicRes.TriggerType.ON_HERO_DAMAGED,
 				{"hero_id": hero_id, "amount": amount})
+	if _mech_hooks.has(&"hero_damaged"):
+		Mechanics.fire_all(self, &"hero_damaged", {"hero_id": hero_id, "amount": amount, "absorbed": absorbed, "damage_type": damage_type, "from_enemy": from_enemy_index})
 	hero_damaged.emit(hero_id, amount, damage_type, is_crit)
 	# 포격 리듬: 아군이 적의 공격을 방어로 전부 막으면 그 적에게 반격 (적 행동당 1회).
 	if absorbed > 0 and amount == 0 and from_enemy_index >= 0 and from_enemy_index < _enemies.size() and not _full_block_counter_fired:
@@ -3250,6 +3318,9 @@ func _apply_status_to_enemy(enemy_index: int, status_type: String, stacks: int) 
 	if status_type == "poison":
 		_enemy_status[enemy_index]["poison_dmg"] = _enemy_status[enemy_index].get("poison_dmg", 0) + stacks
 		_enemy_status[enemy_index]["poison_dur"] = 3
+		var _poisoner: String = _mech_source_of("")
+		if _poisoner != "":
+			_mech_ledger_of(enemy_index)["poison_owner"] = _poisoner
 	elif status_type == "taunt":
 		# 도발 — source 는 _apply_taunt_to_enemy 가 별도로 처리하므로 여기서는 단순 max 만.
 		# (직접 호출 시 fallback. 일반 흐름에선 _apply_taunt_to_enemy 사용.)
@@ -3310,9 +3381,14 @@ func _apply_duel_lock(enemy_index: int, owner_id: String, turns: int) -> void:
 
 
 # 시너지 VFX 임팩트 시점에 battle_scene 이 호출 — 상태이상 적용 (status_applied → 폰트 동기).
-func apply_synergy_status_to_enemy(enemy_index: int, status_type: String, stacks: int) -> void:
+# source_hero: 시너지를 건 영웅 (독 피해의 주인을 적어 두는 데만 쓴다).
+func apply_synergy_status_to_enemy(enemy_index: int, status_type: String, stacks: int, source_hero: String = "") -> void:
 	if enemy_index >= 0 and enemy_index < _enemy_alive.size() and _enemy_alive[enemy_index]:
+		var _prev_hint: String = _mech_source_hint
+		if source_hero != "":
+			_mech_source_hint = source_hero
 		_apply_status_to_enemy(enemy_index, status_type, stacks)
+		_mech_source_hint = _prev_hint
 
 # 속도 버프 — speed_bonus 스택 추가 + 턴 큐 갱신 + status_applied(상태 아이콘). 시너지·릴릭 공용.
 func apply_speed_bonus(hero_id: String, value: int, dur: int) -> void:
@@ -3481,21 +3557,26 @@ func _tick_enemy_poison(enemy_index: int) -> void:
 	if dmg <= 0 or dur <= 0:
 		return
 	var tick_dmg: int = _consume_double_next_damage(dmg)
+	var _hp_lost: int = mini(tick_dmg, _enemy_hp[enemy_index])
 	_enemy_hp[enemy_index] = max(0, _enemy_hp[enemy_index] - tick_dmg)
 	enemy_damaged.emit(enemy_index, tick_dmg, "poison", false)
 	poison_tick_applied.emit("enemy_%d" % enemy_index, tick_dmg)
 	SignatureSys.on_enemy_damaged(self, enemy_index, tick_dmg)
+	var _poisoner: String = _mech_ledger_of(enemy_index).get("poison_owner", "")
+	_mech_after_damage(enemy_index, tick_dmg, _hp_lost, "poison", _poisoner, true)
 	dur -= 1
 	if dur <= 0:
 		_enemy_status[enemy_index]["poison_dmg"] = 0
 		_enemy_status[enemy_index]["poison_dur"] = 0
 	else:
 		_enemy_status[enemy_index]["poison_dur"] = dur
-	if _enemy_hp[enemy_index] == 0:
+	if _enemy_hp[enemy_index] == 0 and _enemy_alive[enemy_index] and not _mech_survives(enemy_index, _poisoner):
 		_enemy_alive[enemy_index] = false
 		_remove_from_queue(_actor_id_for_enemy(enemy_index))
 		_fire_death_trigger(enemy_index)
 		SignatureSys.on_enemy_death(self, enemy_index)
+		if _mech_hooks.has(&"enemy_death"):
+			Mechanics.fire_all(self, &"enemy_death", {"dead": enemy_index, "source_hero": _poisoner}, enemy_index)
 		_cleanup_enemy_status_on_death(enemy_index)
 		enemy_died.emit(enemy_index)
 		_check_win_condition()
@@ -3550,6 +3631,14 @@ func _run_one_enemy_turn(i: int, legacy: bool = false) -> void:
 		await _await_vfx_impact(_VFX_WARRIOR_BUFF.IMPACT_DELAY + 0.5)
 		if not is_battle_active:
 			return
+	if _mech_hooks.has(&"enemy_turn_start") and _enemy_alive[i]:
+		Mechanics.fire_owner(self, &"enemy_turn_start", i, {})
+		if not is_battle_active or not _enemy_alive[i]:  # 장치가 전투를 끝냈거나 이 적을 내보냈다 (도망·자폭)
+			if not legacy:
+				_advance_turn_counter(_current_actor_id)
+				turn_ended.emit(_current_actor_id)
+				_current_actor_id = ""
+			return
 	# weak/vulnerable: 자기 턴 시작 시 -1 (즉시 본인 행동에 영향 없음 — 표준 디버프 decay)
 	# taunt: 부여 시점부터 N turn 유지가 자연스러우므로 turn 종료 시점에 decay (아래 turn_ended 직전)
 	for stype: String in ["vulnerable"]:
@@ -3595,6 +3684,7 @@ func _run_one_enemy_turn(i: int, legacy: bool = false) -> void:
 		status_applied.emit("enemy_%d" % i, "enthrall", 1)
 		_trigger_active_powers("on_enthrall", {"enemy_index": i})
 	var enthrall: int = _enemy_status[i].get("enthrall", 0)
+	var _acted: bool = false  # 자기 행동을 했는가 (기절·반함으로 넘긴 차례는 아니다)
 	if enthrall > 0:
 		_enemy_status[i]["enthrall"] = enthrall - 1
 		status_applied.emit("enemy_%d" % i, "enthrall", _enemy_status[i]["enthrall"])
@@ -3608,7 +3698,10 @@ func _run_one_enemy_turn(i: int, legacy: bool = false) -> void:
 			if not charm_pattern.is_empty():
 				var charm_intent: Resource = charm_pattern[_enemy_intent_index[i]]
 				if charm_intent.action_type == IntentRes.ActionType.ATTACK:
+					var _prev_hint: String = _mech_source_hint
+					_mech_source_hint = MECH_NO_SOURCE  # 매혹된 적의 공격은 어느 영웅의 피해도 아니다
 					_deal_damage_to_enemy(target_j, charm_intent.value)
+					_mech_source_hint = _prev_hint
 		var charm_pat: Array = _get_active_pattern(i)
 		if not charm_pat.is_empty():
 			_enemy_intent_index[i] = (_enemy_intent_index[i] + 1) % charm_pat.size()
@@ -3624,6 +3717,7 @@ func _run_one_enemy_turn(i: int, legacy: bool = false) -> void:
 		var pattern: Array = _get_active_pattern(i)
 		if not pattern.is_empty():
 			var intent: Resource = pattern[_enemy_intent_index[i]]
+			_acted = true
 			_vfx_caster = i  # 이 적이 공격자 — lightning 등 빔 VFX 시전자 좌표용
 			await _execute_intent(i, intent)
 			_vfx_caster = null
@@ -3648,6 +3742,9 @@ func _run_one_enemy_turn(i: int, legacy: bool = false) -> void:
 						_enemy_intent_index[i] = (_enemy_intent_index[i] + 1) % pattern2.size()
 	# 적 turn 종료 시 도발 decay — 부여 시점부터 N turn 유지 보장 (시작 decay 대신).
 	if i < _enemy_status.size():
+		if _mech_hooks.has(&"enemy_turn_end") and is_battle_active and _enemy_alive[i]:
+			Mechanics.fire_owner(self, &"enemy_turn_end", i, {"acted": _acted})
+		_mech_ledger_of(i)["round"] = {}
 		if _enemy_status[i].get("weak", 0) > 0:
 			_enemy_status[i]["weak"] -= 1
 		var t_cur: int = _enemy_status[i].get("taunt", 0)
@@ -3692,6 +3789,13 @@ func _expire_action_block(action_block: Dictionary) -> int:
 	return expired
 
 func _execute_intent_effects(enemy_index: int, intent: Resource, action_block: Dictionary) -> void:
+	if _mech_is_gone(enemy_index):
+		return  # 장치가 이미 내보낸 적 — 남은 충전 행동을 이어 가지 않는다
+	if _mech_hooks.has(&"before_intent"):
+		var _bi_ev := {"intent": intent}
+		if Mechanics.fire_owner(self, &"before_intent", enemy_index, _bi_ev) or _mech_is_gone(enemy_index):
+			return
+		intent = _bi_ev["intent"]  # 장치가 다른 행동으로 바꿔 넣을 수 있다
 	# 단일 타겟 인텐트는 시그널 emit 전에 영웅 타겟 미리 결정 — battle_scene 이 정확한 영웅 위치에 VFX 표시
 	var pre_target_id: String = ""
 	if intent.target != IntentRes.TargetType.ALL:
@@ -3735,13 +3839,15 @@ func _execute_intent_effects(enemy_index: int, intent: Resource, action_block: D
 			# FORM_SWITCH offense — turn_modes index >= 1 = offense, 주는 damage 1.5x
 			if _is_enemy_in_offense_mode(enemy_index):
 				_atk_ctx.out_pct += 0.5
+			if _mech_hooks.has(&"enemy_outgoing"):
+				Mechanics.fire_owner(self, &"enemy_outgoing", enemy_index, {"ctx": _atk_ctx, "intent": intent, "preview": false})
 			# CHANGE_AFFINITY override — intent.damage_type 대신 current_affinity 사용
 			var resolved_dmg_type: String = _resolve_enemy_damage_type(enemy_index, intent.damage_type)
 			if intent.target == IntentRes.TargetType.ALL:
 				if team_mgr:
 					for hero in team_mgr.get_living_heroes():
 						# 치명타: 영웅 status.marked_by 비어있지 않으면 +30%
-						var _all_hm: bool = not _hero_status.get(hero.hero_id, {}).get("marked_by", []).is_empty()
+						var _all_hm: bool = not _hero_status.get(hero.hero_id, {}).get("marked_by", []).is_empty() and not Mechanics.has_flag(self, "no_mark_crit")
 						var _all_crit_e: Dictionary = _roll_crit_enemy(_all_hm)
 						_atk_ctx.crit_mult = _all_crit_e["crit_mult"]
 						var _all_outgoing: float = _outgoing_damage(_atk_ctx)
@@ -3756,7 +3862,7 @@ func _execute_intent_effects(enemy_index: int, intent: Resource, action_block: D
 					target_id = _pick_hero_target(intent.target, enemy_index, IntentRes.ActionType.ATTACK)
 				if target_id != "":
 					# 치명타: 영웅 status.marked_by 비어있지 않으면 +30% (마킹한 적 한정 X — 모든 적)
-					var has_mark: bool = not _hero_status.get(target_id, {}).get("marked_by", []).is_empty()
+					var has_mark: bool = not _hero_status.get(target_id, {}).get("marked_by", []).is_empty() and not Mechanics.has_flag(self, "no_mark_crit")
 					var crit_result_e: Dictionary = _roll_crit_enemy(has_mark)
 					_atk_ctx.crit_mult = crit_result_e["crit_mult"]
 					var outgoing: float = _outgoing_damage(_atk_ctx)
@@ -3890,10 +3996,15 @@ func _execute_intent_effects(enemy_index: int, intent: Resource, action_block: D
 				var module: GDScript = load(module_path)
 				if module != null:
 					for _i in range(max(1, intent.value)):
+						if _enemies.size() >= MECH_MAX_ENEMIES:
+							break  # 화면 자리가 없다(mech_spawn 과 같은 기준). 남은 마리는 부르지 않는다.
 						var spawned: Resource = module.call(factory_name, null)
 						if spawned != null:
 							# 인원 보정을 받은 엘리트의 부하는 같은 비율로 줄여서 들인다.
 							EliteCounters.fit_summon(src, spawned)
+							# 소환자가 원하면 부하에게 신화 시그니처를 붙이지 않는다(옥황상제의 천계 사자).
+							if src.has_meta("plain_summons"):
+								spawned.signatures_enabled = false
 							_add_enemy_to_battle(spawned)
 		IntentRes.ActionType.MIMIC:
 			# T3-MIMIC: 이전 플레이어 턴 누적 데미지의 N% 반사 (intent.value = 퍼센트, 50 = 50%)
@@ -3974,6 +4085,9 @@ func _add_enemy_to_battle(enemy: Resource) -> void:
 			avg += v
 		avg /= float(n)
 	_turn_queue_at[aid] = avg + 1000.0 / max(1, _enemy_effective_speed(new_idx))
+	_mech_sync()
+	if _mech_hooks.has(&"on_attach"):
+		Mechanics.fire_owner(self, &"on_attach", new_idx, {"spawned": true})
 	enemy_spawned.emit(new_idx)
 
 # DEATH-RATTLE: 사망 직후 1회 실행. 자기 자신은 이미 _enemy_alive=false 상태이므로
@@ -3996,6 +4110,7 @@ func _execute_special(_enemy_index: int, intent: Resource) -> void:
 			if deck_mgr:
 				var pools: Array = [deck_mgr.draw_pile, deck_mgr.hand, deck_mgr.discard_pile]
 				var removed_names: Array = []
+				var removed_cards: Array = []
 				for _i in range(intent.value):
 					var avail: Array = pools.filter(func(p: Array) -> bool: return not p.is_empty())
 					if avail.is_empty():
@@ -4006,7 +4121,10 @@ func _execute_special(_enemy_index: int, intent: Resource) -> void:
 					pool.remove_at(pick_idx)
 					_enemy_stolen_cards.append(card)
 					removed_names.append(tr(card.card_name))
+					removed_cards.append(card)
 				if not removed_names.is_empty():
+					if _mech_hooks.has(&"cards_stolen"):
+						Mechanics.fire_owner(self, &"cards_stolen", _enemy_index, {"cards": removed_cards})
 					cards_exhausted_by_enemy.emit(removed_names)
 					deck_mgr.hand_changed.emit()
 		"cleanse_poison":
@@ -4016,6 +4134,8 @@ func _execute_special(_enemy_index: int, intent: Resource) -> void:
 		"cleanse_marks":
 			_cleanse_enemy(_enemy_index, ["marked_by"])
 		_:
+			if Mechanics.fire_special(self, _enemy_index, intent):  # "mech:<id>" — 장치가 맡은 새 행동
+				return
 			# 잘못된 데이터는 전투를 중단시키지 않고 무시한다. 상세 정보는 verbose 실행에서만 남긴다.
 			print_verbose("[battle_manager] 알 수 없는 SPECIAL variant: %s" % variant)
 
@@ -4210,6 +4330,7 @@ func debug_instant_win() -> void:
 			_cleanup_enemy_status_on_death(i)
 			enemy_died.emit(i)
 	is_battle_active = false
+	_mech_battle_end(true)
 	_restore_stolen_cards()
 	battle_won.emit()
 
@@ -4222,10 +4343,12 @@ func _check_win_condition() -> void:
 	# 적 전멸 — 영웅도 전멸이면 패배 우선 (동시 KO 시 패배)
 	if team_mgr != null and team_mgr.get_living_heroes().is_empty():
 		is_battle_active = false
+		_mech_battle_end(false)
 		_restore_stolen_cards()
 		battle_lost.emit()
 		return
 	is_battle_active = false
+	_mech_battle_end(true)
 	_restore_stolen_cards()
 	battle_won.emit()
 
@@ -4236,6 +4359,7 @@ func _check_lose_condition() -> void:
 		return
 	if team_mgr.get_living_heroes().is_empty():
 		is_battle_active = false
+		_mech_battle_end(false)
 		_restore_stolen_cards()
 		battle_lost.emit()
 
@@ -4368,6 +4492,7 @@ func clear() -> void:
 	_hero_block.clear()
 	_hero_status.clear()
 	_last_attacker.clear()
+	_mech_reset()
 	is_battle_active = false
 	is_player_turn = false
 	turn_count = 0
@@ -4377,6 +4502,8 @@ func _on_hero_revived_clear_state(hero_id: String) -> void:
 	# 부활 시 블록·상태 초기화 (사망 전 독/출혈/블록 제거)
 	_hero_block[hero_id] = 0
 	_hero_status[hero_id] = {}
+	_mech_hero.erase(hero_id)
+	mech_notify(hero_id)
 	# 부활 영웅 큐 재진입 — 평균 카운터 + 1턴 비용 (즉시 행동 방지)
 	var aid := _actor_id_for_hero(hero_id)
 	if not _turn_queue_at.has(aid):
@@ -4624,6 +4751,7 @@ func debug_add_dummy_enemy(max_count: int = 6) -> bool:
 	_enemy_status.append({})
 	_enemy_intent_index.append(0)
 	_enemy_phase.append(0)
+	_mech_sync()
 	return true
 
 func debug_add_dummy_token(hero_id: String) -> void:
@@ -4649,6 +4777,174 @@ func debug_set_enemy_hp(index: int, hp: int) -> void:
 	pending_damage_changed.emit(index)
 	_check_phase_transition(index)
 
+
+## ───────────────────────────────────────────────
+## 몬스터 장치 — 상태 저장, 피해 기록, 장치가 쓰는 도우미
+## ───────────────────────────────────────────────
+
+func _mech_reset() -> void:
+	_mech.clear()
+	_mech_ledger.clear()
+	_mech_hero.clear()
+	_mech_global.clear()
+	_mech_hooks.clear()
+	_mech_source_hint = ""
+	_mech_card_ctx = null
+
+# 적 배열보다 짧으면 모자란 칸을 채운다 (setup_battle, 소환, 테스트가 적 배열에 직접 넣은 경우).
+func _mech_sync() -> void:
+	while _mech.size() < _enemies.size():
+		var entry: Dictionary = Mechanics.entry_for(_enemies[_mech.size()])
+		_mech.append(entry)
+		for id: String in entry["ids"]:
+			_mech_hooks.merge(Mechanics.hooks_of(id))
+	while _mech_ledger.size() < _enemies.size():
+		_mech_ledger.append({"total": {}, "round": {}, "last": {}})
+
+# 장치의 전투 상태. 고칠 수 있는 Dictionary 를 돌려주고, 없으면 만든다. idx < 0 은 전역 장치.
+func mech_state(idx: int, id: String) -> Dictionary:
+	var store: Dictionary = _mech_global
+	if idx >= 0:
+		_mech_sync()
+		if idx >= _mech.size():
+			return {}
+		store = _mech[idx]["s"]
+	if not store.has(id):
+		store[id] = {}
+	return store[id]
+
+# 적 데이터에 적힌 매개변수 (읽기 전용으로 쓸 것). 붙어 있지 않으면 빈 Dictionary.
+func mech_params(idx: int, id: String) -> Dictionary:
+	return _mech[idx]["p"].get(id, {}) if idx >= 0 and idx < _mech.size() else {}
+
+func mech_hero_state(hero_id: String, id: String) -> Dictionary:
+	if not _mech_hero.has(hero_id):
+		_mech_hero[hero_id] = {}
+	if not _mech_hero[hero_id].has(id):
+		_mech_hero[hero_id][id] = {}
+	return _mech_hero[hero_id][id]
+
+func mech_has(idx: int, id: String) -> bool:
+	return idx >= 0 and idx < _mech.size() and id in _mech[idx]["ids"]
+
+func mech_has_global(id: String) -> bool:
+	return _mech_global.has(id)
+
+# 충전을 끊고 기절시킨다: 충전 취소, 패턴은 처음부터. 충전 중이 아니면 false.
+func mech_break_charge(idx: int, stun_turns: int = 1) -> bool:
+	if not mech_is_charging(idx):
+		return false
+	_enemy_status[idx].erase("charge_remaining")
+	_enemy_status[idx].erase("_charge_block_advance")
+	_enemy_intent_index[idx] = 0
+	_apply_status_to_enemy(idx, "stun", stun_turns)
+	return true
+
+# 충전 중이거나 다음 행동이 충전인가 (카운터 카드 허용 여부인 counter_window_intent 와 무관).
+func mech_is_charging(idx: int) -> bool:
+	if idx < 0 or idx >= _enemies.size() or not _enemy_alive[idx]:
+		return false
+	if _enemy_status[idx].get("charge_remaining", 0) > 0:
+		return true
+	var pattern: Array = _get_active_pattern(idx)
+	if pattern.is_empty():
+		return false
+	var intent: Resource = pattern[_enemy_intent_index[idx]]
+	return intent != null and intent.action_type == IntentRes.ActionType.CHARGE_UP
+
+# 죽음이 아닌 퇴장(도망·분열·자폭). 단말마·시그니처·enemy_death 훅·처치 보상이 없다.
+func mech_remove_enemy(idx: int, reason: String) -> void:
+	if idx < 0 or idx >= _enemies.size() or not _enemy_alive[idx]:
+		return
+	_mech_sync()
+	_mech[idx]["removed"] = reason
+	_enemy_hp[idx] = 0
+	_enemy_alive[idx] = false
+	_remove_from_queue(_actor_id_for_enemy(idx))
+	_cleanup_enemy_status_on_death(idx)
+	enemy_died.emit(idx)
+	mech_notify("")  # 이 적이 걸어 둔 영웅 칩과 동료의 표시도 달라진다
+	_check_win_condition()
+
+# mech_remove_enemy 로 떠난 적인가 (죽은 적은 아니다 — 단말마는 죽은 뒤에도 실행된다).
+func _mech_is_gone(idx: int) -> bool:
+	return idx >= 0 and idx < _mech.size() and _mech[idx].has("removed")
+
+# 전투 중에 적을 들인다. 새 번호를 돌려주고, 자리가 없으면 -1. 적 데이터는 옛 단위(×10)로 만든다.
+func mech_spawn(enemy: Resource) -> int:
+	if enemy == null or not is_battle_active or _enemies.size() >= MECH_MAX_ENEMIES:
+		return -1
+	_add_enemy_to_battle(enemy)
+	return _enemies.size() - 1
+
+# 이번 라운드(그 적의 지난 차례가 끝난 뒤)에 받은 피해. hero_id 를 주면 그 영웅의 몫만.
+func mech_damage_round(idx: int, hero_id: String = "") -> int:
+	if idx < 0 or idx >= _mech_ledger.size():
+		return 0
+	var dealt: Dictionary = _mech_ledger[idx]["round"]
+	if hero_id != "":
+		return int(dealt.get(hero_id, 0))
+	var sum: int = 0
+	for amount: int in dealt.values():
+		sum += amount
+	return sum
+
+# 이 전투에서 받은 피해 {hero_id: 피해, "": 누구의 것도 아닌 피해}. 사본이다.
+func mech_damage_total(idx: int) -> Dictionary:
+	return _mech_ledger[idx]["total"].duplicate() if idx >= 0 and idx < _mech_ledger.size() else {}
+
+# 장치 표시를 다시 그리게 한다. "enemy_3" / hero_id / ""(전부)
+func mech_notify(target: String = "") -> void:
+	mech_changed.emit(target)
+
+# 화면의 표시 칩. 형식은 resources/enemies/mechanics/README.md
+func mech_enemy_readouts(idx: int) -> Array:
+	return Mechanics.enemy_readouts(self, idx) if _mech_hooks.has(&"readouts") and is_enemy_alive(idx) and idx < _mech.size() else []
+
+func mech_hero_readouts(hero_id: String) -> Array:
+	return Mechanics.hero_readouts(self, hero_id) if _mech_hooks.has(&"hero_readouts") else []
+
+func mech_intent_info(idx: int, intent: Resource) -> Dictionary:
+	if intent == null or (not _mech_hooks.has(&"intent_info") and Mechanics.parse_intent(intent).is_empty()):
+		return {}
+	return Mechanics.intent_info(self, idx, intent)
+
+func _mech_ledger_of(idx: int) -> Dictionary:
+	_mech_sync()
+	return _mech_ledger[idx]
+
+# 이 피해가 어느 영웅의 것인가: 넘겨받은 영웅 → 카드·병사·반사 표시 → 지금 차례인 영웅 → 없음("").
+func _mech_source_of(source_owner: String) -> String:
+	if source_owner != "":
+		return source_owner
+	if _mech_source_hint != "":
+		return "" if _mech_source_hint == MECH_NO_SOURCE else _mech_source_hint
+	return _current_actor_id.substr(5) if _current_actor_id.begins_with("hero:") else ""
+
+func _mech_record_damage(idx: int, amount: int, source_hero: String) -> void:
+	var ledger: Dictionary = _mech_ledger_of(idx)
+	for key: String in ["total", "round"]:
+		ledger[key][source_hero] = int(ledger[key].get(source_hero, 0)) + amount
+	ledger["last"] = {"hero": source_hero, "amount": amount}
+
+# amount 는 방어를 뺀 피해, hp_lost 는 그 가운데 실제로 줄어든 체력. 기록에는 hp_lost 만 남는다.
+func _mech_after_damage(idx: int, amount: int, hp_lost: int, damage_type: String, source_hero: String, is_poison: bool) -> void:
+	_mech_record_damage(idx, hp_lost, source_hero)
+	if _mech_hooks.has(&"enemy_damaged"):
+		Mechanics.fire_all(self, &"enemy_damaged", {"target": idx, "amount": amount, "hp_lost": hp_lost, "damage_type": damage_type,
+			"source_hero": source_hero, "is_poison": is_poison, "card": null if is_poison else _mech_card_ctx, "hp_left": _enemy_hp[idx]}, idx)
+
+# 체력 0 이 된 적을 장치가 살려 두는가. 살아남은 적의 체력은 최소 1이다.
+func _mech_survives(idx: int, source_hero: String) -> bool:
+	if not _mech_hooks.has(&"enemy_lethal") or not Mechanics.fire_owner(self, &"enemy_lethal", idx, {"source_hero": source_hero}):
+		return false
+	if _enemy_alive[idx]:  # 장치가 그 자리에서 내보냈으면(분열) 그대로 둔다
+		_enemy_hp[idx] = maxi(1, _enemy_hp[idx])
+	return true
+
+func _mech_battle_end(won: bool) -> void:
+	if _mech_hooks.has(&"battle_end"):
+		Mechanics.fire_all(self, &"battle_end", {"won": won}, -1, true)
 
 ## ───────────────────────────────────────────────
 ## 데미지 파이프라인 — DamageContext + compute_damage

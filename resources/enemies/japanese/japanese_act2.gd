@@ -13,7 +13,7 @@ static func chaos_tengu(scene: PackedScene) -> Resource:
 	i1.action_type = IntentRes.ActionType.DEBUFF; i1.value = 2; i1.status_type = "weak"
 	i1.target = IntentRes.TargetType.ALL
 	var i2 := IntentRes.new()
-	i2.action_type = IntentRes.ActionType.ATTACK; i2.value = 150; i2.target = IntentRes.TargetType.RANDOM; i2.damage_type = "claw_attack"
+	i2.action_type = IntentRes.ActionType.ATTACK; i2.value = 150; i2.target = IntentRes.TargetType.ALL; i2.damage_type = "claw_attack"
 	var i3 := IntentRes.new()
 	# 텐구의 바람 — 영웅 1명 speed_penalty 3 (3턴 일정 효과)
 	i3.action_type = IntentRes.ActionType.DEBUFF; i3.value = 3; i3.status_type = "speed_penalty"
@@ -112,20 +112,28 @@ static func shuten_doji(scene: PackedScene) -> Resource:
 	var p2i6 := IntentRes.new()
 	p2i6.action_type = IntentRes.ActionType.BUFF; p2i6.value = 5; p2i6.status_type = "speed_bonus"
 	p2i6.duration = 3
-	# shuten_doji (술 마시는 오니 두목) — 술의 저주: weakness_curse 3턴 (모든 공격 약점화).
-	var p1i_curse := IntentRes.new()
-	p1i_curse.action_type = IntentRes.ActionType.INFLICT_WEAKNESS; p1i_curse.value = 3; p1i_curse.status_type = "weakness_curse"
-	p1i_curse.target = IntentRes.TargetType.ALL; p1i_curse.play_animation = "debuff"
-	var p2i_curse := IntentRes.new()
-	p2i_curse.action_type = IntentRes.ActionType.INFLICT_WEAKNESS; p2i_curse.value = 3; p2i_curse.status_type = "weakness_curse"
-	p2i_curse.target = IntentRes.TargetType.ALL; p2i_curse.play_animation = "debuff"
+	# 술의 저주: 페이즈 1·2 에서 저주 약점을 걸고, 다음 공격을 저주로 바꿔 친다.
+	var p1i_weak := IntentRes.new()
+	p1i_weak.action_type = IntentRes.ActionType.SPECIAL; p1i_weak.value = 3; p1i_weak.status_type = "mech:hero_weakness:inflict:curse"
+	p1i_weak.target = IntentRes.TargetType.ALL; p1i_weak.play_animation = "debuff"
+	var p1i_shift := IntentRes.new()
+	p1i_shift.action_type = IntentRes.ActionType.SPECIAL; p1i_shift.value = 1; p1i_shift.status_type = "mech:hero_weakness:shift:curse"
+	p1i_shift.play_animation = "buff"
+	var p2i_weak := IntentRes.new()
+	p2i_weak.action_type = IntentRes.ActionType.SPECIAL; p2i_weak.value = 3; p2i_weak.status_type = "mech:hero_weakness:inflict:curse"
+	p2i_weak.target = IntentRes.TargetType.ALL; p2i_weak.play_animation = "debuff"
+	var p2i_shift := IntentRes.new()
+	p2i_shift.action_type = IntentRes.ActionType.SPECIAL; p2i_shift.value = 1; p2i_shift.status_type = "mech:hero_weakness:shift:curse"
+	p2i_shift.play_animation = "buff"
+	e.mechanics.append({"id": "hero_weakness"})
 	e.phase_patterns = [
 		[p0i1, p0i2, p0i3, p0i4],
-		[p1i_curse, p1i1, p1i2, p1i3, p1i4, p1i5],
-		[p2i_curse, p2i1, p2i2, p2i3, p2i4, p2i5, p2i6]
+		[p1i_weak, p1i_shift, p1i1, p1i2, p1i3, p1i4, p1i5],
+		[p2i_weak, p2i_shift, p2i4, p2i1, p2i2, p2i3, p2i5, p2i6]
 	]
 	e.intent_pattern = e.phase_patterns[0]
 	e.charm_resistance = 20
+	Counters.boss_attacks(e, 1.0, 1.0, 1.6)  # 기본 공격은 그대로 — 졸개가 따르는 술(힘)이 대신 올린다
 	return e
 
 static func elites() -> Array:
@@ -133,3 +141,7 @@ static func elites() -> Array:
 
 static func boss() -> String:
 	return "shuten_doji"
+
+# 호위. 형식은 resources/enemies/escort_packs.gd
+static func escorts() -> Dictionary:
+	return {"shuten_doji": {"pack": ["shuten_minion", "shuten_minion"], "escort_scale": 0.45, "mech": {"id": "escort_sake", "amt_str": 10, "pct_heal": 3}}}

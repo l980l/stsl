@@ -110,25 +110,34 @@ static func guanyin(scene: PackedScene) -> Resource:
 	p2i5.action_type = IntentRes.ActionType.ATTACK; p2i5.value = 200; p2i5.target = IntentRes.TargetType.ALL; p2i5.damage_type = "holy_fire"
 	var p2i6 := IntentRes.new()
 	p2i6.action_type = IntentRes.ActionType.BUFF; p2i6.value = 2; p2i6.status_type = "strength"
-	# guanyin (관세음보살) — 자비의 32 화신: CHANGE_AFFINITY 매 페이즈 (다양한 화신의 다른 속성).
-	e.dynamic_affinity_pool = ["holy_strike", "holy_arrow", "holy_fire", "poison"]
-	var p1i_aff := IntentRes.new()
-	p1i_aff.action_type = IntentRes.ActionType.CHANGE_AFFINITY; p1i_aff.play_animation = "buff"
-	var p2i_aff := IntentRes.new()
-	p2i_aff.action_type = IntentRes.ActionType.CHANGE_AFFINITY; p2i_aff.play_animation = "buff"
 	# 페이즈 2 — 자비의 화살 차지업 (counter 가능): 1턴 후 180 LOWEST_HP holy_arrow 정밀 사격
 	var p2_charge_atk := IntentRes.new()
 	p2_charge_atk.action_type = IntentRes.ActionType.ATTACK; p2_charge_atk.value = 180; p2_charge_atk.target = IntentRes.TargetType.LOWEST_HP; p2_charge_atk.damage_type = "holy_arrow"
 	var p2_charge := IntentRes.new()
 	p2_charge.action_type = IntentRes.ActionType.CHARGE_UP; p2_charge.charge_turns = 1; p2_charge.payoff_intents = [p2_charge_atk]
 	e.counter_window_intent = {"enabled": true}
+	# 화신의 손: 페이즈 1·2 에서 신성 격타 약점을 걸고, 다음 공격을 신성 격타로 바꿔 친다.
+	var p1i_weak := IntentRes.new()
+	p1i_weak.action_type = IntentRes.ActionType.SPECIAL; p1i_weak.value = 3; p1i_weak.status_type = "mech:hero_weakness:inflict:holy_strike"
+	p1i_weak.target = IntentRes.TargetType.ALL; p1i_weak.play_animation = "debuff"
+	var p1i_shift := IntentRes.new()
+	p1i_shift.action_type = IntentRes.ActionType.SPECIAL; p1i_shift.value = 1; p1i_shift.status_type = "mech:hero_weakness:shift:holy_strike"
+	p1i_shift.play_animation = "buff"
+	var p2i_weak := IntentRes.new()
+	p2i_weak.action_type = IntentRes.ActionType.SPECIAL; p2i_weak.value = 3; p2i_weak.status_type = "mech:hero_weakness:inflict:holy_strike"
+	p2i_weak.target = IntentRes.TargetType.ALL; p2i_weak.play_animation = "debuff"
+	var p2i_shift := IntentRes.new()
+	p2i_shift.action_type = IntentRes.ActionType.SPECIAL; p2i_shift.value = 1; p2i_shift.status_type = "mech:hero_weakness:shift:holy_strike"
+	p2i_shift.play_animation = "buff"
+	e.mechanics.append({"id": "hero_weakness"})
 	e.phase_patterns = [
 		[p0i1, p0i2, p0i3, p0i4],
-		[p1i_aff, p1i1, p1i2, p1i3, p1i4, p1i5],
-		[p2i_aff, p2i1, p2_charge, p2i2, p2i3, p2i4, p2i5, p2i6]
+		[p1i_weak, p1i_shift, p1i2, p1i1, p1i4, p1i3, p1i5],
+		[p2i_weak, p2i_shift, p2i3, p2i1, p2_charge, p2i2, p2i4, p2i5, p2i6]
 	]
 	e.intent_pattern = e.phase_patterns[0]
 	e.charm_resistance = 20
+	Counters.boss_attacks(e, 1.0, 2.5)
 	return e
 
 static func elites() -> Array:

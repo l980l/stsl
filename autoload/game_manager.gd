@@ -43,6 +43,7 @@ const _JapaneseAct2    = preload("res://resources/enemies/japanese/japanese_act2
 const _JapaneseAct3    = preload("res://resources/enemies/japanese/japanese_act3.gd")
 const _EnemyRes        = preload("res://resources/enemy_resource.gd")
 const _EliteCounters   = preload("res://resources/enemies/elite_counters.gd")
+const _EscortPacks     = preload("res://resources/enemies/escort_packs.gd")
 
 enum GameState { MAP, BATTLE, CARD_PICK, EVENT, SHOP, REST, GAME_OVER, CARD_UPGRADE, HERO_RECRUIT }
 
@@ -95,6 +96,7 @@ var _last_boss_enemy_id: String = ""    # 직전 보스 enemy_id (해금 훅용)
 var last_battle_turns: int = 0
 var last_battle_damage: int = 0
 var last_battle_gold: int = 0
+var last_battle_toll: int = 0  # 카론에게 뱃삯으로 잃은 금화
 # ─────────────────────────────────────────────────────
 
 # 튜토리얼 상태 — 빈 문자열이면 일반 전투
@@ -338,11 +340,12 @@ func complete_battle(won: bool) -> void:
 		last_battle_turns  = int(bm.turn_count)  if bm else 0
 		last_battle_damage = int(bm.damage_taken_this_battle) if bm else 0
 		last_battle_gold = 0
+		last_battle_toll = _toll_lost(bm) if bm else 0
 		# 런 카운터 누적 — "점점 강해지는" 렐릭용
 		battles_completed += 1
 		if bm:
-			for _alive in bm._enemy_alive:
-				if not _alive:
+			for i in range(bm._enemy_alive.size()):
+				if not bm._enemy_alive[i] and not bm._mech_is_gone(i):  # 떠난 적은 처치가 아니다
 					enemies_killed_this_run += 1
 		# 이벤트 트리거 전투의 추가 보상 (있다면) — 카드 보상 전에 즉시 적용
 		_apply_event_battle_reward()
@@ -395,6 +398,14 @@ func complete_battle(won: bool) -> void:
 			_sm_fail.clear_save()
 		change_state(GameState.GAME_OVER)
 		_request_scene("res://scenes/game_over/game_over_scene.tscn")
+
+# 뱃삯 장치가 전투 끝에 적어 둔 값. 다음 전투를 준비하면 지워지므로 전투를 마칠 때 읽는다.
+func _toll_lost(bm: Object) -> int:
+	var lost := 0
+	for i in range(bm.get_enemy_count()):
+		if bm.mech_has(i, "ferry_toll"):
+			lost += int(bm.mech_state(i, "ferry_toll").get("loss", 0))
+	return lost
 
 func complete_card_pick() -> void:
 	card_rewards.clear()
@@ -526,6 +537,7 @@ func _resolve_secret_room() -> void:
 			# 카드 보상 — 현재 풀에서 3장 추출 후 카드픽 화면으로 이동
 			card_rewards = _generate_card_rewards()
 			card_rewards_pick_count = 1
+			last_battle_toll = 0  # 전투가 없었다 — 지난 뱃삯 문구를 다시 띄우지 않는다
 			change_state(GameState.CARD_PICK)
 			_request_scene("res://scenes/card_pick/card_pick_scene.tscn")
 		1:
@@ -816,7 +828,7 @@ func _make_normal_enemies() -> Array:
 	if encounters.is_empty():
 		push_warning("신화 %s 에 일반 인카운터가 없음" % myth)
 		return []
-	var encounter: Array = _pick_weighted_encounter(encounters, current_floor, "normal:" + myth)
+	var encounter: Array = _pick_weighted_encounter(encounters, current_floor, "normal:" + myth, normals_mod.encounter_variants())
 	var result: Array = []
 	for fn_name in encounter:
 		var scene: PackedScene = _scene_for(myth, fn_name)
@@ -835,12 +847,15 @@ func _normal_encounter_weights(count: int, floor_idx: int) -> Array[float]:
 		weights.append(maxf(0.0, 4.0 - dist))
 	return weights
 
-func _pick_weighted_encounter(encounters: Array, floor_idx: int, scope: String = "normal:generic") -> Array:
+# variants: [{"stage": 1~10, "pack": [...]}]. 그 단계가 뽑혔을 때 기본 조합과 번갈아 나온다.
+func _pick_weighted_encounter(encounters: Array, floor_idx: int, scope: String = "normal:generic", variants: Array = []) -> Array:
 	var weights := _normal_encounter_weights(encounters.size(), floor_idx)
 	var tm := _get_tm()
 	if tm != null and tm.heroes.size() == 1:
 		weights = _solo_encounter_weights(weights)
-	return _pick_fresh_encounter(encounters, weights, scope)
+	if variants.is_empty():
+		return _pick_fresh_encounter(encounters, weights, scope)
+	return _pick_fresh_stage(encounters, variants, weights, scope)
 
 # 혼자 감당하기 어려운 뒤쪽 조합을 뺀다. 층이 높아 앞쪽 조합의 무게가 모두 0이면 남은 가장 센 쪽을 고른다.
 func _solo_encounter_weights(weights: Array[float]) -> Array[float]:
@@ -878,15 +893,9 @@ func _pick_fresh_encounter(encounters: Array, weights: Array[float], scope: Stri
 	var candidate_weights: Array[float] = []
 	var best_count := 2147483647
 	var best_species := 2147483647
-	var myth: String = scope.get_slice(":", 1)
 	for i in eligible:
 		var count: int = int(encounter_counts.get(_encounter_key(scope, encounters[i]), 0))
-		var species := 0
-		var unique: Dictionary = {}
-		for name in encounters[i]:
-			unique[str(name)] = true
-		for name in unique:
-			species += int(encounter_species_counts.get(myth + ":" + name, 0))
+		var species := _species_seen(scope, encounters[i])
 		if count < best_count or (count == best_count and species < best_species):
 			best_count = count
 			best_species = species
@@ -896,6 +905,22 @@ func _pick_fresh_encounter(encounters: Array, weights: Array[float], scope: Stri
 			candidates.append(encounters[i])
 			candidate_weights.append(weights[i])
 	var chosen: Array = _weighted_pick(candidates, candidate_weights)
+	_record_encounter(scope, chosen)
+	return chosen
+
+# 이 조합에 든 종을 이번 런에서 만난 횟수의 합 (한 조합 안의 같은 종은 한 번만 센다).
+func _species_seen(scope: String, pack: Array) -> int:
+	var myth: String = scope.get_slice(":", 1)
+	var unique: Dictionary = {}
+	for name in pack:
+		unique[str(name)] = true
+	var seen := 0
+	for name in unique:
+		seen += int(encounter_species_counts.get(myth + ":" + name, 0))
+	return seen
+
+func _record_encounter(scope: String, chosen: Array) -> void:
+	var myth: String = scope.get_slice(":", 1)
 	var key := _encounter_key(scope, chosen)
 	encounter_counts[key] = int(encounter_counts.get(key, 0)) + 1
 	last_encounters[scope] = key
@@ -904,7 +929,44 @@ func _pick_fresh_encounter(encounters: Array, weights: Array[float], scope: Stri
 		chosen_species[myth + ":" + str(name)] = true
 	for name in chosen_species:
 		encounter_species_counts[name] = int(encounter_species_counts.get(name, 0)) + 1
+
+# 변형이 있을 때: 단계를 먼저 고르고 그 단계의 조합 가운데 하나를 고른다.
+# 가중치와 본 횟수를 단계로 세므로 변형이 있는 단계가 더 자주 나오지 않고, 층별 난이도 창과 혼자 제한도 그대로 지켜진다.
+func _pick_fresh_stage(encounters: Array, variants: Array, weights: Array[float], scope: String) -> Array:
+	var stages: Array = encounters.map(func(pack: Array) -> Array: return [pack])
+	for variant: Dictionary in variants:
+		var at: int = int(variant["stage"]) - 1
+		if at < 0 or at >= stages.size():
+			push_warning("없는 단계의 조우 변형: %s" % variant)
+			continue
+		stages[at].append(variant["pack"])
+	var previous: String = str(last_encounters.get(scope, ""))
+	var is_new := func(pack: Array) -> bool: return _encounter_key(scope, pack) != previous
+	var seen := func(pack: Array) -> int: return int(encounter_counts.get(_encounter_key(scope, pack), 0))
+	var open: Array = range(stages.size()).filter(func(i: int) -> bool: return weights[i] > 0.0)
+	if open.is_empty():
+		return []
+	var fresh: Array = open.filter(func(i: int) -> bool: return stages[i].any(is_new))
+	if not fresh.is_empty():
+		open = fresh
+	open = _fewest(open, func(i: int) -> int: return stages[i].reduce(func(sum: int, pack: Array) -> int: return sum + seen.call(pack), 0))
+	open = _fewest(open, func(i: int) -> int: return _species_seen(scope, encounters[i]))
+	var open_weights: Array[float] = []
+	for i: int in open:
+		open_weights.append(weights[i])
+	var packs: Array = stages[_weighted_pick(open, open_weights)]
+	if packs.any(is_new):
+		packs = packs.filter(is_new)
+	packs = _fewest(packs, seen)
+	packs = _fewest(packs, func(pack: Array) -> int: return _species_seen(scope, pack))
+	var chosen: Array = packs.pick_random()
+	_record_encounter(scope, chosen)
 	return chosen
+
+# 점수가 가장 낮은 것만 남긴다.
+func _fewest(items: Array, score: Callable) -> Array:
+	var best: int = items.map(score).min()
+	return items.filter(func(item: Variant) -> bool: return score.call(item) == best)
 
 func _weighted_pick(items: Array, weights: Array[float]) -> Variant:
 	var total: float = 0.0
@@ -993,10 +1055,14 @@ func _make_elite_enemies() -> Array:
 	# 기본 속도 폴백이 NORMAL 45가 아니라 ELITE 53을 사용하게 한다.
 	elite.grade = _EnemyRes.Grade.ELITE
 	# 엘리트 배율은 3인 기준이다. 혼자 싸우는 1막 첫 엘리트처럼 인원이 적으면 줄인다.
+	var living := _living_hero_count()
+	_EliteCounters.fit_party(elite, living)
+	return [elite] + _EscortPacks.build(act_mod, reg[myth]["normals"], fn_name, elite, living, scene)
+
+# 호위 수와 인원 보정의 기준. 팀이 없으면(단위 테스트) 0.
+func _living_hero_count() -> int:
 	var tm := _get_tm()
-	if tm != null:
-		_EliteCounters.fit_party(elite, tm.get_living_heroes().size())
-	return [elite]
+	return tm.get_living_heroes().size() if tm != null else 0
 
 func _make_boss_enemies() -> Array:
 	var myth: String = act_mythologies[current_act - 1]
@@ -1011,7 +1077,8 @@ func _make_boss_enemies() -> Array:
 		push_error("신화 %s Act %d 보스 없음" % [myth, current_act])
 		return []
 	var scene: PackedScene = _scene_for(myth, fn_name)
-	return [act_mod.call(fn_name, scene)]
+	var boss: Resource = act_mod.call(fn_name, scene)
+	return [boss] + _EscortPacks.build(act_mod, reg[myth]["normals"], fn_name, boss, _living_hero_count(), scene)
 
 func _generate_card_rewards() -> Array:
 	var tm := _get_tm()

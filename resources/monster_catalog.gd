@@ -5,6 +5,9 @@ class_name MonsterCatalog
 extends RefCounted
 
 const EnemySmallNumbers = preload("res://resources/balance/enemy_small_numbers.gd")
+const EscortPacks = preload("res://resources/enemies/escort_packs.gd")
+const Mechanics = preload("res://autoload/enemy_mechanic_system.gd")
+const SharedMark = preload("res://resources/enemies/mechanics/shared_mark.gd")
 
 # 도감 표시 순서 (= 그룹 순서)
 const MYTH_ORDER := ["greek", "egyptian", "norse", "buddhist", "daoist", "japanese"]
@@ -57,7 +60,26 @@ static func _add(file, method: String, out: Array, seen: Dictionary) -> void:
 	if key in seen:
 		return
 	seen[key] = true
+	EscortPacks.decorate(file, method, e)
 	# The codex is a live-facing surface, so it must show the same unit system
 	# as battles.  The converter returns an unscaled clone when explicit legacy
 	# comparison mode is active.
 	out.append(EnemySmallNumbers.convert(e))
+
+# 몬스터 장치의 이름과 설명 [{"id", "name", "desc"}] — 도감 화면과 카탈로그가 같이 쓴다.
+# 표식 규칙(shared_mark)은 전역 장치라 describe() 에 나오지 않아, 표식을 거는 적에게만 따로 붙인다.
+static func mechanic_texts(enemy: Resource) -> Array:
+	var entries: Array = Mechanics.describe(enemy)
+	var mark: Dictionary = SharedMark.describe(enemy, {})
+	if not mark.is_empty():
+		entries.append({"id": "shared_mark"}.merged(mark))
+	return entries.map(func(entry: Dictionary) -> Dictionary:
+		var desc := str(TranslationServer.translate(entry["desc_key"]))
+		var args: Array = entry.get("desc_args", [])
+		if args.is_empty():
+			desc = desc.replace("%%", "%")
+		else:
+			desc = desc % args
+			if TranslationServer.get_locale().begins_with("ko"):
+				desc = EffectResource.fix_korean_number_particles(desc)  # "%d을" → 채운 숫자에 맞는 조사
+		return {"id": entry["id"], "name": str(TranslationServer.translate(entry["name_key"])), "desc": desc})

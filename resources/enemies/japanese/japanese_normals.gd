@@ -312,6 +312,7 @@ static func gashadokuro(scene: PackedScene) -> Resource:
 	var i3 := IntentRes.new()
 	i3.action_type = IntentRes.ActionType.ATTACK; i3.value = 120; i3.target = IntentRes.TargetType.ALL; i3.damage_type = "blunt"
 	e.intent_pattern = [i1, i2, i3]
+	e.mechanics.append({"id": "bone_split", "pct_split": 50, "pct_pile_atk": 50})
 	return e
 
 static func hannya(scene: PackedScene) -> Resource:
@@ -355,4 +356,12 @@ static func encounters() -> Array:
 		["tennyo", "hone_onna", "cursed_scroll", "tatami_monster"],
 		["ronin_ghost", "yamabushi_ghost", "dragon_serpent"],
 		["gashadokuro", "hannya"],
+	]
+
+# 같은 단계(1~10)가 뽑혔을 때 encounters() 의 조합과 번갈아 나오는 조합. 한 단계에 하나까지, 혼자인 영웅은 6단계까지만 만난다.
+static func encounter_variants() -> Array:
+	return [
+		{"stage": 7, "pack": ["tengu", "tengu", "cursed_scroll"]},
+		{"stage": 8, "pack": ["hannya", "yamabiko"]},
+		{"stage": 10, "pack": ["gashadokuro", "tennyo"]},
 	]

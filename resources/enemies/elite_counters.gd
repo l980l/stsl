@@ -58,7 +58,7 @@ static func summon(factory: String, count: int) -> Resource:
 	it.value = count
 	return it
 
-# 처형(필사즉생·순교) — 체력이 가장 낮은 영웅을 마킹하면 이 적의 공격이 그 영웅에게 +50%.
+# 처형(필사즉생·순교) — 체력이 가장 낮은 영웅을 마킹한다. 표식이 걸린 영웅은 모든 적의 공격에 +50%.
 static func execute_mark() -> Resource:
 	var it := IntentRes.new()
 	it.action_type = IntentRes.ActionType.MARK_TARGET
@@ -149,3 +149,34 @@ static func _scale_attacks(e: Resource, mul: float) -> void:
 		if it.action_type == IntentRes.ActionType.ATTACK:
 			it.value = int(round(it.value * mul))
 		intents.append_array(it.payoff_intents)
+
+# 보스 공격 조정. 예고된 강타만 크게 올리고 기본 공격은 조금만 올린다.
+#   base_mul   = 기본 공격
+#   charge_mul = 충전 뒤 공격(CHARGE_UP 의 payoff_intents)
+#   weak_mul   = 약점 속성 변경(mech:hero_weakness:shift) 바로 다음 공격. 이 공격은 약점 +50% 를 따로 받는다.
+static func boss_attacks(e: Resource, base_mul: float, charge_mul: float = -1.0, weak_mul: float = -1.0) -> void:
+	if charge_mul <= 0.0:
+		charge_mul = base_mul
+	if weak_mul <= 0.0:
+		weak_mul = base_mul
+	var patterns: Array = e.phase_patterns if not e.phase_patterns.is_empty() else [e.intent_pattern]
+	var seen := {}
+	for pattern: Array in patterns:
+		var after_shift := false
+		for it: Resource in pattern:
+			if it == null:
+				continue
+			if it.action_type == IntentRes.ActionType.SPECIAL and it.status_type.begins_with("mech:hero_weakness:shift"):
+				after_shift = true
+			elif it.action_type == IntentRes.ActionType.CHARGE_UP:
+				for payoff: Resource in it.payoff_intents:
+					_scale_once(payoff, charge_mul, seen)
+			elif it.action_type == IntentRes.ActionType.ATTACK:
+				_scale_once(it, weak_mul if after_shift else base_mul, seen)
+				after_shift = false
+
+static func _scale_once(it: Resource, mul: float, seen: Dictionary) -> void:
+	if it == null or it.action_type != IntentRes.ActionType.ATTACK or seen.has(it.get_instance_id()):
+		return
+	seen[it.get_instance_id()] = true
+	it.value = int(round(it.value * mul / 10.0)) * 10

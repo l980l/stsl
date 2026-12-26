@@ -14,7 +14,6 @@ const Intent = preload("res://resources/intent_resource.gd")
 const CardRes = preload("res://resources/card_resource.gd")
 const EffectRes = preload("res://resources/effect_resource.gd")
 const Monsters = preload("res://resources/monster_catalog.gd")
-const Signatures = preload("res://autoload/enemy_signature_system.gd")
 var passed := 0
 var failed := 0
 
@@ -150,27 +149,32 @@ func _run_catalog() -> void:
 	grades.sort()
 	_check(grades == [Enemy.Grade.NORMAL, Enemy.Grade.ELITE], "catalog keeps normal and elite Cerberus")
 
+# 시그니처 장치는 전투 준비 때 붙으므로 불교 적으로 바꿔 전투를 다시 준비한다.
+func _karma_party(ids: Array, hp: int, hp_mul: float = 1.0):
+	var bm = _party(ids)
+	var enemy: Resource = bm._enemies[0]
+	enemy.max_hp = hp
+	enemy.mythology = "buddhist"
+	enemy.signatures_enabled = true
+	enemy.set_meta("hp_mul", hp_mul)
+	bm.setup_battle([enemy])
+	return bm
+
 func _run_karma() -> void:
-	# 인과응보는 받은 피해 25%를 반사하지만 영웅 체력을 1 아래로 내리지 않는다(이긴 전투를 뒤집지 않음).
-	var bm = _party(["joan_of_arc", "napoleon"])
-	bm._enemies[0].mythology = "buddhist"
-	bm._enemies[0].signatures_enabled = true
-	bm._enemy_status[0]["damage_taken"] = 4000
+	# 인과응보는 영웅마다 자기가 준 피해 25%를 돌려주지만 체력을 1 아래로 내리지 않는다(이긴 전투를 뒤집지 않음).
+	var bm = _karma_party(["joan_of_arc", "napoleon"], 5000)
 	bm.team_mgr._hero_hp["joan_of_arc"] = 300
 	bm._hero_block["napoleon"] = 200
-	Signatures.on_enemy_death(bm, 0)
+	bm._deal_damage_to_enemy(0, 2500, "", false, "joan_of_arc")
+	bm._deal_damage_to_enemy(0, 2500, "", false, "napoleon")
 	_check(bm.team_mgr.get_current_hp("joan_of_arc") == 1, "karma leaves a wounded hero at 1 HP")
-	_check(bm.team_mgr.get_current_hp("napoleon") == 200, "karma still deals damage past block when survivable (1000 - 800)")
+	_check(bm.team_mgr.get_current_hp("napoleon") == 575, "karma still deals damage past block when survivable (625 - 200)")
 	_free(bm)
 
 func _run_karma_scaled() -> void:
 	# 난이도 배율(체력 ×2)로 단단해진 불교 엘리트는 인과응보 반사도 원래 체력 기준(÷2)이다.
-	var bm = _party(["joan_of_arc"])
-	bm._enemies[0].mythology = "buddhist"
-	bm._enemies[0].signatures_enabled = true
-	bm._enemies[0].set_meta("hp_mul", 2.0)
-	bm._enemy_status[0]["damage_taken"] = 2000
-	Signatures.on_enemy_death(bm, 0)
+	var bm = _karma_party(["joan_of_arc"], 2000, 2.0)
+	bm._deal_damage_to_enemy(0, 2000, "", false, "joan_of_arc")
 	_check(bm.team_mgr.get_current_hp("joan_of_arc") == 750, "karma on a hardened elite reflects 2000 x 25% / 2 = 250")
 	_free(bm)
 	# 실제 엘리트 팩토리가 남긴 배율이 수치 변환·전투 복사 후에도 남는다.

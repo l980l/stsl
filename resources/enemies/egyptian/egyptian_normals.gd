@@ -21,7 +21,7 @@ static func ka_spirit(scene: PackedScene) -> Resource:
 	return e
 
 static func sphinx_cub(scene: PackedScene) -> Resource:
-	# 밸런스 튜닝: 5×ATK → 3×ATK + SPECIAL — #3 약함 tier에 맞게 사이클 데미지 축소
+	# 공격 둘 → 수수께끼 → 강타. 수수께끼를 지키면 기절하고 강타를 건너뛴다 (mechanics/riddle.gd)
 	var e := EnemyRes.new()
 	e.enemy_name = "enemy.egyptian.sphinx_cub"; e.max_hp = 350; e.character_scene = scene
 	e.mythology = "egyptian"; e.signatures_enabled = false  # 인카운터 #3
@@ -30,10 +30,11 @@ static func sphinx_cub(scene: PackedScene) -> Resource:
 	var i2 := IntentRes.new()
 	i2.action_type = IntentRes.ActionType.ATTACK; i2.value = 80; i2.target = IntentRes.TargetType.RANDOM; i2.damage_type = "claw_attack"
 	var i3 := IntentRes.new()
-	i3.action_type = IntentRes.ActionType.ATTACK; i3.value = 80; i3.target = IntentRes.TargetType.RANDOM; i3.damage_type = "claw_attack"
+	i3.action_type = IntentRes.ActionType.SPECIAL; i3.status_type = "mech:riddle"
 	var i4 := IntentRes.new()
-	i4.action_type = IntentRes.ActionType.SPECIAL; i4.value = 1; i4.status_type = "remove_card"
+	i4.action_type = IntentRes.ActionType.ATTACK; i4.value = 120; i4.target = IntentRes.TargetType.RANDOM; i4.damage_type = "claw_attack"
 	e.intent_pattern = [i1, i2, i3, i4]
+	e.mechanics.append({"id": "riddle", "order": ["no_attack", "max_cards", "no_skill"], "n_cards": 2})
 	return e
 
 static func desert_scorpion(scene: PackedScene) -> Resource:
@@ -111,6 +112,7 @@ static func scarab(scene: PackedScene) -> Resource:
 
 static func sand_wraith(scene: PackedScene) -> Resource:
 	# T1-DESPERATE: HP 30% 미만 strength +2 (모래 망령 마지막 저주)
+	# 살아 있는 동안 다른 적의 의도를 가린다 (mechanics/veil.gd)
 	var e := EnemyRes.new()
 	e.enemy_name = "enemy.egyptian.sand_wraith"; e.max_hp = 310; e.character_scene = scene
 	e.mythology = "egyptian"
@@ -125,6 +127,7 @@ static func sand_wraith(scene: PackedScene) -> Resource:
 	e.intent_pattern = [i1, i2, i3, i4]
 	e.phase_thresholds = [0.3]
 	e.phase_buffs = [[{"status": "strength", "value": 2}]]
+	e.mechanics.append({"id": "veil"})
 	return e
 
 static func sand_rat(scene: PackedScene) -> Resource:
@@ -282,7 +285,8 @@ static func ammit_cub(scene: PackedScene) -> Resource:
 	return e
 
 static func sphinx_adult(scene: PackedScene) -> Resource:
-	# 밸런스 튜닝: ATK 120→140, finisher 150→180, T1-BERSERK 추가 (#9 = #8 역전 해결)
+	# 밸런스 튜닝: ATK 120→140, T1-BERSERK 추가 (#9 = #8 역전 해결)
+	# 수수께끼 → 강타. 수수께끼를 지키면 기절하고 강타를 건너뛴다 (mechanics/riddle.gd)
 	var e := EnemyRes.new()
 	e.enemy_name = "enemy.egyptian.sphinx_adult"; e.max_hp = 720; e.character_scene = scene
 	e.mythology = "egyptian"
@@ -293,12 +297,13 @@ static func sphinx_adult(scene: PackedScene) -> Resource:
 	var i3 := IntentRes.new()
 	i3.action_type = IntentRes.ActionType.ATTACK; i3.value = 140; i3.target = IntentRes.TargetType.RANDOM; i3.damage_type = "claw_attack"
 	var i4 := IntentRes.new()
-	i4.action_type = IntentRes.ActionType.SPECIAL; i4.value = 1; i4.status_type = "remove_card"
+	i4.action_type = IntentRes.ActionType.SPECIAL; i4.status_type = "mech:riddle"
 	var i5 := IntentRes.new()
-	i5.action_type = IntentRes.ActionType.ATTACK; i5.value = 180; i5.target = IntentRes.TargetType.LOWEST_HP; i5.damage_type = "claw_attack"
+	i5.action_type = IntentRes.ActionType.ATTACK; i5.value = 220; i5.target = IntentRes.TargetType.LOWEST_HP; i5.damage_type = "claw_attack"
 	e.intent_pattern = [i1, i2, i3, i4, i5]
 	e.phase_thresholds = [0.5]
 	e.phase_buffs = [[{"status": "strength", "value": 3}]]
+	e.mechanics.append({"id": "riddle", "order": ["no_attack", "max_cards", "no_skill"], "n_cards": 2})
 	return e
 
 static func pyramid_golem(scene: PackedScene) -> Resource:
@@ -331,4 +336,12 @@ static func encounters() -> Array:
 		["tomb_wraith", "khopesh_warrior", "jackal_priest", "desert_ghoul"],
 		["mummy_warrior", "sobek_spawn", "ammit_cub"],
 		["sphinx_adult", "pyramid_golem"],
+	]
+
+# 같은 단계(1~10)가 뽑혔을 때 encounters() 의 조합과 번갈아 나오는 조합. 한 단계에 하나까지, 혼자인 영웅은 6단계까지만 만난다.
+static func encounter_variants() -> Array:
+	return [
+		{"stage": 6, "pack": ["desert_scorpion", "tomb_wraith", "desert_ghoul"]},
+		{"stage": 8, "pack": ["sand_ifrit", "khopesh_warrior", "khopesh_warrior"]},
+		{"stage": 10, "pack": ["jackal_priest", "pyramid_golem", "mummy_warrior"]},
 	]

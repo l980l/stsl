@@ -575,14 +575,18 @@ func _policy_hp_value(value: float) -> float:
 	return value * float(BattleManager.combat_unit_divisor)
 
 func _karma_reserve() -> float:
-	# Buddhist death retaliation is 25% of cumulative damage, to EVERY hero.
-	# A large boss can return more than an entire HP bar. Bank persistent block
+	# Buddhist death retaliation returns 25% of the damage each hero dealt to that hero.
+	# Assume the living heroes share the killing work evenly. Bank persistent block
 	# before racing its HP; counter_pending does not mitigate this damage path.
 	var retaliation := 0.0
 	for index in BattleManager._enemies.size():
 		var enemy: Resource = BattleManager._enemies[index]
 		if BattleManager.is_enemy_alive(index) and enemy.mythology == "buddhist" and enemy.signatures_enabled:
-			retaliation += maxf(enemy.max_hp, BattleManager._enemy_status[index].get("damage_taken", 0)) * 0.25
+			var dealt := 0
+			for amount: int in BattleManager.mech_damage_total(index).values():
+				dealt += amount
+			retaliation += maxf(enemy.max_hp, dealt) * 0.25
+	retaliation /= maxi(1, TeamManager.get_living_heroes().size())
 	return retaliation * 1.5 + 300.0 / float(BattleManager.combat_unit_divisor) if retaliation > 0.0 else 0.0
 
 func _best_guard_health() -> float:

@@ -50,3 +50,10 @@ enum Grade { NORMAL, ELITE, BOSS }
 # 영웅 damage_type 이 current_weakness 와 일치 시 정상 damage, 불일치 시 0.2배 (80% reduction).
 # 빈 배열 = 비활성.
 @export var dynamic_resistance_pool: Array = []
+
+# 몬스터 장치 — [{"id": "petrify_gaze", "n_stacks": 3, "amt_break": 150}, ...]. 규칙은 resources/enemies/mechanics/README.md.
+# 매개변수 이름: amt_ = 옛 단위 체력류 값(전투에 들어갈 때 한 번 나뉜다), pct_ = 퍼센트, n_ = 횟수·턴.
+@export var mechanics: Array = []
+
+# 비어 있으면 enemy_name 으로 그림을 찾는다. 다른 적의 그림을 빌려 쓸 때 "enemy.japanese.gashadokuro" 처럼 적는다.
+@export var art_id: String = ""

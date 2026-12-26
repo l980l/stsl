@@ -12,23 +12,25 @@ static func fenrir_cub(scene: PackedScene) -> Resource:
 	e.enemy_name = "enemy.norse.fenrir_cub"; e.max_hp = 1900; e.character_scene = scene
 	e.mythology = "norse"
 	e.phase_thresholds = [0.5]
+	# 사슬에 묶여 시작하고, 풀려난 뒤 공격 2번은 두 배다 (mechanics/chained.gd). 그래서 기본 공격 값이 낮다.
 	# 페이즈0: strength 버프 → 도발 (LOWEST_HP lock) → 공격 (매 루프 강해짐 + lock 강제)
 	var p0i1 := IntentRes.new()
 	p0i1.action_type = IntentRes.ActionType.BUFF; p0i1.status_type = "strength"; p0i1.value = 8
 	var p0i_taunt := IntentRes.new()
 	p0i_taunt.action_type = IntentRes.ActionType.DEBUFF; p0i_taunt.status_type = "taunt"; p0i_taunt.value = 2; p0i_taunt.target = IntentRes.TargetType.LOWEST_HP
 	var p0i2 := IntentRes.new()
-	p0i2.action_type = IntentRes.ActionType.ATTACK; p0i2.value = 170; p0i2.target = IntentRes.TargetType.RANDOM; p0i2.damage_type = "bite_attack"
+	p0i2.action_type = IntentRes.ActionType.ATTACK; p0i2.value = 115; p0i2.target = IntentRes.TargetType.RANDOM; p0i2.damage_type = "bite_attack"
 	# 페이즈1: 2연타
 	var p1i1 := IntentRes.new()
-	p1i1.action_type = IntentRes.ActionType.ATTACK; p1i1.value = 200; p1i1.target = IntentRes.TargetType.RANDOM; p1i1.damage_type = "bite_attack"
+	p1i1.action_type = IntentRes.ActionType.ATTACK; p1i1.value = 125; p1i1.target = IntentRes.TargetType.RANDOM; p1i1.damage_type = "bite_attack"
 	var p1i2 := IntentRes.new()
-	p1i2.action_type = IntentRes.ActionType.ATTACK; p1i2.value = 200; p1i2.target = IntentRes.TargetType.RANDOM; p1i2.damage_type = "bite_attack"
+	p1i2.action_type = IntentRes.ActionType.ATTACK; p1i2.value = 125; p1i2.target = IntentRes.TargetType.RANDOM; p1i2.damage_type = "bite_attack"
 	e.phase_patterns = [[p0i1, p0i_taunt, p0i2], [p1i1, p1i2]]
 	e.intent_pattern = e.phase_patterns[0]
 	# 상성: 돌격 견제 — 포효로 영웅 전체 사기를 지운다
 	Counters.insert(e, Counters.dispel("morale"), 1)
 	Counters.harden(e, 3)
+	e.mechanics.append({"id": "chained", "n_turns": 3, "pct_break": 25, "n_rage": 2, "pct_rage": 100})
 	return e
 
 static func valkyrie(scene: PackedScene) -> Resource:
@@ -47,7 +49,7 @@ static func valkyrie(scene: PackedScene) -> Resource:
 	var i3 := IntentRes.new()
 	i3.action_type = IntentRes.ActionType.BUFF; i3.status_type = "block"; i3.value = 60
 	var i4 := IntentRes.new()
-	i4.action_type = IntentRes.ActionType.ATTACK; i4.value = 250; i4.target = IntentRes.TargetType.LOWEST_HP; i4.damage_type = "slash"
+	i4.action_type = IntentRes.ActionType.ATTACK; i4.value = 170; i4.target = IntentRes.TargetType.LOWEST_HP; i4.damage_type = "slash"
 	# SPECIAL value=2: 카드 2장을 이번 전투 동안 빼앗는다 (remove_card)
 	var i5 := IntentRes.new()
 	i5.action_type = IntentRes.ActionType.SPECIAL; i5.value = 2
@@ -145,3 +147,7 @@ static func elites() -> Array:
 
 static func boss() -> String:
 	return "jormungandr"
+
+# 호위. 형식은 resources/enemies/escort_packs.gd
+static func escorts() -> Dictionary:
+	return {"valkyrie": {"pack": ["einherjar_ghost", "einherjar_ghost"], "heal": 120, "mech": {"id": "escort_mend"}}}

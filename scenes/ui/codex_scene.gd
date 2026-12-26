@@ -1338,7 +1338,7 @@ func _make_monster_cell(mon) -> Control:
 	var frame_size := MON_PIXEL_FRAME if PixelSprite.has(base) else Vector2(MON_FRAME_W, MON_FRAME_H)
 
 	var cell := VBoxContainer.new()
-	cell.custom_minimum_size = Vector2(maxf(MONSTER_CELL_W, frame_size.x), frame_size.y + 60.0)
+	cell.custom_minimum_size = Vector2(maxf(MONSTER_CELL_W, frame_size.x), frame_size.y + 78.0)
 	cell.add_theme_constant_override("separation", 6)
 
 	# 일러스트 영역 — 배틀씬과 동일한 museum mat 프레임 + 내부 art 영역(0.6 비율, cover-crop).
@@ -1387,6 +1387,17 @@ func _make_monster_cell(mon) -> Control:
 	name_lbl.add_theme_color_override("font_color", P.BONE_100 if discovered else P.BONE_400)
 	name_lbl.text = tr(mon.enemy_name) if discovered else "— — —"
 	cell.add_child(name_lbl)
+
+	# 장치 이름 한 줄. 칸 높이가 같도록 장치가 없거나 발견하지 못한 칸은 빈 줄로 둔다. 설명은 그림의 툴팁에 있다.
+	var mechs: Array = MonsterCatalog.mechanic_texts(mon) if discovered else []
+	var mech_lbl := Label.new()
+	mech_lbl.add_theme_font_size_override("font_size", _fs(10))
+	mech_lbl.add_theme_color_override("font_color", P.BRASS_300)
+	mech_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	mech_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	mech_lbl.text = " · ".join(mechs.map(func(m: Dictionary) -> String: return m["name"]))
+	cell.add_child(mech_lbl)
+	SacredTheme.attach_tooltip(frame_wrap, "\n".join(mechs.map(func(m: Dictionary) -> String: return "%s — %s" % [m["name"], m["desc"]])))
 
 	cell.set_meta("kind", "monster")
 	cell.set_meta("art_base", base)
