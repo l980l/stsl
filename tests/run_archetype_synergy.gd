@@ -228,7 +228,8 @@ func _test_musashi() -> void:
 	var whirl: Resource = _card("card.musashi.whirlwind_cut.name")
 	var preview: int = bm._estimate_card_damage(whirl, 0).get(0, 0)
 	await _apply(bm, whirl, 0)
-	_check(bm.get_hero_block("musashi") == 0 and hp - bm.get_enemy_hp(0) == preview + 3, "block multi-hit spends once, formula plus previous niten first-hit reservation matches")
+	# 2차 개편: 선풍참은 방어를 쓰지 않고, 먼저 낸 공격(이도류 베기) 1장만큼 한 번 더 친다.
+	_check(bm.get_hero_block("musashi") == 4 and preview == 9 and hp - bm.get_enemy_hp(0) == preview + 3, "whirlwind keeps block; chained preview plus previous niten first-hit reservation matches")
 	bm._enemy_status[0]["weak"] = 1
 	hp = bm.get_enemy_hp(0)
 	await _apply(bm, _card("card.musashi.single_cut.name"), 0)
@@ -329,14 +330,14 @@ func _test_boundaries() -> void:
 	bm._active_powers["power.every_nth_attack_bonus:musashi"] = {"value": 7, "owner_id": "musashi", "params": {"bonus_value": 2}}
 	hp = bm.get_enemy_hp(0)
 	await _apply(bm, _card("card.musashi.whirlwind_cut.name"))
-	_check(hp - bm.get_enemy_hp(0) == 18, "whirlwind keeps separate per-hit power on both hits")
+	_check(hp - bm.get_enemy_hp(0) == 10 and bm.get_hero_block("musashi") == 4, "whirlwind keeps separate per-hit power on both hits")
 	hp = bm.get_enemy_hp(0)
 	await _apply(bm, _card("card.musashi.whirlwind_cut.name"))
-	_check(hp - bm.get_enemy_hp(0) == 17, "rhythm counts one damage effect, not two hits")
+	_check(hp - bm.get_enemy_hp(0) == 22, "rhythm counts one damage effect, not three hits")
 	bm._active_powers["power.echo_next_attack:musashi"] = {"value": 1, "owner_id": "musashi", "params": {}}
 	hp = bm.get_enemy_hp(0)
 	await _apply(bm, _card("card.musashi.whirlwind_cut.name"))
-	_check(hp - bm.get_enemy_hp(0) == 20 and bm._active_powers["power.every_nth_attack_bonus:musashi"].params.count == 1, "echo retains per-hit power without a second rhythm count")
+	_check(hp - bm.get_enemy_hp(0) == 40 and bm._active_powers["power.every_nth_attack_bonus:musashi"].params.count == 1, "echo repeats the same four hits with per-hit power and no second rhythm count")
 	_free(ctx)
 
 func _test_smoke_matrix() -> void:

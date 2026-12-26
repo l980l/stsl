@@ -52,6 +52,9 @@ const HP_POWER_STATUS := {
 	"power.full_block_counter": true,
 	"power.overheal_block": true,
 	"power.vulnerable_hit_heal": true,
+	# 2차 개편.
+	"power.guard_weakest": true,
+	"power.card_play_ping": true,
 }
 
 static func candidate_pair(card: Resource, game_manager: Object = null) -> Dictionary:
@@ -170,6 +173,9 @@ static func _effect_bonus_is_hp_like(effect: Resource) -> bool:
 		"team_token_damage",
 		"damage_per_debuff_type",
 		"cards_played_damage_all",
+		"morale_all_damage",
+		"token_count_damage_all",
+		"intent_punish_damage",
 	]
 
 static func _convert_rule_params(rule_id: String, params: Dictionary) -> void:
@@ -216,6 +222,14 @@ static func _convert_rule_params(rule_id: String, params: Dictionary) -> void:
 			_scale_keys(params, ["per_card", "cap"])
 		"purge_to_poison":
 			_scale_keys(params, ["per_stack", "min", "cap"])
+		"poison_by_debuff":
+			_scale_keys(params, ["debuffed", "plain"])
+		"sacrifice_total_damage_all":
+			_scale_keys(params, ["cap"])
+		"kill_growth_damage":
+			_scale_keys(params, ["growth", "cap"])
+		"soldiers_strike_marked":
+			_scale_keys(params, ["extra"])
 		_:
 			pass
 
@@ -270,7 +284,7 @@ static func _apply_monotonic_upgrade_guard(base: Resource, upgraded: Resource) -
 static func _apply_candidate_rounding_tuning(base: Resource, upgraded: Resource) -> void:
 	# New authored synergy contracts have exact integer upgrades; old per-card
 	# compensation must not assume their former effect order or effect count.
-	if base.has_meta("archetype_synergy_revision") or base.has_meta("party_link_revision"):
+	if base.has_meta("archetype_synergy_revision") or base.has_meta("party_link_revision") or base.has_meta("party_link_revision_2"):
 		return
 	match base.card_name:
 		"card.cleopatra.nile_mist.name":
@@ -398,6 +412,15 @@ static func _known_numeric_param(rule_id: String, status_type: String, key: Stri
 		"next_attack_cost_reduction", "next_cards_cost_reduction", "hand_empty_energy_once": return key == "amount"
 		"ally_attack_discount", "allies_next_turn_energy", "next_turn_energy": return key == "amount"
 		"purge_to_poison": return key in ["per_stack", "min", "cap"]
+		"morale_all_damage": return key == "consume_cap"
+		"raise_token_cap": return key == "cap"
+		"poison_by_debuff": return key in ["debuffed", "plain"]
+		"plague_burst": return key == "percent"
+		"sacrifice_total_damage_all": return key in ["percent", "cap"]
+		"kill_growth_damage": return key in ["growth", "cap"]
+		"soldiers_strike_marked": return key == "extra"
+		"intent_punish_damage": return key == "weak"
+		"attack_chain_hits": return key == "max_hits"
 	return false
 
 static func _hazards(card: Resource) -> Array:

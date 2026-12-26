@@ -310,6 +310,13 @@ func _revision_display_text() -> String:
 		"cards_played_damage_all", "target_low_hp_draw", "duel_counts_solo", "on_discard_play", \
 		"in_hand_revive", "purge_to_poison":
 			return _revision_format(rule_id, values)
+		# 2차 개편 규칙: 번역 키가 규칙 이름과 같다.
+		"morale_all_damage", "raise_token_cap", "token_count_damage_all", "poison_by_debuff", "plague_burst", \
+		"cost_per_missing_hp", "cost_zero_below_hp", "repeat_if_healed_all", "sacrifice_total_damage_all", \
+		"kill_growth_damage", "intent_punish_damage", "attack_chain_hits":
+			return _revision_format(rule_id, values)
+		"soldiers_strike_marked":
+			return _revision_format("soldiers_strike_marked_bonus" if int(rule_params.get("extra", 0)) > 0 else "soldiers_strike_marked", values)
 		"add_card_to_hand":
 			values["card"] = tr(str(rule_params.get("card", "")))
 			values["count"] = int(rule_params.get("count", 1))

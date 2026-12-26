@@ -251,6 +251,53 @@ static func evaluate(bm: Object, card: Resource, target: int, ally: String) -> D
 			"in_hand_revive":
 				# 손에 들고 있는 것이 보험이다: 체력이 넉넉할 때는 내지 않는다.
 				if bm.team_mgr.get_current_hp(hid) * 100 > bm.team_mgr.get_hero(hid).max_hp * 40: score -= 12.0; reason = "keep_revive_in_hand"
+			# 2차 개편 규칙. 피해 자체는 위에서 estimate_effect_damage 로 이미 셌다.
+			"morale_all_damage":
+				# 사기를 다 쓰는 한 방: 사기가 적고 마무리도 아니면 아낀다.
+				if int(state.get("morale", 0)) <= 1 and bm.is_enemy_alive(target) and int(damage_total * 10.0 / float(bm.combat_unit_divisor)) < bm.get_enemy_hp(target):
+					score -= 4.0; reason = "build_morale_first"
+			"raise_token_cap": score += 6.0
+			"poison_by_debuff":
+				for index in range(bm._enemy_alive.size()):
+					if not bm.is_enemy_alive(index): continue
+					var cursed: bool = int(bm._enemy_status[index].get("weak", 0)) > 0 or int(bm._enemy_status[index].get("vulnerable", 0)) > 0
+					score += _unit(bm, int(p.debuffed) if cursed else int(p.plain)) * 2.5
+			"plague_burst":
+				var carried := 0
+				var burst_total := 0
+				for index in range(bm._enemy_alive.size()):
+					if not bm.is_enemy_alive(index): continue
+					var plague: int = int(bm._enemy_status[index].get("poison_dmg", 0))
+					var burst: int = plague * int(p.percent) / 100
+					burst_total += burst
+					score += _unit(bm, mini(burst, bm.get_enemy_hp(index))) * 1.8
+					if burst > 0 and burst >= bm.get_enemy_hp(index):
+						score += 12.0
+						carried += plague
+				if burst_total <= 0: return {"score": -1000.0, "reason": "no_poison_to_burst"}
+				score += _unit(bm, carried) * 2.5 * maxi(0, bm._get_living_enemy_count() - 1)
+			"repeat_if_healed_all":
+				if bm._team_healed_turn > 0:
+					for index in range(bm._enemy_alive.size()):
+						if bm.is_enemy_alive(index):
+							score += _unit(bm, mini(maxi(0, bm.estimate_effect_damage(effect, hid, index) - int(bm._enemy_block[index])), bm.get_enemy_hp(index))) * 1.8
+					reason = "second_wave_after_heal"
+			"kill_growth_damage":
+				if bm.is_enemy_alive(target) and bm.estimate_effect_damage(effect, hid, target) - int(bm._enemy_block[target]) >= bm.get_enemy_hp(target):
+					score += 8.0; reason = "grow_on_kill"
+			"soldiers_strike_marked":
+				var soldiers: int = int(state.get("tokens", 0))
+				if soldiers <= 0: return {"score": -1000.0, "reason": "no_soldiers_to_strike"}
+				score += _unit(bm, soldiers * (bm._combat_literal(bm.TOKEN_DMG_PER_STACK) + int(p.get("extra", 0)))) * 1.8
+			"intent_punish_damage":
+				if bm._enemy_intends_attack(target): score += 5.0; reason = "punish_attack_intent"
+				elif _followup(bm, card): score -= 2.0
+			"attack_chain_hits":
+				var extra_hits: int = bm._effect_hits(card, effect) - effect.hit_count
+				if extra_hits > 0 and bm.is_enemy_alive(target):
+					score += _unit(bm, bm.estimate_effect_damage(effect, hid, target) * extra_hits) * 1.8
+					reason = "chain_after_attacks"
+				elif _followup(bm, card, [], true): score -= 4.0; reason = "attack_first_then_chain"
 	# Safety gate uses total printed self-cost: no deliberately fatal sacrifice.
 	if sacrifice >= bm.team_mgr.get_current_hp(hid): return {"score": -1000.0, "reason": "avoid_fatal_sacrifice"}
 	if damage_total >= _unit(bm, bm.get_enemy_hp(target)) and bm._get_living_enemy_count() == 1:

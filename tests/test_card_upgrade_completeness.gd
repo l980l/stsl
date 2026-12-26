@@ -34,8 +34,9 @@ func run_all() -> Dictionary:
 		"yi_sun_sin|card.yi_sun_sin.fighting_spirit.name": [[60, -1]],
 		"yi_sun_sin|card.yi_sun_sin.turtleship_drill.name": [[6, 5]],
 		"joan_of_arc|card.joan_of_arc.grace_of_spirit.name": [[6, 4]],
-		"genghis_khan|card.genghis_khan.plunderers_instinct.name": [[50, -1]],
-		"musashi|card.musashi.steel_strike.name": [[140, -1]],
+		# 2차 개편: 약탈자의 본능은 규칙 값(병사 피해 +1)으로, 강철 일격은 피해 10 / 17로 강화된다.
+		"genghis_khan|card.genghis_khan.plunderers_instinct.name": [[0, -1]],
+		"musashi|card.musashi.steel_strike.name": [[100, 170]],
 		"musashi|card.musashi.demon_swordsman.name": [[40, -1]],
 	}
 	for card in cards:
@@ -51,6 +52,8 @@ func run_all() -> Dictionary:
 			_check(upgraded.effects[index].value == values[0], "fixed upgraded value " + key)
 			if values[1] >= 0:
 				_check(upgraded.effects[index].bonus_value == values[1], "fixed upgraded bonus " + key)
+		if key == "genghis_khan|card.genghis_khan.plunderers_instinct.name":
+			_check(int(card.effects[0].rule_params.extra) == 0 and int(upgraded.effects[0].rule_params.extra) == 10, "fixed upgraded rule value " + key)
 	# 사막의 약법은 덱 정체성 개편 5단계에서 규칙 드로우(1 → 2장)로 바뀌어 위 서명 검사가 강화를 확인한다.
 	_check(expected.size() == 8, "eight previously no-op upgrades are covered")
 	gm.free()
