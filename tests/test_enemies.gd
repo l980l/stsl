@@ -364,7 +364,7 @@ func test_act2_elite_seth_hound() -> void:
 	_assert(e.max_hp == 3600, "HP 1800 × 2 (엘리트 배율)")
 	var last_intent: Resource = e.intent_pattern[e.intent_pattern.size() - 1]
 	_assert(last_intent.target == IntentRes.TargetType.LOWEST_HP, "마지막 인텐트 LOWEST_HP")
-	_assert(last_intent.value >= 980, "암살 280 × 3.5 이상")
+	_assert(last_intent.value == 805, "암살 230 × 3.5 (2막 배율을 곱해도 100 미만)")
 
 func test_act2_elite_ba_bird() -> void:
 	print("[TestEnemies] test_act2_elite_ba_bird")

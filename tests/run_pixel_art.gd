@@ -326,8 +326,9 @@ func _check_battle() -> void:
 	_check(entry["base_positions"] == with_pixel, "다시 켜면 올린 높이가 처음과 같다")
 	var home: Vector2 = entry["base_positions"]["panel"]
 	var labels_at := func(screen: Vector2) -> Dictionary: return {"base_positions": {"panel": home + (screen - Vector2(960, 540)) / sc.CAM_ZOOM_HERO}}
-	_check(sc._is_enemy_label_under_sidebar(labels_at.call(Vector2(1560, 200)), home), "확대했을 때 오른쪽 목록 밑에 깔리는 적 이름은 목록으로 보낸다")
-	_check(not sc._is_enemy_label_under_sidebar(labels_at.call(Vector2(1560, 400)), home) and not sc._is_enemy_label_under_sidebar(labels_at.call(Vector2(900, 200)), home), "목록과 떨어진 적 이름은 제자리에 둔다")
+	_check(sc._is_enemy_label_under_sidebar(labels_at.call(Vector2(1560, 150)), home, 1), "확대했을 때 오른쪽 목록 밑에 깔리는 적 이름은 목록으로 보낸다")
+	_check(not sc._is_enemy_label_under_sidebar(labels_at.call(Vector2(1560, 200)), home, 1) and not sc._is_enemy_label_under_sidebar(labels_at.call(Vector2(900, 150)), home, 1), "목록과 떨어진 적 이름은 제자리에 둔다")
+	_check(sc._is_enemy_label_under_sidebar(labels_at.call(Vector2(900, 150)), home, 4), "목록이 왼쪽으로 길어지면 그 밑에 깔리는 이름도 보낸다")
 	sc._on_enemy_died(0)
 	_check(node.pixel._anim == "death", "적이 죽으면 쓰러지는 동작이 나온다")
 	for i in 3:

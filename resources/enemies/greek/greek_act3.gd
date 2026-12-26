@@ -63,11 +63,11 @@ static func hephaestus_automaton(scene: PackedScene) -> Resource:
 	p0i3.action_type = IntentRes.ActionType.ATTACK; p0i3.value = 160; p0i3.target = IntentRes.TargetType.RANDOM; p0i3.damage_type = "explosive"
 	# 페이즈1: ATK ALL / BUFF strength / ATK RANDOM
 	var p1i1 := IntentRes.new()
-	p1i1.action_type = IntentRes.ActionType.ATTACK; p1i1.value = 220; p1i1.target = IntentRes.TargetType.ALL; p1i1.damage_type = "explosive"
+	p1i1.action_type = IntentRes.ActionType.ATTACK; p1i1.value = 170; p1i1.target = IntentRes.TargetType.ALL; p1i1.damage_type = "explosive"
 	var p1i2 := IntentRes.new()
 	p1i2.action_type = IntentRes.ActionType.BUFF; p1i2.status_type = "strength"; p1i2.value = 10
 	var p1i3 := IntentRes.new()
-	p1i3.action_type = IntentRes.ActionType.ATTACK; p1i3.value = 260; p1i3.target = IntentRes.TargetType.RANDOM; p1i3.damage_type = "explosive"
+	p1i3.action_type = IntentRes.ActionType.ATTACK; p1i3.value = 190; p1i3.target = IntentRes.TargetType.RANDOM; p1i3.damage_type = "explosive"
 	e.phase_patterns = [[p0i1, p0i2, p0i3], [p1i1, p1i2, p1i3]]
 	e.intent_pattern = e.phase_patterns[0]
 	# 상성: 군단 견제 — 폭발이 영웅마다 병사 4명을 날린다
@@ -107,14 +107,15 @@ static func kronos(scene: PackedScene) -> Resource:
 	var p2i1 := IntentRes.new()
 	p2i1.action_type = IntentRes.ActionType.BUFF; p2i1.status_type = "strength"; p2i1.value = 20
 	var p2i2 := IntentRes.new()
-	p2i2.action_type = IntentRes.ActionType.ATTACK; p2i2.value = 280; p2i2.target = IntentRes.TargetType.ALL; p2i2.damage_type = "holy_fire"
+	p2i2.action_type = IntentRes.ActionType.ATTACK; p2i2.value = 220; p2i2.target = IntentRes.TargetType.ALL; p2i2.damage_type = "holy_fire"
 	var p2i3 := IntentRes.new()
 	p2i3.action_type = IntentRes.ActionType.ATTACK; p2i3.value = 320; p2i3.target = IntentRes.TargetType.LOWEST_HP; p2i3.damage_type = "holy_arrow"
-	# 페이즈 2 진입 시 double_action 3 (Renoir Enrage 영감) — 가속화 시간. phase_buffs 의 칸 번호는 떠나는 페이즈다.
-	e.phase_buffs = [[], [{"status": "double_action", "value": 3}]]
-	# 페이즈 2 — 시간 응집 차지업 (counter 가능): 2턴 후 280 ALL holy_fire + vulnerable 3 ALL
+	# 페이즈 2 진입 시 double_action 2 (Renoir Enrage 영감) — 가속화 시간. phase_buffs 의 칸 번호는 떠나는 페이즈다.
+	# 첫 턴의 두 행동은 약점 부여와 속성 변경이라 1 이면 공격이 빨라지지 않는다. 3 은 3막 배율에서 승률이 61% 였다 (monster_review 14절).
+	e.phase_buffs = [[], [{"status": "double_action", "value": 2}]]
+	# 페이즈 2 — 시간 응집 차지업 (counter 가능): 2턴 후 220 ALL holy_fire + vulnerable 3 ALL
 	var p2_charge_atk := IntentRes.new()
-	p2_charge_atk.action_type = IntentRes.ActionType.ATTACK; p2_charge_atk.value = 280; p2_charge_atk.target = IntentRes.TargetType.ALL; p2_charge_atk.damage_type = "holy_fire"
+	p2_charge_atk.action_type = IntentRes.ActionType.ATTACK; p2_charge_atk.value = 220; p2_charge_atk.target = IntentRes.TargetType.ALL; p2_charge_atk.damage_type = "holy_fire"
 	var p2_charge_dbf := IntentRes.new()
 	p2_charge_dbf.action_type = IntentRes.ActionType.DEBUFF; p2_charge_dbf.value = 3; p2_charge_dbf.status_type = "vulnerable"
 	p2_charge_dbf.target = IntentRes.TargetType.ALL

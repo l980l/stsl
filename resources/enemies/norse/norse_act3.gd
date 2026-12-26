@@ -93,11 +93,11 @@ static func jormungandr(scene: PackedScene) -> Resource:
 	e.enemy_name = "enemy.norse.jormungandr"; e.max_hp = 5000; e.character_scene = scene
 	e.mythology = "norse"; e.grade = EnemyRes.Grade.BOSS
 	e.phase_thresholds = [0.65, 0.3]
-	# 페이즈0
+	# 페이즈0. 독은 3턴 지속인데 세 행동마다 다시 걸려 끊기지 않고 쌓인다 — 값을 올릴 때는 쌓이는 양으로 볼 것.
 	var p0i1 := IntentRes.new()
 	p0i1.action_type = IntentRes.ActionType.ATTACK; p0i1.value = 130; p0i1.target = IntentRes.TargetType.RANDOM; p0i1.damage_type = "bite_attack"
 	var p0i2 := IntentRes.new()
-	p0i2.action_type = IntentRes.ActionType.DEBUFF; p0i2.status_type = "poison"; p0i2.value = 50
+	p0i2.action_type = IntentRes.ActionType.DEBUFF; p0i2.status_type = "poison"; p0i2.value = 30
 	p0i2.target = IntentRes.TargetType.ALL
 	var p0i3 := IntentRes.new()
 	p0i3.action_type = IntentRes.ActionType.ATTACK; p0i3.value = 130; p0i3.target = IntentRes.TargetType.RANDOM; p0i3.damage_type = "bite_attack"
@@ -105,13 +105,13 @@ static func jormungandr(scene: PackedScene) -> Resource:
 	var p1i1 := IntentRes.new()
 	p1i1.action_type = IntentRes.ActionType.ATTACK; p1i1.value = 160; p1i1.target = IntentRes.TargetType.RANDOM; p1i1.damage_type = "bite_attack"
 	var p1i2 := IntentRes.new()
-	p1i2.action_type = IntentRes.ActionType.DEBUFF; p1i2.status_type = "poison"; p1i2.value = 60
+	p1i2.action_type = IntentRes.ActionType.DEBUFF; p1i2.status_type = "poison"; p1i2.value = 40
 	p1i2.target = IntentRes.TargetType.ALL
 	var p1i3 := IntentRes.new()
 	p1i3.action_type = IntentRes.ActionType.ATTACK; p1i3.value = 200; p1i3.target = IntentRes.TargetType.LOWEST_HP; p1i3.damage_type = "bite_attack"
 	# 페이즈2 (30% HP 전환) — 강독+전체공격+strength+강타 (분리)
 	var p2i1 := IntentRes.new()
-	p2i1.action_type = IntentRes.ActionType.DEBUFF; p2i1.status_type = "poison"; p2i1.value = 100
+	p2i1.action_type = IntentRes.ActionType.DEBUFF; p2i1.status_type = "poison"; p2i1.value = 60
 	p2i1.target = IntentRes.TargetType.ALL
 	var p2i2 := IntentRes.new()
 	p2i2.action_type = IntentRes.ActionType.ATTACK; p2i2.value = 80; p2i2.target = IntentRes.TargetType.ALL; p2i2.damage_type = "bite_attack"

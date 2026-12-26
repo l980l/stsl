@@ -43,7 +43,7 @@ static func seth_hound(scene: PackedScene) -> Resource:
 	var i2b := IntentRes.new()
 	i2b.action_type = IntentRes.ActionType.ATTACK; i2b.value = 150; i2b.target = IntentRes.TargetType.RANDOM; i2b.damage_type = "claw_attack"
 	var i3 := IntentRes.new()
-	i3.action_type = IntentRes.ActionType.ATTACK; i3.value = 280; i3.target = IntentRes.TargetType.LOWEST_HP; i3.damage_type = "claw_attack"
+	i3.action_type = IntentRes.ActionType.ATTACK; i3.value = 230; i3.target = IntentRes.TargetType.LOWEST_HP; i3.damage_type = "claw_attack"
 	e.intent_pattern = [i1, i2, i2b, i3]
 	e.charm_resistance = 20
 	# 상성: 돌격 견제 — 혼돈의 울부짖음이 영웅 전체 사기를 지운다

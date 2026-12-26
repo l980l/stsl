@@ -49,7 +49,7 @@ func test_convert_preserves_non_hp_values() -> void:
 	var source: Resource = GreekAct3.kronos(null)
 	var scaled: Resource = EnemySmallNumbers.convert(source)
 	var double_action: Dictionary = scaled.phase_buffs[1][0]
-	_assert(double_action.get("status") == "double_action" and int(double_action.get("value")) == 3, "phase action count remains 3")
+	_assert(double_action.get("status") == "double_action" and int(double_action.get("value")) == 2, "phase action count remains 2")
 	var source_summoner: Resource = DaoistAct3.jade_emperor(null)
 	var summoner: Resource = EnemySmallNumbers.convert(source_summoner)
 	var summon: Resource = _find_action(summoner, IntentRes.ActionType.SUMMON)

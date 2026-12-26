@@ -64,12 +64,12 @@ static func isis_phantom(scene: PackedScene) -> Resource:
 	p0i3.action_type = IntentRes.ActionType.ATTACK; p0i3.value = 150; p0i3.target = IntentRes.TargetType.RANDOM; p0i3.damage_type = "holy_strike"
 	# 페이즈1: ATK ALL / DEBUFF vulnerable ALL / ATK LOWEST_HP
 	var p1i1 := IntentRes.new()
-	p1i1.action_type = IntentRes.ActionType.ATTACK; p1i1.value = 200; p1i1.target = IntentRes.TargetType.ALL; p1i1.damage_type = "holy_fire"
+	p1i1.action_type = IntentRes.ActionType.ATTACK; p1i1.value = 130; p1i1.target = IntentRes.TargetType.ALL; p1i1.damage_type = "holy_fire"
 	var p1i2 := IntentRes.new()
 	p1i2.action_type = IntentRes.ActionType.DEBUFF; p1i2.status_type = "vulnerable"; p1i2.value = 3
 	p1i2.target = IntentRes.TargetType.ALL
 	var p1i3 := IntentRes.new()
-	p1i3.action_type = IntentRes.ActionType.ATTACK; p1i3.value = 240; p1i3.target = IntentRes.TargetType.LOWEST_HP; p1i3.damage_type = "holy_arrow"
+	p1i3.action_type = IntentRes.ActionType.ATTACK; p1i3.value = 170; p1i3.target = IntentRes.TargetType.LOWEST_HP; p1i3.damage_type = "holy_arrow"
 	e.phase_patterns = [[p0i1, p0i2, p0i3], [p1i1, p1i2, p1i3]]
 	e.intent_pattern = e.phase_patterns[0]
 	# 상성: 조종 견제 — 마법의 여신은 홀리지 않는다

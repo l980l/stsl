@@ -45,10 +45,13 @@ func _run() -> void:
 	_test_summon_cap()
 	_test_plain_summons()
 	_test_one_hit()
+	_test_late_one_hits()
+	_test_jormungandr_poison()
 	_test_kronos_haste()
 	_test_heal_ally()
 	await _test_chip_width()
 	_test_number_particles()
+	await _test_enemy_list()
 	await create_timer(0.3).timeout
 	print("Monster H: %d passed, %d failed" % [passed, failed])
 	quit(1 if failed else 0)
@@ -258,6 +261,44 @@ func _test_one_hit() -> void:
 	all = _strike(ra, 3, _payoff(ra), {"vulnerable": 3})
 	_check(all.min() > 55 and all.max() < 100, "라-호라크티: 충전 전체가 취약이어도 100 미만 %s" % [all])
 
+# 2·3막 엘리트의 예고 없는 공격(충전 강타가 아닌 것)은 막 배율을 곱해도 100(영웅 최대 체력) 미만이다.
+func _test_late_one_hits() -> void:
+	var gm := GM.new()
+	var registry: Dictionary = gm._get_mythology_registry()
+	var over: Array = []
+	var seen := 0
+	for myth: String in registry:
+		for act: int in [2, 3]:
+			var act_file: GDScript = registry[myth]["acts"][act - 1]
+			for method: Variant in act_file.elites():
+				var enemy: Resource = act_file.call(method[0] if method is Array else method, null)
+				gm._apply_act_difficulty([enemy], act)
+				var converted: Resource = SmallNumbers.convert(enemy)
+				for pattern: Array in [converted.intent_pattern] + converted.phase_patterns:
+					for it: Resource in pattern:
+						if it.action_type == A.ATTACK:
+							seen += 1
+							if it.value >= 100:
+								over.append("%d막 %s %d" % [act, enemy.enemy_name, it.value])
+	gm.free()
+	_check(seen >= 72 and over.is_empty(), "2·3막 엘리트: 예고 없는 한 방이 막 배율 포함 100 미만 (공격 %d개, 넘는 것 %s)" % [seen, over])
+	# 이시스는 스스로 취약을 건 뒤에 때린다. 실제로 들어오는 피해로 본다.
+	var isis: Resource = EgyptianAct3.isis_phantom(null)
+	var hit := _find(isis, func(i: Resource) -> bool: return i.action_type == A.ATTACK and i.target == T.LOWEST_HP)
+	var single: int = _strike(isis, 3, hit, {"vulnerable": 3}).max()
+	_check(single > 90 and single <= 130, "이시스의 환영: 취약 뒤 한 방이 막 배율 포함 130 이하 (%d)" % single)
+	isis = EgyptianAct3.isis_phantom(null)
+	hit = _find(isis, func(i: Resource) -> bool: return i.action_type == A.ATTACK and i.target == T.ALL)
+	var all := _strike(isis, 3, hit, {"vulnerable": 3})
+	_check(all.min() > 70 and all.max() < 100, "이시스의 환영: 전체 공격이 취약이어도 100 미만 %s" % [all])
+
+# 요르문간드르의 독은 3턴 지속인데 세 행동마다 다시 걸려 끊기지 않고 쌓인다. 값을 조금만 올려도 크게 아프다.
+func _test_jormungandr_poison() -> void:
+	var boss: Resource = SmallNumbers.convert(NorseAct3.jormungandr(null))
+	var poison: Array = boss.phase_patterns.map(func(pattern: Array) -> int:
+		return pattern.filter(func(i: Resource) -> bool: return i.action_type == A.DEBUFF and i.status_type == "poison")[0].value)
+	_same(poison, [3, 4, 6], "요르문간드르: 페이즈별 독")
+
 # ─── 기존 결함 수리 ───
 
 func _test_kronos_haste() -> void:
@@ -266,8 +307,13 @@ func _test_kronos_haste() -> void:
 	bm._deal_damage_to_enemy(0, ceili(hp * 0.5))
 	_same([bm._enemy_phase[0], bm._enemy_status[0].get("double_action", 0)], [1, 0], "크로노스: 둘째 페이즈에는 두 번 행동이 없다")
 	bm._deal_damage_to_enemy(0, ceili(hp * 0.25))
-	_same([bm._enemy_phase[0], bm._enemy_status[0].get("double_action", 0)], [2, 3], "크로노스: 마지막 페이즈에 두 번 행동 3")
+	_same([bm._enemy_phase[0], bm._enemy_status[0].get("double_action", 0)], [2, 2], "크로노스: 마지막 페이즈에 두 번 행동 2")
 	_free(bm)
+	var last: Array = SmallNumbers.convert(GreekAct3.kronos(null)).phase_patterns[2]
+	_same([_find_in(last, A.CHARGE_UP).payoff_intents[0].value, last[-1].value], [22, 22], "크로노스: 마지막 페이즈의 전체 공격")
+
+func _find_in(pattern: Array, action: int) -> Resource:
+	return pattern.filter(func(i: Resource) -> bool: return i.action_type == action)[0]
 
 func _test_heal_ally() -> void:
 	var bm = _battle([_enemy([_intent(A.HEAL_ALLY, 200, "", T.LOWEST_HP)]), _enemy([_intent(A.ATTACK, 10)])])
@@ -382,3 +428,77 @@ func _test_chip_width() -> void:
 		var lbl: Label = chip.find_children("*", "Label", true, false)[0]
 		_check(lbl.size.x >= _drawn_width(lbl), "'%s' 자리 %.0f ≥ 그린 너비 %.0f" % [text, lbl.size.x, _drawn_width(lbl)])
 		chip.queue_free()
+
+# ─── 영웅 확대 화면의 적 목록 ───
+
+# 적이 1~6이고 어느 영웅의 차례든 목록은 영웅의 이름·HP 를 가리지 않고, 옆 칸끼리도 겹치지 않는다.
+func _test_enemy_list() -> void:
+	var sm := root.get_node("SaveManager")
+	if not ProjectSettings.globalize_path(sm.SAVE_PATH).get_base_dir().get_file().begins_with("STSL-tutorial-validation-"):
+		return  # _test_chip_width 가 이미 실패로 적었다
+	var bm := root.get_node("BattleManager")
+	var gm := root.get_node("GameManager")
+	var tm := root.get_node("TeamManager")
+	var dm := root.get_node("DeckManager")
+	bm.is_battle_active = false
+	bm.is_player_turn = false
+	gm.reset()
+	tm.clear()
+	dm.clear()
+	for hero_id: String in TRIO:
+		tm.add_hero(gm._make_hero_by_id(hero_id))
+		for card in load("res://resources/cards/cards_%s.gd" % hero_id).starter_deck():
+			dm.add_card_to_deck(card)
+	var body: PackedScene = load("res://characters/enemies/enemy_placeholder.tscn")
+	var pack: Array = [GreekAct1.medusa(body), DaoistAct3.jade_emperor(body), GreekAct2.charon(body), GreekAct2.cerberus(body), GreekAct3.kronos(body), GreekAct1.medusa(body)]
+	for enemy: Resource in pack:
+		enemy.speed = 1
+	gm.pending_enemies = pack
+	change_scene_to_file("res://scenes/battle/battle_scene.tscn")
+	await process_frame
+	await process_frame
+	if not await _wait(func() -> bool: return bm.is_player_turn):
+		_check(false, "적 여섯 전투가 영웅 차례까지 간다")
+		return
+	var scene: Node = current_scene
+	for i in range(pack.size()):
+		for status: String in ["weak", "vulnerable", "strength"]:
+			bm._apply_status_to_enemy(i, status, 12)  # 상태 줄을 길게
+	for i in 5:
+		await process_frame
+	scene._cam_tween.kill()
+	scene._enemy_sidebar_tween.kill()
+	var cam: Camera2D = scene._camera
+	cam.zoom = scene.CAM_ZOOM_HERO
+	var on_screen := func(node: Control, size: Vector2) -> Rect2:
+		return Rect2((node.position - cam.position) * cam.zoom + Vector2(scene.WINDOW_W, scene.WINDOW_H) * 0.5, size * node.scale * cam.zoom)
+	var hits: Array = []
+	var crossed: Array = []
+	var left := INF
+	var longest := 0.0
+	for hero_id: String in TRIO:
+		cam.position = scene._hero_focus_cam_pos(scene._hero_char_nodes[hero_id].global_position)
+		var hero_rects: Array = []
+		for entry: Dictionary in scene._hero_nodes:
+			for key: String in ["name_lbl", "hp_bar"]:
+				hero_rects.append(on_screen.call(entry[key], entry[key].size))
+		for count in range(1, pack.size() + 1):
+			scene._sidebar_count = count
+			var rows: Array = []
+			for i in range(count):
+				var entry: Dictionary = scene._enemy_nodes[i]
+				entry["transition_t"] = 1.0
+				entry["sidebar_slot_idx"] = i
+				scene._apply_enemy_sidebar_to_entry(entry, i)
+				rows.append(on_screen.call(entry["status_box"], entry["status_box"].get_combined_minimum_size()))
+				longest = maxf(longest, rows[i].size.x)
+				for rect: Rect2 in [on_screen.call(entry["intent_box"], entry["intent_box"].size), on_screen.call(entry["hp_bar"], entry["hp_bar"].size), rows[i]]:
+					left = minf(left, rect.position.x)
+					for hero_rect: Rect2 in hero_rects:
+						if rect.intersects(hero_rect):
+							hits.append("%s 차례 적 %d 중 %d번: %s 와 %s" % [hero_id, count, i, rect, hero_rect])
+				if i > 0 and rows[i].intersects(rows[i - 1]):
+					crossed.append("적 %d 중 %d번" % [count, i])
+	_check(hits.is_empty(), "적 목록이 영웅 이름·HP 를 가리지 않는다 %s" % [hits.slice(0, 3)])
+	_check(longest > scene.SIDEBAR_SLOT_HSPACE_MIN and crossed.is_empty(), "상태 줄이 길어도(%.0f) 옆 칸과 겹치지 않는다 %s" % [longest, crossed.slice(0, 3)])
+	_check(left >= 0.0, "목록 왼쪽 끝 %.0f 이 화면 안" % left)
