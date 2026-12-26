@@ -48,9 +48,11 @@ const TOKEN_ROWS := 1
 const SIDEBAR_X := 1620.0
 const SIDEBAR_Y := 80.0    # turn_queue (y 18~52) 아래, 캐릭터 패널 위
 const SIDEBAR_HEIGHT := 100.0  # 행동 칩부터 상태 줄까지. 목록은 한 줄이다 — 둘째 줄은 영웅 이름·HP 와 겹친다
-const SIDEBAR_LEFT := 700.0  # 목록이 되도록 넘지 않는 왼쪽 끝 (유물 줄은 640 에서 끝난다)
-const SIDEBAR_SLOT_HSPACE_MIN := 220.0  # hp_bar 폭 211 + 9px. 여섯이면 SIDEBAR_LEFT 를 넘어 520 까지 간다
+const SIDEBAR_LEFT := 604.0  # 가장 왼쪽 칸. HP 바는 칸에서 14px 안쪽이라 유물 줄(11개, 608 에서 끝난다)과 닿지 않는다
+const SIDEBAR_SLOT_HSPACE_MIN := 216.0  # hp_bar 폭 211 + 5px. 여섯이면 목록 전체가 오른쪽으로 64px 옮겨 간다
 const SIDEBAR_SLOT_HSPACE_MAX := 340.0  # 적이 적을 때는 상태 줄이 길어도 옆 칸에 닿지 않게 벌린다
+const TOP_BAR_H := 56.0  # 화면 맨 위 차례 문구와 책·설정 단추가 쓰는 높이
+const SIG_ICON_LEFT := 196.0  # 신화 문양(칸 안 x 202~234) 왼쪽에서 행동 칩이 멈추는 자리
 const SIDEBAR_EDGE_PAD := 8.0  # 목록의 상태 줄이 화면 오른쪽 끝, 옆 칸의 상태 줄과 띄우는 거리
 var _enemy_sidebar_tween: Tween = null
 const TOKEN_TILE_W := 111
@@ -1839,9 +1841,22 @@ func _update_enemy_ui(index: int) -> void:
 				intent_box.visible = true
 				var intent_tip: String = tr("battle.intent.tooltip.counter_warning") if counter_warn else "\n".join(tip_parts)
 				SacredTheme.attach_tooltip(entry["btn"], intent_tip)
-	intent_box.queue_sort()
+	_place_intent_chips(entry)
 
 	_refresh_status_icons_enemy(index)
+
+# 행동 칩은 가운데에 놓되, 오른쪽 위 신화 문양에 닿을 만큼 넓으면(세 번 때리기, 충전 경고) 문양 왼쪽에 붙인다.
+func _place_intent_chips(entry: Dictionary) -> void:
+	var box: HBoxContainer = entry["intent_box"]
+	var gap: int = box.get_theme_constant("separation")
+	var chips_w: float = -gap
+	for chip: Control in box.get_children():
+		chips_w += chip.get_combined_minimum_size().x + gap
+	var tight: bool = entry.get("sig_icon") != null and (SLOT_W + chips_w) * 0.5 > SIG_ICON_LEFT
+	box.alignment = BoxContainer.ALIGNMENT_END if tight else BoxContainer.ALIGNMENT_CENTER
+	box.custom_minimum_size.x = SIG_ICON_LEFT if tight else float(SLOT_W)
+	box.size.x = box.custom_minimum_size.x
+	box.queue_sort()
 
 # CC 상태일 때 intent 라벨 — 우선순위 stun > charm > enthrall > silence. 없으면 빈 문자열.
 func _cc_intent_label_for_enemy(enemy_index: int) -> String:
@@ -5054,7 +5069,7 @@ var _sidebar_status_x: Dictionary = {}  # 목록 칸 번호 → 상태 줄 왼�
 
 func _sidebar_panel_pos(idx: int, count: int) -> Vector2:
 	var gap: float = clampf((SIDEBAR_X - SIDEBAR_LEFT) / maxf(1.0, count - 1.0), SIDEBAR_SLOT_HSPACE_MIN, SIDEBAR_SLOT_HSPACE_MAX)
-	return Vector2(SIDEBAR_X - idx * gap, SIDEBAR_Y)
+	return Vector2(maxf(SIDEBAR_X, SIDEBAR_LEFT + (count - 1) * gap) - idx * gap, SIDEBAR_Y)
 
 func _apply_enemy_sidebar_to_entry(entry: Dictionary, slot_idx: int) -> void:
 	var bp: Dictionary = entry["base_positions"]
@@ -5094,11 +5109,7 @@ func _apply_enemy_sidebar_to_entry(entry: Dictionary, slot_idx: int) -> void:
 			_sidebar_status_x[sb_idx] = sb_screen.x
 		var sb_self: Vector2 = _screen_to_self(sb_screen)
 		node.position = base_pos.lerp(sb_self, t)
-		# sig_icon 만 scale 1.0 (작은 Label hover hit area 보존). 나머지는 sidebar 시 1.0.
-		if key == "sig_icon":
-			node.scale = Vector2.ONE
-		else:
-			node.scale = scale_now
+		node.scale = scale_now
 
 func _start_enemy_sidebar_transition(target_t_global: float) -> void:
 	if _enemy_sidebar_tween != null:
@@ -5149,9 +5160,11 @@ func _is_enemy_visible_after_zoom(entry: Dictionary, hero_pos: Vector2) -> bool:
 	var center_screen: Vector2 = (center_self - hero_pos) * CAM_ZOOM_HERO + vp_center
 	var half_w: float = SLOT_W * CAM_ZOOM_HERO.x * 0.5
 	var half_h: float = SLOT_H * CAM_ZOOM_HERO.y * 0.5
+	# 키가 큰 적은 이름표가 머리 위로 올라가 맨 윗줄(차례 문구, 책·설정 단추)에 닿는다. 그때도 목록으로 보낸다.
+	var top_screen: float = (bp.get("intent_box", panel_base).y - hero_pos.y) * CAM_ZOOM_HERO.y + vp_center.y
 	return (center_screen.x - half_w >= 0.0
 			and center_screen.x + half_w <= WINDOW_W
-			and center_screen.y - half_h >= 0.0
+			and top_screen >= TOP_BAR_H
 			and center_screen.y + half_h <= WINDOW_H)
 
 func _is_enemy_label_under_sidebar(entry: Dictionary, hero_pos: Vector2, count: int) -> bool:
