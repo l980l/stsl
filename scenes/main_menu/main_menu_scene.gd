@@ -7,6 +7,7 @@ const PixelSprite := preload("res://characters/pixel_sprite.gd")
 const PixelBackdrop := preload("res://scenes/components/pixel_backdrop.gd")
 const CreditsOverlay := preload("res://scenes/ui/credits_overlay.gd")
 const CodexOverlayScene := preload("res://scenes/ui/codex_scene.tscn")
+const ConfirmPopup := preload("res://scenes/ui/confirm_popup.gd")
 # 그리스어에서는 SacredTheme이 그리스어 고정폭 글꼴로 바꿔 준다(라틴 글꼴은 π만 가져 섞인다).
 var _mono_font: Font = SacredTheme.font_for_file("SpaceMono-Regular.ttf")
 # 메뉴 아래쪽 빌드 표시. 버전은 project.godot 의 application/config/version 에서 읽고,
@@ -118,9 +119,9 @@ func _build_ui() -> void:
 
 	# 메뉴 항목 — 번호 자동 부여
 	var idx := 1
-	_add_ledger_row(rows, "%02d" % idx, tr("ui.main_menu.new_game"), "", true, _on_new_game); idx += 1
 	if SaveManager.has_save():
 		_add_ledger_row(rows, "%02d" % idx, tr("ui.main_menu.continue"), "", true, _on_continue); idx += 1
+	_add_ledger_row(rows, "%02d" % idx, tr("ui.main_menu.new_game"), "", true, _on_new_game); idx += 1
 	_add_ledger_row(rows, "%02d" % idx, tr("ui.main_menu.codex"), _codex_meta(), false, _on_codex); idx += 1
 	_add_ledger_row(rows, "%02d" % idx, tr("tutorial.menu.entry"), "", false, _on_tutorial); idx += 1
 	_add_ledger_row(rows, "%02d" % idx, tr("ui.main_menu.credits"), "", false, _on_credits); idx += 1
@@ -258,8 +259,25 @@ func _add_ledger_row(parent: VBoxContainer, num_str: String, label_text: String,
 		rule.color = P.LINE_1)
 	row.pressed.connect(handler)
 
+# 저장은 영웅을 골라 새 런이 시작될 때 바뀐다(hero_select_scene). 고르다 돌아오면 하던 판이 그대로 남는다.
 func _on_new_game() -> void:
-	SaveManager.clear_save()
+	if SaveManager.has_save():
+		ConfirmPopup.open(self, tr("ui.main_menu.confirm_new.message"),
+			[tr("ui.main_menu.confirm_new.ok"), _offer_tutorial],
+			[tr("ui.map.confirm_back.cancel"), Callable()])
+	else:
+		_offer_tutorial()
+
+# 런도 튜토리얼도 해 본 적이 없으면 튜토리얼을 먼저 권한다.
+func _offer_tutorial() -> void:
+	if ProgressManager.run_count == 0 and ProgressManager.tutorial_completed.is_empty():
+		ConfirmPopup.open(self, tr("ui.main_menu.tutorial_offer.message"),
+			[tr("ui.main_menu.tutorial_offer.skip"), _go_chapter_select],
+			[tr("tutorial.menu.entry"), _on_tutorial])
+	else:
+		_go_chapter_select()
+
+func _go_chapter_select() -> void:
 	SceneTransition.go("res://scenes/chapter_select/chapter_select_scene.tscn")
 
 func _on_continue() -> void:

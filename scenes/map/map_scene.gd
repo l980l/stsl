@@ -2,6 +2,7 @@
 extends Node2D
 
 const PixelBackdrop := preload("res://scenes/components/pixel_backdrop.gd")
+const ConfirmPopup := preload("res://scenes/ui/confirm_popup.gd")
 const MapNodeRes = preload("res://resources/map_node_resource.gd")
 const CARD_SCENE := preload("res://scenes/card/card_scene_v2.tscn")
 func _make_card() -> Control:
@@ -283,10 +284,7 @@ func _unhandled_input(ev: InputEvent) -> void:
 	if _story_active:
 		return
 	if ev is InputEventKey and ev.pressed and ev.keycode == KEY_ESCAPE:
-		if _confirm_popup:
-			_close_confirm_popup()
-			get_viewport().set_input_as_handled()
-		elif _deck_viewer:
+		if _deck_viewer:
 			_hide_deck_viewer()
 			get_viewport().set_input_as_handled()
 
@@ -927,101 +925,11 @@ func _on_back_pressed() -> void:
 	_show_confirm_popup()
 
 func _show_confirm_popup() -> void:
-	if _confirm_popup:
+	if is_instance_valid(_confirm_popup):
 		return
-	_confirm_popup = CanvasLayer.new()
-	_confirm_popup.layer = 50
-	add_child(_confirm_popup)
-
-	# 반투명 오버레이
-	var overlay := ColorRect.new()
-	overlay.color = Color(0.0, 0.0, 0.0, 0.55)
-	overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	overlay.mouse_filter = Control.MOUSE_FILTER_STOP
-	_confirm_popup.add_child(overlay)
-
-	# 팝업 패널
-	var PW := 580.0
-	var PH := 220.0
-	var panel := Panel.new()
-	var ps := StyleBoxFlat.new()
-	ps.bg_color = SacredPalette.INK_900
-	ps.border_color = SacredPalette.BRASS_500
-	ps.set_border_width_all(1)
-	panel.add_theme_stylebox_override("panel", ps)
-	panel.position = Vector2((1920.0 - PW) * 0.5, (1080.0 - PH) * 0.5)
-	panel.size = Vector2(PW, PH)
-	panel.pivot_offset = Vector2(PW * 0.5, PH * 0.5)
-	_confirm_popup.add_child(panel)
-	SacredTheme.add_corner_brackets(panel)
-
-	# 메시지
-	var msg := Label.new()
-	msg.text = tr("ui.map.confirm_back.message")
-	msg.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	msg.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	msg.position = Vector2(40.0, 36.0)
-	msg.size = Vector2(PW - 80.0, 96.0)
-	msg.add_theme_font_size_override("font_size", 20)
-	msg.add_theme_color_override("font_color", SacredPalette.BONE_100)
-	panel.add_child(msg)
-	LabelUtils.fit_text(msg, 20, 14)
-
-	# 버튼 행
-	var mono_font := SacredTheme.font_for_file("SpaceMono-Regular.ttf")
-	var BTN_Y := PH - 72.0
-	var BTN_W := 200.0
-	var BTN_H := 46.0
-	var GAP   := 24.0
-	var total := BTN_W * 2.0 + GAP
-	var bx    := (PW - total) * 0.5
-
-	var btn_ok := Button.new()
-	btn_ok.text = tr("ui.map.confirm_back.ok")
-	btn_ok.theme_type_variation = "VowButton"
-	if mono_font:
-		btn_ok.add_theme_font_override("font", mono_font)
-	btn_ok.add_theme_font_size_override("font_size", SacredTheme.FS_SMALL)
-	btn_ok.position = Vector2(bx, BTN_Y)
-	btn_ok.size = Vector2(BTN_W, BTN_H)
-	btn_ok.pressed.connect(_on_confirm_back)
-	panel.add_child(btn_ok)
-	SacredTheme.animate_button(btn_ok)
-
-	var btn_cancel := Button.new()
-	btn_cancel.text = tr("ui.map.confirm_back.cancel")
-	btn_cancel.theme_type_variation = "PrimaryButton"
-	if mono_font:
-		btn_cancel.add_theme_font_override("font", mono_font)
-	btn_cancel.add_theme_font_size_override("font_size", SacredTheme.FS_SMALL)
-	btn_cancel.position = Vector2(bx + BTN_W + GAP, BTN_Y)
-	btn_cancel.size = Vector2(BTN_W, BTN_H)
-	btn_cancel.pressed.connect(_close_confirm_popup)
-	panel.add_child(btn_cancel)
-	SacredTheme.animate_button(btn_cancel)
-
-	# 팝업 열기 트윈
-	panel.modulate.a = 0.0
-	panel.scale = Vector2(0.95, 0.95)
-	var tw := create_tween().set_parallel(true)
-	tw.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-	tw.tween_property(panel, "modulate:a", 1.0, 0.20)
-	tw.tween_property(panel, "scale", Vector2(1.0, 1.0), 0.18)
-
-func _close_confirm_popup() -> void:
-	if not _confirm_popup:
-		return
-	var popup := _confirm_popup
-	_confirm_popup = null
-	var panel: Panel = popup.get_child(1) as Panel
-	if is_instance_valid(panel):
-		var tw := create_tween().set_parallel(true)
-		tw.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-		tw.tween_property(panel, "modulate:a", 0.0, 0.15)
-		tw.tween_property(panel, "scale", Vector2(0.95, 0.95), 0.15)
-		tw.chain().tween_callback(func(): if is_instance_valid(popup): popup.queue_free())
-	else:
-		popup.queue_free()
+	_confirm_popup = ConfirmPopup.open(self, tr("ui.map.confirm_back.message"),
+		[tr("ui.map.confirm_back.ok"), _on_confirm_back],
+		[tr("ui.map.confirm_back.cancel"), Callable()])
 
 func _on_confirm_back() -> void:
 	GameManager.reset()

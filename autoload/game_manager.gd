@@ -59,6 +59,7 @@ var run_won: bool = false
 # "점점 강해지는" 렐릭용 런 누적 카운터
 var battles_completed: int = 0
 var enemies_killed_this_run: int = 0
+var last_battle_enemies: Array[String] = []  # 마지막 전투 상대의 이름 키. 패배 결과 화면이 보여 준다
 var act_mythologies: Array[String] = []
 # Run-local chosen encounters, not the unvisited branches of the map.
 var encounter_counts: Dictionary = {}
@@ -333,20 +334,23 @@ func enter_node(node_id: int) -> void:
 			_resolve_secret_room()
 
 func complete_battle(won: bool) -> void:
+	last_battle_enemies.clear()
+	for enemy in pending_enemies:
+		last_battle_enemies.append(enemy.enemy_name)
 	pending_enemies.clear()
+	var bm = _get_bm()
+	if bm:  # 진 전투에서 쓰러뜨린 적도 결과 화면에 센다
+		for i in range(bm._enemy_alive.size()):
+			if not bm._enemy_alive[i] and not bm._mech_is_gone(i):  # 떠난 적은 처치가 아니다
+				enemies_killed_this_run += 1
 	if won:
 		# BattleManager 통계 캡처 (씬 전환 전)
-		var bm = _get_bm()
 		last_battle_turns  = int(bm.turn_count)  if bm else 0
 		last_battle_damage = int(bm.damage_taken_this_battle) if bm else 0
 		last_battle_gold = 0
 		last_battle_toll = _toll_lost(bm) if bm else 0
 		# 런 카운터 누적 — "점점 강해지는" 렐릭용
 		battles_completed += 1
-		if bm:
-			for i in range(bm._enemy_alive.size()):
-				if not bm._enemy_alive[i] and not bm._mech_is_gone(i):  # 떠난 적은 처치가 아니다
-					enemies_killed_this_run += 1
 		# 이벤트 트리거 전투의 추가 보상 (있다면) — 카드 보상 전에 즉시 적용
 		_apply_event_battle_reward()
 		card_rewards = _generate_card_rewards()

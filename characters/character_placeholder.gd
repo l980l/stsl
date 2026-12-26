@@ -127,6 +127,12 @@ func set_dead_grayscale(duration: float = 0.6) -> void:
 		0.0, 1.0, duration
 	).set_ease(Tween.EASE_OUT)
 
+# 앞 전투에서 쓰러진 영웅 — 연출 없이 처음부터 쓰러진 모습으로 둔다.
+func show_dead() -> void:
+	if pixel != null:
+		pixel.lie_dead()
+	_flash_mat.set_shader_parameter("desat", 1.0)
+
 # 부활 시 원색 복구
 func clear_grayscale() -> void:
 	if _gray_tween and _gray_tween.is_valid(): _gray_tween.kill()

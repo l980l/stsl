@@ -46,6 +46,7 @@ const WINDOW_SIZE_VALUES  := [Vector2i(1280, 720), Vector2i(1920, 1080), Vector2
 const WINDOW_SIZE_DEFAULT := "1080p"
 
 const _CONFIG_PATH := "user://game_settings.cfg"
+const MIN_HEADER_H := 28  # 전체 화면일 때는 제목줄 높이가 0으로 나온다
 
 # 현재 multiplier 값 (직접 사용)
 var vfx_speed_multiplier: float = 1.0
@@ -97,21 +98,24 @@ func _get_header_height() -> int:
 	var deco_pos := DisplayServer.window_get_position_with_decorations()
 	return max(0, content_pos.y - deco_pos.y)
 
-# 현재 모니터의 usable 영역에 들어갈 수 있는 해상도 키만 반환.
-# fullscreen/borderless 는 size=ZERO 라 항상 포함.
+# 현재 모니터에 들어가는 크기만 설정 목록에 보여 준다. fullscreen/borderless 는 항상 들어간다.
 func get_available_window_size_keys() -> Array:
-	var screen := DisplayServer.window_get_current_screen()
-	var usable := DisplayServer.screen_get_usable_rect(screen)
-	var out: Array = []
-	for i in WINDOW_SIZE_KEYS.size():
-		var key: String = WINDOW_SIZE_KEYS[i]
-		var val: Vector2i = WINDOW_SIZE_VALUES[i]
-		if val == Vector2i.ZERO:
-			out.append(key)
-			continue
-		if val.x <= usable.size.x and val.y <= usable.size.y:
-			out.append(key)
-	return out
+	return WINDOW_SIZE_KEYS.filter(func(key: String) -> bool: return fit_window_size_key(key) == key)
+
+# 창이 작업 영역(작업 표시줄 제외)에 제목줄까지 들어가지 않으면 테두리 없는 전체 화면으로 바꾼다.
+# 1920×1080 모니터에서 1080p 창을 열면 손패 아래쪽이 화면 밖으로 나간다.
+func fit_window_size_key(key: String) -> String:
+	return window_key_for(key, _usable_size(), maxi(_get_header_height(), MIN_HEADER_H))
+
+func _usable_size() -> Vector2i:
+	return DisplayServer.screen_get_usable_rect(DisplayServer.window_get_current_screen()).size
+
+static func window_key_for(key: String, usable: Vector2i, header_h: int) -> String:
+	var idx := WINDOW_SIZE_KEYS.find(key)
+	if idx < 0 or WINDOW_SIZE_VALUES[idx] == Vector2i.ZERO or usable == Vector2i.ZERO:
+		return key
+	var need: Vector2i = WINDOW_SIZE_VALUES[idx] + Vector2i(0, header_h)
+	return key if need.x <= usable.x and need.y <= usable.y else "borderless"
 
 # ── setter (segment 키 받음. multiplier 자동 갱신) ──
 func set_vfx_speed(key: String) -> void:
@@ -266,7 +270,7 @@ func load_settings() -> void:
 		set_hero_zoom_enabled(HERO_ZOOM_DEFAULT)
 		set_cam_zoom_speed(CAM_ZOOM_SPEED_DEFAULT)
 		set_msaa(MSAA_DEFAULT)
-		set_window_size(WINDOW_SIZE_DEFAULT)
+		set_window_size(fit_window_size_key(WINDOW_SIZE_DEFAULT))
 		return
 	set_particle_quality(cfg.get_value("graphics", "particle_quality", PARTICLE_DEFAULT))
 	set_vfx_speed(cfg.get_value("gameplay", "vfx_speed", VFX_SPEED_DEFAULT))
@@ -278,4 +282,4 @@ func load_settings() -> void:
 	set_hero_zoom_enabled(cfg.get_value("gameplay", "hero_zoom_enabled", HERO_ZOOM_DEFAULT))
 	set_cam_zoom_speed(cfg.get_value("gameplay", "cam_zoom_speed", CAM_ZOOM_SPEED_DEFAULT))
 	set_msaa(cfg.get_value("graphics", "msaa", MSAA_DEFAULT))
-	set_window_size(cfg.get_value("graphics", "window_size", WINDOW_SIZE_DEFAULT))
+	set_window_size(fit_window_size_key(cfg.get_value("graphics", "window_size", WINDOW_SIZE_DEFAULT)))

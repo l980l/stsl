@@ -130,8 +130,6 @@ func _ui_add(node: Node) -> void:
 		add_child(node)
 var _selected_card: Resource = null
 var _lose_played: bool = false
-var _defeat_layer: CanvasLayer = null
-var _defeat_awaiting_input: bool = false
 
 var _drag_card: Resource = null
 # 적과 아군을 모두 고르는 카드(혈전)에서 이미 고른 적. -1이 아니면 버튼을 뗀 채 아군을 클릭하기를 기다리는 중이다.
@@ -343,7 +341,7 @@ func _build_ui() -> void:
 
 	var banner_eyebrow := Label.new()
 	banner_eyebrow.theme_type_variation = "EyebrowLabel"
-	banner_eyebrow.text = "— ACT %d · FLOOR %d —" % [GameManager.current_act, GameManager.current_floor]
+	banner_eyebrow.text = "— ACT %d · FLOOR %d —" % [GameManager.current_act, GameManager.current_floor + 1]
 	banner_eyebrow.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	banner_eyebrow.position = Vector2(0, 6)
 	banner_eyebrow.size = Vector2(600, 18)
@@ -1606,6 +1604,9 @@ func _setup_heroes() -> void:
 			char_node.set_meta("ground_shadow", sh_hero)
 			_hero_char_nodes[hero.hero_id] = char_node
 			_fit_slot_to_art(entry, char_node)
+			if not TeamManager.is_alive(hero.hero_id):
+				char_node.show_dead()
+				_fade_out_ground_shadow(char_node)
 
 		_hero_status_containers[hero.hero_id] = entry["status_box"]
 		_update_hero_ui(hero.hero_id)
@@ -5719,7 +5720,7 @@ func _on_battle_lost() -> void:
 		return
 	_lose_played = true
 	# 튜토리얼 패배 — 정규 게임오버 흐름을 타지 않고 상태 정리 후 레슨 선택으로 복귀.
-	# (정규 패배 경로는 complete_battle 을 호출하지 않으므로 여기서 직접 정리해야 누수가 없다.)
+	# (튜토리얼은 complete_battle 을 부르지 않으므로 여기서 직접 정리해야 누수가 없다.)
 	if GameManager.tutorial_lesson_id != "":
 		_leave_tutorial()
 		return
@@ -5736,26 +5737,15 @@ func _on_battle_lost() -> void:
 	await get_tree().create_tween().tween_interval(0.6).finished
 	# 화면 어두워지기 + 패배 라벨 페이드인
 	await _play_defeat_overlay()
-	# 라벨 잠시 머무름
-	await get_tree().create_tween().tween_interval(0.6).finished
-	# 세이브·상태 정리 (씬 전환 제외)
-	GameManager.pending_enemies.clear()
-	GameManager.run_won = false
-	GameManager.run_ended.emit(false)
-	var sm = get_node_or_null("/root/SaveManager")
-	if sm:
-		sm.clear_save()
-	GameManager.change_state(GameManager.GameState.GAME_OVER)
-	# 힌트 라벨 추가 후 입력 대기
-	_show_defeat_continue_hint()
-	_defeat_awaiting_input = true
+	# 라벨이 잠시 머문 뒤 결과 화면으로 넘어간다
+	await get_tree().create_tween().tween_interval(1.0).finished
+	GameManager.complete_battle(false)
 
 func _play_defeat_overlay() -> Signal:
 	var layer := CanvasLayer.new()
 	layer.layer = 100
 	layer.name = "_DefeatOverlay"
 	add_child(layer)
-	_defeat_layer = layer
 
 	var dim := ColorRect.new()
 	dim.color = Color(0.0, 0.0, 0.0, 0.0)
@@ -5797,27 +5787,6 @@ func _play_defeat_overlay() -> Signal:
 	tw.tween_property(lbl, "scale", Vector2(1.0, 1.0), 0.5) \
 		.set_delay(0.2).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	return tw.finished
-
-func _show_defeat_continue_hint() -> void:
-	if not is_instance_valid(_defeat_layer):
-		return
-	var hint := Label.new()
-	hint.text = tr("ui.defeat.continue_hint")
-	hint.add_theme_font_size_override("font_size", 20)
-	hint.add_theme_color_override("font_color", Color(0.75, 0.75, 0.75))
-	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	hint.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-	hint.offset_left  = -300.0
-	hint.offset_right =  300.0
-	hint.offset_top   =   60.0
-	hint.offset_bottom = 100.0
-	hint.modulate.a = 0.0
-	_defeat_layer.add_child(hint)
-	hint.create_tween().tween_property(hint, "modulate:a", 0.7, 0.6)
-
-func _go_to_main_menu() -> void:
-	_defeat_awaiting_input = false
-	SceneTransition.go("res://scenes/main_menu/main_menu_scene.tscn")
 
 # ─────────────────────────────────────────────
 # 카드 효과 텍스트 헬퍼
@@ -6349,17 +6318,6 @@ func _input(event: InputEvent) -> void:
 		_cleanup_drag()
 		get_viewport().set_input_as_handled()
 		return
-	# 패배 화면 입력 대기 → 메인메뉴
-	if _defeat_awaiting_input:
-		var accepted := false
-		if event is InputEventMouseButton and event.pressed:
-			accepted = true
-		elif event is InputEventKey and event.pressed and not event.echo:
-			accepted = true
-		if accepted:
-			get_viewport().set_input_as_handled()
-			_go_to_main_menu()
-			return
 	# [DEBUG] 히어로 패널 클릭 → HP 설정
 	if _debug_hp_target_mode and OS.is_debug_build() \
 			and event is InputEventMouseButton \

@@ -4,6 +4,7 @@
 extends CanvasLayer
 
 const DotGlyph := preload("res://scenes/ui/dot_glyph.gd")
+const LicenseOverlay := preload("res://scenes/ui/license_overlay.gd")
 
 const PANEL_W := 720.0
 const PANEL_H := 824.0
@@ -151,20 +152,23 @@ func _build() -> void:
 	var v := Engine.get_version_info()
 	_add_section(vbox, tr("ui.credits.section.engine"), ["Godot Engine %d.%d.%d" % [v.major, v.minor, v.patch]])
 
-	# 하단 뒤로 버튼
-	var mono := SacredTheme.font_for_file("SpaceMono-Regular.ttf")
-	var btn_back := Button.new()
-	btn_back.theme_type_variation = "VowButton"
-	btn_back.text = tr("ui.credits.back").to_upper()
-	btn_back.add_theme_font_override("font", mono)
-	btn_back.add_theme_font_size_override("font_size", SacredTheme.FS_SMALL)
-	btn_back.offset_left = PANEL_W / 2.0 - 110.0
-	btn_back.offset_right = PANEL_W / 2.0 + 110.0
-	btn_back.offset_top = PANEL_H - 62.0
-	btn_back.offset_bottom = PANEL_H - 22.0
-	btn_back.pressed.connect(close)
-	_panel.add_child(btn_back)
-	SacredTheme.animate_button(btn_back)
+	# 하단 버튼 — 라이선스 / 뒤로
+	_add_bottom_button(tr("ui.credits.btn_licenses"), PANEL_W / 2.0 - 232.0, func() -> void: add_child(LicenseOverlay.new()))
+	_add_bottom_button(tr("ui.credits.back"), PANEL_W / 2.0 + 12.0, close)
+
+func _add_bottom_button(text: String, x: float, handler: Callable) -> void:
+	var btn := Button.new()
+	btn.theme_type_variation = "VowButton"
+	btn.text = text.to_upper()
+	btn.add_theme_font_override("font", SacredTheme.font_for_file("SpaceMono-Regular.ttf"))
+	btn.add_theme_font_size_override("font_size", SacredTheme.FS_SMALL)
+	btn.offset_left = x
+	btn.offset_right = x + 220.0
+	btn.offset_top = PANEL_H - 62.0
+	btn.offset_bottom = PANEL_H - 22.0
+	btn.pressed.connect(handler)
+	_panel.add_child(btn)
+	SacredTheme.animate_button(btn)
 
 # 영감 섹션 — 작품명(BRASS) + 영감받은 부분(BONE, 들여쓰기) 블록 반복
 func _add_inspired(parent: VBoxContainer, header: String) -> void:
