@@ -44,13 +44,14 @@ const TOKEN_ROWS := 1
 
 # 적 패널 일부 UI 사이드바 (영웅 줌인 시 우측 세로 트윈)
 # Layout 은 base panel (SLOT_W=240, SLOT_H=280) 과 동일 — sidebar 내 node offset = base 와 같음.
-# 따라서 별도 SIDEBAR_LAYOUT 불필요. sidebar 좌표 = (SIDEBAR_X, SIDEBAR_Y + i*VSPACE) + (node.base - panel.base)
+# 따라서 별도 SIDEBAR_LAYOUT 불필요. sidebar 좌표 = _sidebar_panel_pos(칸) + (node.base - panel.base)
 const SIDEBAR_X := 1620.0
 const SIDEBAR_Y := 80.0    # turn_queue (y 18~52) 아래, 캐릭터 패널 위
-const SIDEBAR_SLOT_VSPACE := 100.0  # row 간 거리 — 인텐트 칩(이름 위 32px)이 윗줄 상태 아이콘과 겹치지 않게
-const SIDEBAR_SLOT_HSPACE := 230.0  # col 간 거리 (hp_bar 폭 211 + 19px gap)
-const SIDEBAR_EDGE_PAD := 8.0  # 목록의 상태 줄이 화면 오른쪽 끝에서 띄우는 거리
-const SIDEBAR_SLOTS_PER_ROW := 3   # 위쪽/아래쪽 각 3 슬롯, 우측부터 채움
+const SIDEBAR_HEIGHT := 100.0  # 행동 칩부터 상태 줄까지. 목록은 한 줄이다 — 둘째 줄은 영웅 이름·HP 와 겹친다
+const SIDEBAR_LEFT := 700.0  # 목록이 되도록 넘지 않는 왼쪽 끝 (유물 줄은 640 에서 끝난다)
+const SIDEBAR_SLOT_HSPACE_MIN := 220.0  # hp_bar 폭 211 + 9px. 여섯이면 SIDEBAR_LEFT 를 넘어 520 까지 간다
+const SIDEBAR_SLOT_HSPACE_MAX := 340.0  # 적이 적을 때는 상태 줄이 길어도 옆 칸에 닿지 않게 벌린다
+const SIDEBAR_EDGE_PAD := 8.0  # 목록의 상태 줄이 화면 오른쪽 끝, 옆 칸의 상태 줄과 띄우는 거리
 var _enemy_sidebar_tween: Tween = null
 const TOKEN_TILE_W := 111
 const TOKEN_TILE_H := 138
@@ -5048,6 +5049,13 @@ func _update_enemy_sidebar_positions() -> void:
 			continue
 		_apply_enemy_sidebar_to_entry(entry, i)
 
+var _sidebar_count: int = 0  # 목록에 있는 적의 수 (칸 사이 거리를 정한다)
+var _sidebar_status_x: Dictionary = {}  # 목록 칸 번호 → 상태 줄 왼쪽 끝 (화면 좌표)
+
+func _sidebar_panel_pos(idx: int, count: int) -> Vector2:
+	var gap: float = clampf((SIDEBAR_X - SIDEBAR_LEFT) / maxf(1.0, count - 1.0), SIDEBAR_SLOT_HSPACE_MIN, SIDEBAR_SLOT_HSPACE_MAX)
+	return Vector2(SIDEBAR_X - idx * gap, SIDEBAR_Y)
+
 func _apply_enemy_sidebar_to_entry(entry: Dictionary, slot_idx: int) -> void:
 	var bp: Dictionary = entry["base_positions"]
 	var panel_base: Vector2 = bp.get("panel", Vector2.ZERO)
@@ -5061,13 +5069,9 @@ func _apply_enemy_sidebar_to_entry(entry: Dictionary, slot_idx: int) -> void:
 	var btn_node = entry.get("btn")
 	if btn_node != null and is_instance_valid(btn_node):
 		btn_node.mouse_filter = Control.MOUSE_FILTER_IGNORE if sidebar_mode else Control.MOUSE_FILTER_STOP
-	# sidebar 2x3 grid 위치 — 사이드바 가는 적의 sequential 인덱스 (entry["sidebar_slot_idx"]) 우선.
-	# 빈칸 없이 우측 위→아래→중 위→중 아래→좌 위→좌 아래 순.
+	# 사이드바 가는 적의 sequential 인덱스 (entry["sidebar_slot_idx"]) 우선. 빈칸 없이 오른쪽부터 한 줄로 놓는다.
 	var sb_idx: int = entry.get("sidebar_slot_idx", slot_idx)
-	@warning_ignore("integer_division")
-	var col: int = sb_idx / 2
-	var row: int = sb_idx % 2
-	var sidebar_panel_screen := Vector2(SIDEBAR_X - col * SIDEBAR_SLOT_HSPACE, SIDEBAR_Y + row * SIDEBAR_SLOT_VSPACE)
+	var sidebar_panel_screen := _sidebar_panel_pos(sb_idx, _sidebar_count)
 	var inv_zoom: Vector2 = Vector2.ONE
 	if _camera != null and abs(_camera.zoom.x) > 0.001:
 		inv_zoom = Vector2.ONE / _camera.zoom
@@ -5081,10 +5085,13 @@ func _apply_enemy_sidebar_to_entry(entry: Dictionary, slot_idx: int) -> void:
 		var base_pos: Vector2 = bp[key]
 		# sidebar 에서 node 위치 = sidebar_panel + (node.base - panel.base)
 		var sb_screen: Vector2 = sidebar_panel_screen + (base_pos - panel_base)
-		if key == "status_box":
-			# 칩이 많으면 상태 줄이 화면 오른쪽 밖으로 나간다. 넘친 만큼만 왼쪽으로 당긴다 (목록에서는 화면 배율 1 로 그려진다).
-			# 칩은 줄의 왼쪽부터 놓인다. 줄의 size 는 한번 늘면 줄지 않으니 칩이 실제로 차지하는 너비로 잰다.
-			sb_screen.x = minf(sb_screen.x, maxf(0.0, WINDOW_W - SIDEBAR_EDGE_PAD - node.get_combined_minimum_size().x))
+		if key == "status_box" and t > 0.0:  # 화면에 남은 적은 예전 칸 번호를 들고 있으니 뺀다
+			# 칩이 많으면 상태 줄이 화면 오른쪽 밖이나 오른쪽 칸의 상태 줄까지 나간다. 넘친 만큼만 왼쪽으로 당긴다
+			# (목록에서는 화면 배율 1 로 그려진다). 칩은 줄의 왼쪽부터 놓인다. 줄의 size 는 한번 늘면 줄지 않으니
+			# 칩이 실제로 차지하는 너비로 잰다. 오른쪽 칸이 먼저 계산된다 (칸 번호는 적 번호 순).
+			var limit: float = WINDOW_W if sb_idx == 0 else float(_sidebar_status_x.get(sb_idx - 1, WINDOW_W))
+			sb_screen.x = minf(sb_screen.x, maxf(0.0, limit - SIDEBAR_EDGE_PAD - node.get_combined_minimum_size().x))
+			_sidebar_status_x[sb_idx] = sb_screen.x
 		var sb_self: Vector2 = _screen_to_self(sb_screen)
 		node.position = base_pos.lerp(sb_self, t)
 		# sig_icon 만 scale 1.0 (작은 Label hover hit area 보존). 나머지는 sidebar 시 1.0.
@@ -5101,10 +5108,16 @@ func _start_enemy_sidebar_transition(target_t_global: float) -> void:
 	var hero_pos: Vector2 = _hero_focus_cam_pos(_get_current_hero_world_pos())
 	# 목록으로 가는 적이 있을 때, 화면에 남는 적의 이름·HP·행동 표시가 그 목록 밑에 깔리면 함께 목록으로 보낸다
 	var visible_after: Array = _enemy_nodes.map(func(e: Dictionary) -> bool: return target_t_global > 0.5 and _is_enemy_visible_after_zoom(e, hero_pos))
-	for i in range(_enemy_nodes.size()):
-		if visible_after[i] and visible_after.has(false) and _is_enemy_label_under_sidebar(_enemy_nodes[i], hero_pos):
-			visible_after[i] = false
-	var sidebar_slot_counter: int = 0  # 사이드바 가는 적 sequential 카운터 (빈칸 없이 우측 위→아래 순)
+	var moved: bool = visible_after.has(false)
+	while moved:  # 하나를 보내면 목록이 왼쪽으로 길어지니 더 없을 때까지 본다
+		moved = false
+		for i in range(_enemy_nodes.size()):
+			if visible_after[i] and _is_enemy_label_under_sidebar(_enemy_nodes[i], hero_pos, visible_after.count(false)):
+				visible_after[i] = false
+				moved = true
+	if target_t_global > 0.5:
+		_sidebar_count = visible_after.count(false)  # 돌아갈 때는 그대로 두어 출발한 자리가 튀지 않게 한다
+	var sidebar_slot_counter: int = 0  # 사이드바 가는 적 sequential 카운터 (빈칸 없이 오른쪽부터)
 	for i in range(_enemy_nodes.size()):
 		var entry: Dictionary = _enemy_nodes[i]
 		var target_t: float = target_t_global
@@ -5141,12 +5154,12 @@ func _is_enemy_visible_after_zoom(entry: Dictionary, hero_pos: Vector2) -> bool:
 			and center_screen.y - half_h >= 0.0
 			and center_screen.y + half_h <= WINDOW_H)
 
-func _is_enemy_label_under_sidebar(entry: Dictionary, hero_pos: Vector2) -> bool:
+func _is_enemy_label_under_sidebar(entry: Dictionary, hero_pos: Vector2, count: int) -> bool:
 	var bp: Dictionary = entry["base_positions"]
 	var to_screen := func(p: Vector2) -> Vector2: return (p - hero_pos) * CAM_ZOOM_HERO + Vector2(WINDOW_W, WINDOW_H) * 0.5
 	var right: float = to_screen.call(bp["panel"] + Vector2(SLOT_W, 0.0)).x
 	var top: float = to_screen.call(bp.get("intent_box", bp["panel"])).y
-	return right > SIDEBAR_X and top < SIDEBAR_Y + 2.0 * SIDEBAR_SLOT_VSPACE
+	return right > _sidebar_panel_pos(count - 1, count).x and top < SIDEBAR_Y + SIDEBAR_HEIGHT
 
 # 설정 변경 즉시 반영 — 영웅 줌인 옵션 on/off
 func _on_hero_zoom_setting_changed(enabled: bool) -> void:

@@ -107,14 +107,15 @@ static func kronos(scene: PackedScene) -> Resource:
 	var p2i1 := IntentRes.new()
 	p2i1.action_type = IntentRes.ActionType.BUFF; p2i1.status_type = "strength"; p2i1.value = 20
 	var p2i2 := IntentRes.new()
-	p2i2.action_type = IntentRes.ActionType.ATTACK; p2i2.value = 280; p2i2.target = IntentRes.TargetType.ALL; p2i2.damage_type = "holy_fire"
+	p2i2.action_type = IntentRes.ActionType.ATTACK; p2i2.value = 220; p2i2.target = IntentRes.TargetType.ALL; p2i2.damage_type = "holy_fire"
 	var p2i3 := IntentRes.new()
 	p2i3.action_type = IntentRes.ActionType.ATTACK; p2i3.value = 320; p2i3.target = IntentRes.TargetType.LOWEST_HP; p2i3.damage_type = "holy_arrow"
-	# 페이즈 2 진입 시 double_action 3 (Renoir Enrage 영감) — 가속화 시간. phase_buffs 의 칸 번호는 떠나는 페이즈다.
-	e.phase_buffs = [[], [{"status": "double_action", "value": 3}]]
-	# 페이즈 2 — 시간 응집 차지업 (counter 가능): 2턴 후 280 ALL holy_fire + vulnerable 3 ALL
+	# 페이즈 2 진입 시 double_action 2 (Renoir Enrage 영감) — 가속화 시간. phase_buffs 의 칸 번호는 떠나는 페이즈다.
+	# 첫 턴의 두 행동은 약점 부여와 속성 변경이라 1 이면 공격이 빨라지지 않는다. 3 은 3막 배율에서 승률이 61% 였다 (monster_review 14절).
+	e.phase_buffs = [[], [{"status": "double_action", "value": 2}]]
+	# 페이즈 2 — 시간 응집 차지업 (counter 가능): 2턴 후 220 ALL holy_fire + vulnerable 3 ALL
 	var p2_charge_atk := IntentRes.new()
-	p2_charge_atk.action_type = IntentRes.ActionType.ATTACK; p2_charge_atk.value = 280; p2_charge_atk.target = IntentRes.TargetType.ALL; p2_charge_atk.damage_type = "holy_fire"
+	p2_charge_atk.action_type = IntentRes.ActionType.ATTACK; p2_charge_atk.value = 220; p2_charge_atk.target = IntentRes.TargetType.ALL; p2_charge_atk.damage_type = "holy_fire"
 	var p2_charge_dbf := IntentRes.new()
 	p2_charge_dbf.action_type = IntentRes.ActionType.DEBUFF; p2_charge_dbf.value = 3; p2_charge_dbf.status_type = "vulnerable"
 	p2_charge_dbf.target = IntentRes.TargetType.ALL
