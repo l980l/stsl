@@ -38,7 +38,7 @@ def rig(s):
         held("flaskA", (37, 142), (37, 5), "A", "T", 3.22, img="flask", size=1.1),
         held("bigA", (37, 134), (37, 5), "A", "T", 3.22, img="flask", size=1.6),
         held("knifeA", (31, 6), (222, 27), "A", "T", 3.22, img="dagger"),
-        held("staffA", (182, 38), (5, 17), "A", "T", 3.22, img="staff", thick=1.4),
+        held("staffA", (182, 38), (5, 17), "A", "T", 3.22, 160, img="staff", thick=1.4),
         held("shieldB", (95, 190), (95, 20), "B", "S", 5, 170, img="shield")]
 
 
