@@ -12,6 +12,7 @@ ROWS = {  # 초당 프레임, 반복, 박자
 
 class Actor:
     def __init__(self, s, high, poles=()):
+        self.poles = set(poles) | {b["name"] for b in s["bones"] if s.get("long") and b["role"] == "fore" and b["up"] == s.get("strike", "armA")}
         self.s, self.u = s, high / 640  # 거리는 키 640 기준
         self.by = {}
         for b in s["bones"]:
@@ -37,6 +38,8 @@ class Actor:
         f = self.fores.get(b["name"])
         if f:
             t = near(ang(f["a"], f["b"]) - (up if fore is None else fore)) * w * f.get("swing", 1)
+            if f["name"] in self.poles and up > 100:  # 창·지팡이는 팔을 들어도 세운 채로 든다
+                t = r * .15
             q[f["name"]] = np.clip(near(t - r), -140, 140)
 
     def pose(self, **k):
