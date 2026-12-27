@@ -194,6 +194,20 @@ class Dots:
         self.cs = cs[used]
         self.pal = np.round(np.round(np.array([px[n == i].mean(0) for i in used]) / 255 * TONES) * 255 / TONES).astype(np.uint8)
 
+    def learn(self, im, colors=8):
+        """몸에 없는 색(쥐여 준 무기)을 팔레트에 더한다"""
+        rgb, on = self._down(im)
+        px = self._tone(rgb[on])
+        lab = oklab(px)
+        for _ in range(colors):
+            far = ((lab[:, None] - self.cs[None]) ** 2).sum(-1).min(1)
+            i = far.argmax()
+            if far[i] < .002:
+                return
+            near = ((lab - lab[i]) ** 2).sum(-1) < .002
+            self.cs = np.vstack([self.cs, lab[near].mean(0)])
+            self.pal = np.vstack([self.pal, np.round(np.round(px[near].mean(0) / 255 * TONES) * 255 / TONES).astype(np.uint8)])
+
     def _down(self, im):
         a = im.getchannel("A")
         if self.sharp:
@@ -359,6 +373,10 @@ def choreograph(name, c, only=None):
     if rig:
         rig(s)
     d = dots(im, k, c)
+    for b in s["bones"]:
+        if b.get("image"):
+            d.k = k * b.get("size", 1)
+            d.learn(Image.open(CUT / "weapons" / b["image"]).convert("RGBA"))
     d.k = 1 / DOT
     stage = Stage(im, s, k, twos=name not in moves.HEROES)
     X, U, D = REACH
