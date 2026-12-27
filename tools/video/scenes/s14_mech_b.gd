@@ -18,7 +18,7 @@ func _run() -> void:
 	if d.bm.mech_state(0, "chained")["chained"]: d.problem("펜리르가 풀려나지 않았다")
 	await d.read(1.0)
 	await d.cut({"napoleon": ["디펜드", "스트라이크", "디펜드", "스트라이크"], "cleopatra": ["독침", "디펜드", "디펜드", "스트라이크"]}, ["norse.norn"], "norse", 2)
-	await d.cap("*노른*은 영웅 하나에게 죽음을 예고해요. 그 전에 충분히 때리면 풀려요.", t)
+	await d.cap("*노른*이 영웅 하나를 찍으면 몇 턴 뒤 큰 피해가 와요. 그 전에 노른을 충분히 때리면 풀려요.", t)
 	await d.end_turn()
 	await d.my_turn()
 	await d.end_turn()

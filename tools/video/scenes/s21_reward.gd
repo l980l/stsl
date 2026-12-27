@@ -36,7 +36,7 @@ func _run() -> void:
 	await d.press(takes[1])
 	await d.wait_for(d.in_scene.bind("hero_select_scene.tscn"), "영입")
 	await d.wait(0.5)
-	await d.cap("1막의 첫 엘리트와 1막 보스를 이기면 *새 영웅이 합류*해요. 파티는 셋까지예요.", "", Vector2(1490, 420), 400)
+	await d.cap("1막에서 첫 엘리트를 이기면 *새 영웅이 합류*하고, 보스를 이기면 한 명 더 와요. 파티는 셋까지예요.", "", Vector2(1490, 420), 400)
 	for spot in [Vector2(618, 370), Vector2(951, 370), Vector2(1284, 370)]:
 		await d.move(spot)
 		await d.wait(0.9)

@@ -10,7 +10,7 @@ func _run() -> void:
 	await d.title("적", "특별한 적", "하던 대로 싸우면 큰코다치는 적들")
 	await d.cut(yi, ["egyptian.sphinx_cub"], "egyptian")
 	d.intent(0, 2)
-	await d.cap("*스핑크스*가 수수께끼를 내요. 맞히면 스핑크스가 기절하고, 틀리면 크게 맞아요.", t)
+	await d.cap("*스핑크스*가 수수께끼로 금지 규칙을 내요. 지키면 스핑크스가 기절하고, 어기면 크게 맞아요.", t)
 	await d.end_turn()
 	await d.my_turn()
 	await d.tip(0)

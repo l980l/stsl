@@ -25,7 +25,7 @@ func _run() -> void:
 		await d.wait(1.0)
 	d.cap_off()
 	await d.wait(0.3)
-	await d.cap("*체력 회복*, 카드 *제거*와 *강화*도 돼요. 안 쓰는 카드를 빼면 좋은 카드가 더 자주 와요.", t, Vector2(24, 930), 780)
+	await d.cap("*체력 회복*, 카드 *제거*와 *강화*도 돼요. 안 쓰는 카드를 빼면 좋은 카드가 손에 더 자주 들어와요.", t, Vector2(24, 930), 780)
 	var svc: Array = d.scene().find_children("*", "Label", true, false).filter(func(l: Label) -> bool: return l.text in [root.tr("ui.shop.svc_heal_name"), root.tr("ui.shop.svc_remove_name"), root.tr("ui.shop.svc_upgrade_name")])
 	for l in svc:
 		await d.hover(l)

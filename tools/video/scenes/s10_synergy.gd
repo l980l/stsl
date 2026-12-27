@@ -11,7 +11,7 @@ func _run() -> void:
 	await d.wait_for(d.in_scene.bind("battle_scene.tscn"), "전투")
 	await d.title_off()
 	await d.my_turn()
-	await d.cap("*철벽 진군*: 태양과 통제사가 함께하면, 사기를 얻을 때마다 모두 방어도를 얻어요.", t, Vector2(480, 64), 580)
+	await d.cap("*철벽 진군*: 황제와 통제사가 함께하면, 사기를 얻을 때마다 모두 방어도가 올라요.", t, Vector2(480, 64), 580)
 	await d.hover(d.scene()._relic_container.get_child(0))
 	await d.read()
 	await d.battle({"napoleon": [[["정찰", 0, 1.6]]]}, t)

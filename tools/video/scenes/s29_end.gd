@@ -36,6 +36,6 @@ func _run() -> void:
 	await d.hover(d.button("이어하기"))
 	await d.read()
 	d.cap_off()
-	await d.title("Of Myth and Memory", "당신의 팀으로, 신화를 넘어서", "지금 플레이테스트 중", 4.5)
+	await d.title("Of Myth and Memory", "나만의 팀으로 신화에 맞서세요", "지금 플레이테스트 중", 4.5)
 	await d.wait(0.6)
 	d.finish()

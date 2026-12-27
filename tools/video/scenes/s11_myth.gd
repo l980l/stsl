@@ -26,7 +26,7 @@ func _run() -> void:
 	await d.play("스트라이크", 0, 2.2)
 	await d.read()
 	await d.cut(yi, ["egyptian.sand_scout", "egyptian.clay_soldier"], "egyptian")
-	await d.cap("이집트 *영원의 저주*: 맞을 때마다 저주가 쌓여요. 빨리 끝내는 게 좋아요.", t)
+	await d.cap("이집트 *영원의 저주*: 맞을 때마다 취약에 걸려요. 다음 공격이 더 아파져요.", t)
 	await d.sig_tip(0)
 	await d.battle({"yi_sun_sin": [[["디펜드", null]], []]}, t)
 	await d.read()
