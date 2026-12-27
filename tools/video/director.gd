@@ -229,6 +229,12 @@ func title(number: String, name: String, line: String, seconds: float = 2.6) -> 
 		l.position = Vector2(0, row[3])
 		l.size = Vector2(1920, 100)
 		_card.add_child(l)
+		if row[1] == 84:  # 굵은 글꼴은 "통"이 "동"으로 읽힌다. 획이 가는 글꼴을 한 점 밀어 겹쳐 굵게 한다
+			l.add_theme_font_override("font", load("res://assets/pixel/fonts/Galmuri14.woff"))
+			l.add_theme_font_size_override("font_size", 90)
+			var again := l.duplicate()
+			again.position.x += 6.0
+			_card.add_child(again)
 	for x in [660.0, 1000.0]:
 		var rule := ColorRect.new()
 		rule.color = SacredPalette.BRASS_500
@@ -401,6 +407,10 @@ func foe(id: String) -> Resource:
 	problem("적이 없다: " + id)
 	return null
 
+## 다음 전투를 시작할 때 적의 체력. {번호: 체력} 또는 {번호: "phase:0"} (그 단계로 넘어가기 직전).
+## 싸우다 말고 hp() 로 깎으면 맞지도 않았는데 줄어든 것처럼 보인다.
+var start_hp := {}
+
 func fight(heroes: Dictionary, foes: Array, floor_num: int = 2) -> void:
 	gm.current_floor = floor_num
 	gm.pending_enemies = foes.map(func(f: Variant) -> Resource: return foe(f) if f is String else f)
@@ -411,6 +421,13 @@ func fight(heroes: Dictionary, foes: Array, floor_num: int = 2) -> void:
 func _stack(heroes: Dictionary) -> void:
 	for id: String in heroes:
 		stack(id, heroes[id])
+	for i: int in start_hp:
+		var v: Variant = start_hp[i]
+		bm._enemy_hp[i] = _before_phase(i, int(v.get_slice(":", 1))) if v is String else int(v)
+	start_hp = {}
+
+func _before_phase(i: int, phase: int) -> int:
+	return ceili(bm.get_enemy(i).max_hp * bm.get_enemy(i).phase_thresholds[phase]) + 2
 
 ## 다음에 뽑을 카드를 정한다
 func stack(id: String, names: Array) -> void:
@@ -602,6 +619,7 @@ func sig_tip(i: int, seconds: float = 2.8) -> void:
 ## 보스: 등장 → 자막 → 체력을 문턱까지 낮추고 한 대 → 모습이 바뀐다
 func boss(id: String, act: int, chapter: int, text: String, phases: int = 1, plan: Callable = Callable()) -> void:
 	var team := {"napoleon": ["스트라이크", "일기당천", "스트라이크", "경기병 돌격", "스트라이크", "스트라이크", "일기당천", "스트라이크"], "joan_of_arc": ["신성 화살", "스트라이크", "스트라이크", "신성 강타", "스트라이크", "스트라이크"]}
+	start_hp = {0: "phase:0"}
 	await cut(team, [id], id.get_slice(".", 0), act, chapter, 14)
 	for h in tm.heroes:
 		tm._hero_hp[h.hero_id] = h.max_hp
@@ -615,7 +633,7 @@ func boss(id: String, act: int, chapter: int, text: String, phases: int = 1, pla
 		if not bm.is_battle_active: return
 		var me := hero_now()
 		open_guard()
-		hp(0, ceili(bm.get_enemy(0).max_hp * limits[p]) + 1)
+		hp(0, _before_phase(0, p))
 		var hit := ""
 		for n: String in ["스트라이크", "신성 화살", "일기당천", "경기병 돌격", "신성 강타"]:
 			if hand_card(n) != null and dm.can_play(hand_card(n).get_meta("_card_res")):
@@ -624,4 +642,7 @@ func boss(id: String, act: int, chapter: int, text: String, phases: int = 1, pla
 		if hit == "":
 			problem("보스를 칠 카드가 없다: " + me)
 			return
-		await play(hit, 0, 4.0)
+		await play(hit, 0, 1.2)
+		if p + 1 < mini(phases, limits.size()):
+			hp(0, _before_phase(0, p + 1))  # 모습이 바뀌는 빛에 가려진 동안
+		await wait(2.8)

@@ -46,7 +46,7 @@ DEMO = [
     ("t1_party", "yi!", -0.4, 1.5, WIDE, ("불패의 통제사", "쌓은 방어로 되받아친다")),
     ("t2_synergy", "iron_march", 0.0, 1, WIDE, ("", "함께 싸우면 더 강하다", "top")),
     ("t2_synergy", "iron_march!", -0.7, 1.5, TEAM, ("시너지 · 철벽 진군", "사기가 오르면 방어도 오른다")),
-    ("t2_synergy", "holy_poison!", 0.0, 1.5, (1.2, (880, 450), (880, 450)), ("시너지 · 성스러운 독", "독을 걸면 팀이 회복한다")),
+    ("t2_synergy", "holy_poison!", -0.45, 1.5, (1.2, (880, 450), (880, 450)), ("시너지 · 성스러운 독", "독을 걸면 팀이 회복한다")),
     ("t2_synergy", "joint3", 1.5, 1.5, WIDE, ("시너지 · 수륙 협공", "대포와 기병이 함께 공격한다")),
     ("t3_run", "map", 0.7, 1, (1.7, (950, 762), (950, 762)), ("", "매번 달라지는 길", "top")),
     ("t3_run", "oni_shogi", 0.0, 1, EVENT, ("", "오니와 장기를 두고")),
@@ -62,7 +62,7 @@ DEMO = [
     (None, "", 0.0, 2.5, None, ("신화에 맞서는 덱빌딩 로그라이크", "Of Myth and Memory")),
 ]
 LIFT = {"map": 1.4, "japanese.yamata_no_orochi!": 1.25}  # 어두운 장면만 밝게(감마)
-FONT = REPO / "assets/pixel/fonts/Galmuri11-Bold.woff"
+FONT = REPO / "assets/pixel/fonts/Galmuri14.woff"  # Galmuri11-Bold 는 "통"이 "동"으로 읽힌다
 
 def run(args):
     subprocess.run([str(a) for a in args], check=True)
@@ -92,16 +92,17 @@ def words(text, dst, center=False):
         for y in range(1080):
             shade.putpixel((0, y), int(190 * min(1, max(0, (330 - y if top else y - 750) / 220))))
         page.paste((13, 10, 28, 255), (0, 0), shade.resize((1920, 1080)))
-    rows = [(small, 4 if big else 5, (232, 190, 92), 835 if big else 905), (big, 7, (245, 238, 220), 90 if top else 895)]
+    rows = [(small, 3 if big else 4, (232, 190, 92), 838 if big else 905), (big, 6, (245, 238, 220), 86 if top else 892)]
     if center:
-        rows = [(big, 12, (240, 206, 110), 400), (small, 4, (245, 238, 220), 610)]
+        rows = [(big, 10, (240, 206, 110), 400), (small, 3, (245, 238, 220), 615)]
     for line, k, color, y in rows:
         if not line:
             continue
-        font = ImageFont.truetype(str(FONT), 12 * k)  # 글꼴의 점 하나가 k픽셀이 되어 번지지 않는다
-        w = int(font.getlength(line) / k) + 4
-        dot = Image.new("L", (w * k, 20 * k))
-        ImageDraw.Draw(dot).text((2 * k, 2 * k), line, font=font, fill=255)
+        font = ImageFont.truetype(str(FONT), 15 * k)  # 글꼴의 점 하나가 k픽셀이 되어 번지지 않는다
+        w = int(font.getlength(line) / k) + 5
+        dot = Image.new("L", (w * k, 22 * k))
+        for x in (2, 3):  # 한 점 밀어 겹쳐 굵게
+            ImageDraw.Draw(dot).text((x * k, 2 * k), line, font=font, fill=255)
         at = ((1920 - w * k) // 2, y)
         page.paste((13, 10, 28, 255), (at[0] + k, at[1] + k), dot)
         page.paste(color + (255,), at, dot)

@@ -15,8 +15,8 @@ func _run() -> void:
 		if n.room_type == types.ELITE:
 			d.gm.current_node_id = n.node_id
 			break
+	d.start_hp = {0: 5}
 	await d.fight(na, ["greek.minotaur"], 6)
-	d.hp(0, 5)
 	await d.cap("엘리트를 이기면 카드를 두 장 받아요.", t)
 	await d.read()
 	d.cap_off()

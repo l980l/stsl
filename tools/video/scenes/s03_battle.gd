@@ -41,11 +41,11 @@ func _run() -> void:
 	await d.cap("카드 더미를 누르면 *남은 카드와 쓴 카드*를 볼 수 있어요.", t)
 	await d.press(s._deck_btn)
 	await d.wait(2.6)
+	d.hp(0, 6)  # 창에 가려진 동안
 	d.cap_off()
 	await d.wait(1.2)
 	await d.key(KEY_ESCAPE)
 	await d.wait(0.6)
-	d.hp(0, 6)
 	await d.cap("마지막 한 방은 *느린 화면*으로 나와요.", t)
 	for i in 6:
 		if not d.bm.is_battle_active or not d.bm.is_enemy_alive(0): break

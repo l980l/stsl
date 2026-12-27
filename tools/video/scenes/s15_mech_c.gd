@@ -7,15 +7,15 @@ func _run() -> void:
 	var t := "특별한 적"
 	var yi := {"yi_sun_sin": ["디펜드", "스트라이크", "디펜드", "스트라이크", "디펜드", "스트라이크", "디펜드", "스트라이크"]}
 	var na := {"napoleon": ["스트라이크", "디펜드", "스트라이크", "디펜드", "스트라이크", "일기당천", "디펜드", "스트라이크"]}
+	d.start_hp = {0: 5}
 	await d.cut(na, ["daoist.hermit_ghost", "daoist.jade_puppet"], "daoist", 1, 2)
-	d.hp(0, 5)
 	await d.cap("*시해선*은 쓰러지면 허물을 남겨요. 허물까지 없애야 끝나요.", t)
 	await d.play("스트라이크", 0, 1.6)
 	await d.tip(0, 2.2)
 	await d.play("스트라이크", 0, 1.6)
 	await d.read()
+	d.start_hp = {0: 40}
 	await d.cut(na, ["japanese.gashadokuro"], "japanese", 1, 2)
-	d.hp(0, 40)
 	await d.cap("*가샤도쿠로*는 체력이 절반 밑으로 떨어지면 둘로 갈라져요.", t)
 	await d.tip(0, 2.0)
 	await d.play("스트라이크", 0, 0.8)
@@ -36,12 +36,12 @@ func _run() -> void:
 	await d.play("디펜드", null)
 	await d.play("참호 구축", null, 1.6)
 	await d.read()
+	d.start_hp = {0: 4}
 	await d.cut(na, ["greek.harpy", "greek.harpy"], "greek")
 	d.intent(0, 3)
 	await d.cap("*하르피아*는 카드를 훔쳐 가요. 잡아서 되찾으세요.", t)
 	await d.end_turn()
 	await d.my_turn()
-	d.hp(0, 4)
 	await d.play("스트라이크", 0, 2.4)
 	await d.read()
 	await d.wait(0.6)

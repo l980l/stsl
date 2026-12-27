@@ -398,6 +398,25 @@ func _effect_stage_delay(card: Resource, effect: Resource, target_enemy_index: i
 			return _effect_vfx_impact_delay(e, target_enemy_index)
 	return _effect_vfx_impact_delay(effect, target_enemy_index)
 
+# 한 카드에 연출이 여럿이면 화면은 0.25초 간격으로 차례로 띄운다. 이 효과의 연출이 뜨기까지의 시간.
+const VFX_STEP_DELAY := 0.25
+func _effect_stage_start(card: Resource, effect: Resource) -> float:
+	if _vfx_speed_mul() <= 0.0:
+		return 0.0
+	var mine := _effect_vfx_group(effect)
+	if mine == "debuff" and _card_has_damage(card):
+		mine = "attack"
+	if mine == "none":
+		return 0.0
+	var before := {}
+	for e in card.effects:
+		var g := _effect_vfx_group(e)
+		if g == mine:
+			break
+		if g != "none":
+			before[g] = true
+	return before.size() * VFX_STEP_DELAY
+
 # 차지 중 카드의 예측 데미지 — UI 가 사망 예정 적을 즉시 dim/비활성화 + 추가 ATTACK 거부
 signal pending_damage_changed(enemy_index: int)
 
@@ -666,19 +685,23 @@ func is_enemy_doomed(idx: int) -> bool:
 
 # fx 의 screen_effect 시그널(=실제 임팩트 시점) 까지 대기.
 # fx 가 emit 안 하는 경우(예: 비공격 즉발) fallback_timeout 후 진행.
-func _await_vfx_impact(fallback_timeout: float) -> void:
+# ignore_before 초 안에 온 신호는 같은 카드의 다른 연출이 먼저 터진 것이므로 넘긴다.
+func _await_vfx_impact(fallback_timeout: float, ignore_before: float = 0.0) -> void:
 	# 단위 테스트에서는 BattleManager가 SceneTree 밖에 있으므로 즉시 완료한다.
 	if not is_inside_tree() or fallback_timeout <= 0.0:
 		return
 	var done := [false]
+	var early := [ignore_before > 0.0]
 	var on_resolve := func() -> void:
-		if not done[0]:
+		if not early[0]:
 			done[0] = true
-	vfx_impact_resolved.connect(on_resolve, CONNECT_ONE_SHOT)
-	get_tree().create_timer(fallback_timeout).timeout.connect(on_resolve)
+	vfx_impact_resolved.connect(on_resolve)
+	if early[0]:
+		get_tree().create_timer(ignore_before).timeout.connect(func() -> void: early[0] = false)
+	get_tree().create_timer(fallback_timeout).timeout.connect(func() -> void: done[0] = true)
 	while not done[0]:
 		await get_tree().process_frame
-	# 시그널 한 번 더 오면 무시 — connect 가 ONE_SHOT 이라 자동 disconnect
+	vfx_impact_resolved.disconnect(on_resolve)
 
 # 시너지 추가 효과 VFX 임팩트까지 대기 — 추가 데미지/상태이상 폰트를 빔 명중 시점에 동기화.
 # 테스트 환경(_vfx_speed_mul()==0)에서는 0 → await 스킵 → 동기 즉시 적용.
@@ -2376,7 +2399,9 @@ func _apply_card_effects(card: Resource, target_enemy_index: int, target_hero_id
 	# 테스트 환경(_vfx_speed_mul()==0)에서는 모든 delay 0 → 대기 없이 즉시 일괄 적용.
 	var _ordered: Array = []
 	for _oi in range(card.effects.size()):
-		_ordered.append([_effect_stage_delay(card, card.effects[_oi], target_enemy_index), _oi, card.effects[_oi]])
+		var _sd: float = _effect_stage_delay(card, card.effects[_oi], target_enemy_index)
+		var _ss: float = _effect_stage_start(card, card.effects[_oi]) if _sd > 0.0 else 0.0
+		_ordered.append([_sd + _ss, _ss, card.effects[_oi]])
 	# Effects resolve in authored order; VFX timing must not reorder sacrifice/payoff.
 	_kills_this_card = 0
 	_enthralls_this_card = 0
@@ -2408,7 +2433,8 @@ func _apply_card_effects(card: Resource, target_enemy_index: int, target_hero_id
 			# 이 효과 VFX 그룹의 impact 까지 대기 (다음 vfx_impact_resolved 신호 = 이 그룹 빔).
 			_mech_source_hint = _prev_hint
 			_mech_card_ctx = _prev_card
-			await _await_vfx_impact((_stage_d - _stage_elapsed) + 0.5)
+			var _left: float = _stage_d - _stage_elapsed
+			await _await_vfx_impact(_left + 0.5, _left * 0.85 if _op[1] > 0.0 else 0.0)
 			_stage_elapsed = _stage_d
 			if not is_battle_active:
 				if not _pending_cleared:

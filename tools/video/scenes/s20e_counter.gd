@@ -6,10 +6,10 @@ func _run() -> void:
 	d = load("res://tools/video/director.gd").new(self)
 	if not d.start(1): return
 	var t := "카운터"
+	d.start_hp = {0: "phase:1"}
 	await d.cut({"napoleon": ["스트라이크", "카운터", "디펜드", "스트라이크"]}, ["egyptian.sekhmet"], "egyptian", 1, 1, 14)
 	d.hero_hp("napoleon", 100)
 	d.bm._enemy_phase[0] = 1
-	d.hp(0, ceili(d.bm.get_enemy(0).max_hp * d.bm.get_enemy(0).phase_thresholds[1]) + 2)
 	await d.play("스트라이크", 0, 3.6)
 	d.intent(0, 1)
 	await d.cap("보스가 *힘을 모아요*. 그냥 두면 큰 공격이 와요.", t)

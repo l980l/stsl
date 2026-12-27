@@ -3774,7 +3774,7 @@ func _on_card_vfx_start(card: Resource, target_enemy_index: int, target_hero_id:
 	# damage_type 이 명시된 effect 는 모두 ATTACK 처리 (CONDITIONAL_DMG, DAMAGE_PER_*, SACRIFICE_PAYOFF 등)
 	# 효과 적용/폰트 동기화는 battle_manager._apply_card_effects 가 VFX 그룹별 impact 시점에 맞춰 처리.
 	# 여러 효과군 (예: BUFF + DEBUFF) 은 순차 spawn — VFX 사이 짧은 delay.
-	const _VFX_STEP_DELAY: float = 0.25
+	var _VFX_STEP_DELAY: float = BattleManager.VFX_STEP_DELAY
 	var _vfx_spawn_count: int = 0
 	var did_attack: bool = false   # ATTACK 빔 한 번만 (모래폭풍 = DMG ALL curse + WEAK ALL → 빔 중복 방지)
 	var did_buff: bool = false     # POWER 버프 한 번만

@@ -30,10 +30,10 @@ func _run() -> void:
 	await d.tip(0, 2.0)
 	await d.battle({"yi_sun_sin": [[["디펜드", null, 0.5]], [["디펜드", null, 0.5]], [["디펜드", null, 0.5]], []]}, t)
 	await d.read(0.8)
+	d.start_hp = {0: 5}
 	await d.cut(na, ["buddhist.vajrapani", "buddhist.vajrapani"], "buddhist", 1, 2)
 	await d.cap("*금강역사*는 둘이 번갈아 때리고 막아요. 하나가 쓰러지면 남은 쪽이 강해져요.", t)
 	await d.tip(0)
-	d.hp(0, 5)
 	await d.play("스트라이크", 0, 2.4)
 	await d.read()
 	await d.wait(0.6)

@@ -7,10 +7,10 @@ func _run() -> void:
 	var t := "신화의 규칙"
 	var yi := {"yi_sun_sin": ["디펜드", "스트라이크", "디펜드", "스트라이크", "디펜드", "스트라이크", "디펜드", "스트라이크"]}
 	var na := {"napoleon": ["스트라이크", "디펜드", "스트라이크", "디펜드", "스트라이크", "일기당천", "디펜드", "스트라이크"]}
+	d.start_hp = {1: 5}
 	await d.cut(na, ["buddhist.deva_soldier", "buddhist.rakshasa"], "buddhist", 1, 2)
 	await d.cap("불교 *인과응보*: 적을 쓰러뜨리면, 그동안 준 피해의 일부가 돌아와요.", t)
 	await d.sig_tip(0)
-	d.hp(1, 5)
 	await d.play("스트라이크", 1, 2.4)
 	await d.read()
 	await d.cut(yi, ["daoist.celestial_lion", "daoist.earth_dragon"], "daoist", 1, 2)

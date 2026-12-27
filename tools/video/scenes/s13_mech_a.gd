@@ -18,10 +18,10 @@ func _run() -> void:
 	await d.end_turn()
 	await d.my_turn()
 	await d.read(1.0)
+	d.start_hp = {0: 5}
 	await d.cut(na, ["egyptian.sand_wraith", "egyptian.sand_scout"], "egyptian")
 	await d.cap("*모래 망령*은 다른 적의 다음 행동을 가려요. 먼저 잡으면 다시 보여요.", t)
 	await d.tip(0)
-	d.hp(0, 5)
 	await d.play("스트라이크", 0, 2.4)
 	await d.read(0.6)
 	await d.cut(yi, ["greek.medusa"], "greek", 1)

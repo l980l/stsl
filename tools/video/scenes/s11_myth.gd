@@ -19,10 +19,10 @@ func _run() -> void:
 	await d.play("보로디노 포격", 0, 2.0)
 	if d.bm.mech_state(0, "sig_greek")["n"] < 1: d.problem("휴브리스가 발동하지 않았다")
 	await d.read()
+	d.start_hp = {0: 16}
 	await d.cut(na, ["norse.berserker", "norse.ice_wolf"], "norse")
 	await d.cap("북유럽 *라그나로크*: 하나가 죽기 직전이 되면 적이 모두 강해져요.", t)
 	await d.sig_tip(0)
-	d.hp(0, 16)
 	await d.play("스트라이크", 0, 2.2)
 	await d.read()
 	await d.cut(yi, ["egyptian.sand_scout", "egyptian.clay_soldier"], "egyptian")
