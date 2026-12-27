@@ -401,21 +401,28 @@ func _effect_stage_delay(card: Resource, effect: Resource, target_enemy_index: i
 # 한 카드에 연출이 여럿이면 화면은 0.25초 간격으로 차례로 띄운다. 이 효과의 연출이 뜨기까지의 시간.
 const VFX_STEP_DELAY := 0.25
 func _effect_stage_start(card: Resource, effect: Resource) -> float:
-	if _vfx_speed_mul() <= 0.0:
-		return 0.0
+	var groups := _shown_vfx_groups(card)
 	var mine := _effect_vfx_group(effect)
 	if mine == "debuff" and _card_has_damage(card):
 		mine = "attack"
-	if mine == "none":
-		return 0.0
-	var before := {}
+	return maxi(0, groups.find(mine)) * VFX_STEP_DELAY
+
+# 화면에 실제로 뜨는 연출 그룹을 뜨는 순서대로 — battle_scene._on_card_vfx_start 와 맞춘다.
+func _shown_vfx_groups(card: Resource) -> Array[String]:
+	var groups: Array[String] = []
 	for e in card.effects:
 		var g := _effect_vfx_group(e)
-		if g == mine:
-			break
-		if g != "none":
-			before[g] = true
-	return before.size() * VFX_STEP_DELAY
+		if g == "none" or groups.has(g) or (g == "debuff" and groups.has("attack")):
+			continue
+		if e.damage_type == "":
+			match e.effect_type:
+				EffectRes.EffectType.APPLY_STATUS:
+					if g == "debuff" and not e.status_type in ["weak", "vulnerable", "charm", "enthrall", "poison", "taunt"]:
+						continue
+				EffectRes.EffectType.HEAL_PER_DEAD_ALLY, EffectRes.EffectType.BLOCK_ALL, EffectRes.EffectType.FORMATION_BLOCK, EffectRes.EffectType.COUNTER_BLOCK, EffectRes.EffectType.BLOCK_PER_CARDS_PLAYED, EffectRes.EffectType.MORALE_TO_BLOCK:
+					continue
+		groups.append(g)
+	return groups
 
 # 차지 중 카드의 예측 데미지 — UI 가 사망 예정 적을 즉시 dim/비활성화 + 추가 ATTACK 거부
 signal pending_damage_changed(enemy_index: int)
@@ -2397,11 +2404,16 @@ func _apply_card_effects(card: Resource, target_enemy_index: int, target_hero_id
 	# 효과를 impact delay 오름차순(동일 delay 는 원래 순서 유지)으로 정렬 후, 각 효과 적용 직전
 	# 자기 VFX 그룹 impact 까지 대기. ATTACK 카드는 모든 효과가 같은 delay → 한 번에 적용 (기존 동작).
 	# 테스트 환경(_vfx_speed_mul()==0)에서는 모든 delay 0 → 대기 없이 즉시 일괄 적용.
+	# 화면의 연출은 속도 설정과 상관없이 같은 빠르기로 뜬다. 그래서 설정을 곱하지 않은 시간으로 기다린다.
+	var _mul := _vfx_speed_mul()
+	var _several := _shown_vfx_groups(card).size() > 1
+	var _clock: SceneTreeTimer = get_tree().create_timer(60.0) if _mul > 0.0 else null
 	var _ordered: Array = []
 	for _oi in range(card.effects.size()):
 		var _sd: float = _effect_stage_delay(card, card.effects[_oi], target_enemy_index)
-		var _ss: float = _effect_stage_start(card, card.effects[_oi]) if _sd > 0.0 else 0.0
-		_ordered.append([_sd + _ss, _ss, card.effects[_oi]])
+		if _sd > 0.0:
+			_sd = _sd / _mul + _effect_stage_start(card, card.effects[_oi])
+		_ordered.append([_sd, _oi, card.effects[_oi]])
 	# Effects resolve in authored order; VFX timing must not reorder sacrifice/payoff.
 	_kills_this_card = 0
 	_enthralls_this_card = 0
@@ -2433,8 +2445,10 @@ func _apply_card_effects(card: Resource, target_enemy_index: int, target_hero_id
 			# 이 효과 VFX 그룹의 impact 까지 대기 (다음 vfx_impact_resolved 신호 = 이 그룹 빔).
 			_mech_source_hint = _prev_hint
 			_mech_card_ctx = _prev_card
-			var _left: float = _stage_d - _stage_elapsed
-			await _await_vfx_impact(_left + 0.5, _left * 0.85 if _op[1] > 0.0 else 0.0)
+			var _left: float = _stage_d - (60.0 - _clock.time_left)
+			if _left > 0.0:
+				# 연출이 여럿이면 제 차례보다 이른 신호는 다른 연출의 것이다.
+				await _await_vfx_impact(_left + 0.5, _left - 0.1 if _several else 0.0)
 			_stage_elapsed = _stage_d
 			if not is_battle_active:
 				if not _pending_cleared:
