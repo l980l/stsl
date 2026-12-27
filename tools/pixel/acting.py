@@ -39,8 +39,9 @@ class Actor:
         if f:
             t = near(ang(f["a"], f["b"]) - (up if fore is None else fore)) * w * f.get("swing", 1)
             if f["name"] in self.poles and up > 100:  # 창·지팡이는 팔을 들어도 세운 채로 든다
-                t = r * .15
-            q[f["name"]] = np.clip(near(t - r), -140, 140)
+                q[f["name"]] = near(-r)
+            else:
+                q[f["name"]] = np.clip(near(t - r), -140, 140)
 
     def pose(self, **k):
         """몸 전체 값 + arms=(주먹 쥔 팔 각도, 다른 팔 각도), head, legs=(앞발, 뒷발 내딛기), wing, tail, spine, limb, cloth"""
