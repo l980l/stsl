@@ -21,6 +21,7 @@ var dragging := false
 var problems := 0
 var covered := 0     # 창이 덮여 직접 그린 프레임 수
 var quiet := false   # 데모 영상: 마우스를 끝까지 숨긴다
+var clean := false   # 데모 영상: 카드를 집을 때 뜨는 계산 상자를 숨긴다
 var _layer: CanvasLayer
 var _cursor: Sprite2D
 var _box: Panel
@@ -134,6 +135,8 @@ func _tick() -> void:
 		covered += 1
 		RenderingServer.force_draw(false, 1.0 / FPS)
 	_cursor.position = at.round()
+	if clean and scene() != null and scene().get("_card_readout") != null:
+		scene()._card_readout.modulate.a = 0.0
 	var shape := "default"
 	if dragging:
 		shape = "grabbing"
@@ -205,13 +208,6 @@ func read(extra: float = 0.0) -> void:
 func say(text: String, tag: String = "", pos: Variant = "top", width: float = 960.0) -> void:
 	await cap(text, tag, pos, width)
 	await read()
-
-## 데모용 이름표. 왼쪽 아래에 크게 붙인다.
-func plate(name: String, line: String) -> void:
-	captions = true
-	await cap("*%s*" % name, line, Vector2(60, 850))
-	captions = false
-	_box.scale = Vector2(1.7, 1.7)
 
 ## 장 제목 카드
 func title(number: String, name: String, line: String, seconds: float = 2.6) -> void:
@@ -500,6 +496,7 @@ func play(name: String, to: Variant = 0, settle: float = 1.1, hold: float = 0.0)
 		s._on_card_drag_moved(res, at)
 		await tree.process_frame
 	await wait(0.18 + hold)
+	mark("DROP " + name)
 	s._on_card_drag_released(res, at)
 	dragging = false
 	await wait(settle)

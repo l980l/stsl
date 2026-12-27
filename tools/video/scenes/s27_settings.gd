@@ -10,12 +10,12 @@ func _run() -> void:
 	d.scene().find_child("SettingsButton", true, false)._on_pressed()
 	var ov: Node = d.scene().get_node("SettingsOverlay")
 	await d.wait(0.8)
-	await d.cap("소리와 화면 크기, 그래픽, *전투 연출 속도*를 바꿀 수 있습니다.", t, "bottom")
+	await d.cap("소리와 화면, 그래픽, *전투 속도*를 바꿀 수 있어요.", t, "bottom")
 	for key in ov._tab_btns:
 		await d.press(ov._tab_btns[key])
 		await d.wait(1.5)
 	await d.read()
-	await d.cap("게임은 *13개 언어*를 지원합니다.", t, "bottom")
+	await d.cap("언어는 *13개*를 지원해요.", t, "bottom")
 	await d.wait(1.6)
 	ov.visible = false
 	for code in ["en", "ja", "zh", "fr", "de", "ru", "ko"]:

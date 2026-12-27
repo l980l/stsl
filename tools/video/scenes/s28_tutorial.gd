@@ -6,7 +6,7 @@ func _run() -> void:
 	if not d.start(19): return
 	var t := "튜토리얼"
 	await d.go("res://scenes/tutorial/tutorial_select_scene.tscn")
-	await d.cap("처음이라면 *튜토리얼 세 과*로 시작합니다. 행동 예고 읽기, 두 영웅으로 싸우기, 신화의 적 상대하기를 배웁니다.", t, Vector2(520, 20), 880)
+	await d.cap("처음이라면 *튜토리얼*부터 해 보세요. 레슨 셋이면 기본은 다 익혀요.", t, Vector2(520, 20), 880)
 	for id in d.scene().lesson_buttons:
 		await d.hover(d.scene().lesson_buttons[id])
 		await d.wait(1.0)

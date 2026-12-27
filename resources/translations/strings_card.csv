@@ -457,7 +457,7 @@ card.genghis_khan.long_march.name,만리 원정,Long March,Longue marche,Lunga m
 card.genghis_khan.long_march.archetype,기동,Mobility,Mobilité,Mobilità,Movilidad,機動,Κινητικότητα,机动,機動,Подвижность,Mobilidade,Mobilność,Mobilität
 card.genghis_khan.great_khans_command.name,대칸의 명령,Great Khan's Command,Commandement du Grand Khan,Comando del Gran Khan,Mando del Gran Khan,大ハンの命令,Διαταγή του Μεγάλου Χαν,大汗的命令,大汗的命令,Приказ Великого хана,Comando do Grande Khan,Rozkaz Wielkiego Chana,Befehl des Großkhans
 card.genghis_khan.great_khans_command.archetype,기동,Mobility,Mobilité,Mobilità,Movilidad,機動,Κινητικότητα,机动,機動,Подвижность,Mobilidade,Mobilność,Mobilität
-card.genghis_khan.genghis_fury.name,징기스의 분노,the Conqueror' Fury,Fureur de le Conquérant,Furia di il Conquistatore,Furia de el Conquistador,征服者の憤怒,Οργή του Κατακτητής,征服者之怒,征服者之怒,Ярость Завоевателя,Fúria do Conquistador,Furia Zdobywcy,Zorn des Eroberers
+card.genghis_khan.genghis_fury.name,정복자의 분노,the Conqueror' Fury,Fureur de le Conquérant,Furia di il Conquistatore,Furia de el Conquistador,征服者の憤怒,Οργή του Κατακτητής,征服者之怒,征服者之怒,Ярость Завоевателя,Fúria do Conquistador,Furia Zdobywcy,Zorn des Eroberers
 card.genghis_khan.genghis_fury.archetype,기동,Mobility,Mobilité,Mobilità,Movilidad,機動,Κινητικότητα,机动,機動,Подвижность,Mobilidade,Mobilność,Mobilität
 card.genghis_khan.light_cavalry_sprint.name,경기병 질주,Light Cavalry Sprint,Sprint de la cavalerie légère,Sprint della cavalleria leggera,Sprint de caballería ligera,軽騎兵疾走,Ταχεία Έφοδος Ελαφρού Ιππικού,轻骑兵疾驰,輕騎兵疾馳,Спринт лёгкой кавалерии,Corrida da Cavalaria Leve,Sprint Lekkiej Kawalerii,Spurt der leichten Kavallerie
 card.genghis_khan.light_cavalry_sprint.archetype,기동,Mobility,Mobilité,Mobilità,Movilidad,機動,Κινητικότητα,机动,機動,Подвижность,Mobilidade,Mobilność,Mobilität
@@ -495,7 +495,7 @@ card.genghis_khan.territory_expansion.name,영토 확장,Territory Expansion,Exp
 card.genghis_khan.territory_expansion.archetype,약탈,Plunder,Pillage,Saccheggio,Saqueo,略奪,Λεηλασία,掠夺,掠奪,Грабёж,Pilhagem,Grabież,Plünderung
 card.genghis_khan.red_horizon.name,붉은 지평선,Red Horizon,Horizon rouge,Orizzonte rosso,Horizonte rojo,赤い地平線,Κόκκινος Ορίζοντας,红色地平线,紅色地平線,Красный горизонт,Horizonte Vermelho,Czerwony Horyzont,Roter Horizont
 card.genghis_khan.red_horizon.archetype,기동,Mobility,Mobilité,Mobilità,Movilidad,機動,Κινητικότητα,机动,機動,Подвижность,Mobilidade,Mobilność,Mobilität
-card.genghis_khan.genghis_territory.name,징기스의 영토,the Conqueror' Territory,Territoire de le Conquérant,Territorio di il Conquistatore,Territorio de el Conquistador,征服者の領土,Εδάφη του Κατακτητής,征服者的领土,征服者的領土,Территория Завоевателя,Território do Conquistador,Terytorium Zdobywcy,Eroberer-Gebiet
+card.genghis_khan.genghis_territory.name,정복자의 영토,the Conqueror' Territory,Territoire de le Conquérant,Territorio di il Conquistatore,Territorio de el Conquistador,征服者の領土,Εδάφη του Κατακτητής,征服者的领土,征服者的領土,Территория Завоевателя,Território do Conquistador,Terytorium Zdobywcy,Eroberer-Gebiet
 card.genghis_khan.genghis_territory.archetype,약탈,Plunder,Pillage,Saccheggio,Saqueo,略奪,Λεηλασία,掠夺,掠奪,Грабёж,Pilhagem,Grabież,Plünderung
 card.genghis_khan.submission.name,굴복,Submission,Soumission,Sottomissione,Sumisión,屈服,Υποταγή,屈服,屈服,Покорение,Submissão,Poddanie,Unterwerfung
 card.genghis_khan.submission.archetype,약탈,Plunder,Pillage,Saccheggio,Saqueo,略奪,Λεηλασία,掠夺,掠奪,Грабёж,Pilhagem,Grabież,Plünderung

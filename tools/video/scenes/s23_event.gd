@@ -15,7 +15,7 @@ func _run() -> void:
 		if file.begins_with("events_") and file.ends_with(".gd"):
 			for e in load("res://resources/events/" + file).build_pool():
 				pool[e.event_name.get_slice(".", 2)] = e
-	await d.title("여정", "이벤트", "서로 다른 사건이 60가지 있습니다")
+	await d.title("여정", "이벤트", "신화 속에서 벌어지는 60가지 이야기")
 	var first := true
 	for id in ["golden_chest", "hades_contract", "anubis_judgment", "ragnarok_prophecy", "oni_shogi", "peach_of_immortality"]:
 		if not pool.has(id):
@@ -25,7 +25,7 @@ func _run() -> void:
 		await d.go("res://scenes/event/event_scene.tscn")
 		await d.wait(0.6)
 		if first:
-			await d.cap("이야기를 읽고 하나를 고릅니다. 고르기 전에 *무엇을 얻고 잃는지* 보여 줍니다.", t, Vector2(560, 20), 800)
+			await d.cap("이야기를 읽고 어떻게 할지 골라요. *얻는 것과 잃는 것*은 선택지에 적혀 있어요.", t, Vector2(560, 20), 800)
 			await d.move(Vector2(760, 900))
 			await d.wait(1.2)
 			await d.move(Vector2(1160, 900))

@@ -5,7 +5,7 @@ extends SceneTree
 #   bash tools/run_live_balance_checks.sh run_pixel_art
 
 const PixelSprite := preload("res://characters/pixel_sprite.gd")
-const MOTIONS := ["idle", "attack", "cast", "hurt", "death"]
+const MOTIONS := ["idle", "attack", "cast", "hurt", "death", "buff", "debuff"]
 
 var passed := 0
 var failed := 0
@@ -64,7 +64,7 @@ func _check_sheets() -> void:
 		_check(empty.is_empty(), "%s — 모든 프레임이 시트 안에 있고 비어 있지 않다 (got %s)" % [id, str(empty)])
 		if id.begins_with("soldier_"):
 			continue  # 병사는 동작이 다르다 (run_soldiers)
-		_check(MOTIONS.all(func(k: String) -> bool: return m["anims"].has(k)) and m["anims"]["idle"]["loop"], "%s — 다섯 동작이 있고 대기만 되풀이한다" % id)
+		_check(MOTIONS.all(func(k: String) -> bool: return m["anims"].has(k)) and m["anims"]["idle"]["loop"], "%s — 일곱 동작이 있고 대기만 되풀이한다" % id)
 		var face := Rect2i(m["root"][0] + m["face"][0], m["root"][1] + m["face"][1], m["face"][2], m["face"][2])
 		_check(cell.encloses(face), "%s — 얼굴 칸이 첫 프레임 안에 있다" % id)
 
@@ -257,6 +257,16 @@ func _check_motion_rules() -> void:
 	_check(px._anim == "idle", "한 번짜리 동작이 끝나면 대기로 돌아온다 (got %s)" % px._anim)
 	node.play_pixel("hurt")
 	_check(px._anim == "hurt", "대기 중에 맞으면 움찔한다")
+	node.play_pixel("debuff")
+	_check(px._anim == "hurt", "움찔하는 동안 디버프가 걸리면 먼저 움찔함을 마친다")
+	while px._anim == "hurt":
+		px._process(0.02)
+	_check(px._anim == "debuff", "마치면 디버프 동작이 이어진다 (got %s)" % px._anim)
+	while px._anim == "debuff":
+		px._process(0.02)
+	_check(px._anim == "idle", "디버프 동작이 끝나면 대기로 돌아온다")
+	node.play_pixel("cast")
+	node.play_pixel("buff")
 	node.play_pixel("death")
 	px._process(9.0)
 	node.play_pixel("hurt")

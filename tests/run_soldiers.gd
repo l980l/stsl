@@ -57,6 +57,7 @@ func _run() -> void:
 		await _check_shot(id)
 	await _check_volley()
 	await _check_summon()
+	await _check_death_waits()
 	await _check_scene_change()
 	print("Soldiers: %d passed, %d failed" % [passed, failed])
 	for player in root.get_node("AudioManager").find_children("*", "AudioStreamPlayer", true, false):
@@ -159,6 +160,27 @@ func _check_volley() -> void:
 	_check(_soldiers().size() == 3, "두 번 쏴도 병사는 셋 그대로다 (got %d)" % _soldiers().size())
 	_check(_soldiers().all(func(s: Node2D) -> bool: return s.busy_until > s.ready_at + 2 * s.GAP - 0.01), "두 번째 발은 첫 발 뒤에 쏜다")
 	_check(await _gone(), "일제 사격 뒤에도 돌아간다")
+
+# 화살이 날아가는 동안 적의 체력이 0 이 되어도, 마지막 발이 맞을 때까지 적은 서 있고 체력 막대도 그대로다 (12-27 데모 영상에서 발견).
+func _check_death_waits() -> void:
+	print("[Soldiers] 마지막 발이 맞을 때 쓰러진다")
+	var node: Node2D = sc._enemy_char_nodes[0]
+	for i in range(1, bm.get_enemy_count()):
+		bm._enemy_hp[i] = bm.get_enemy(i).max_hp
+	bm._enemy_hp[0] = 1
+	sc._update_enemy_ui(0)
+	bm._fire_token("genghis_khan", 0, 0)
+	_check(not bm.is_enemy_alive(0), "계산은 바로 끝난다")
+	_check(node.pixel._anim != "death" and sc._enemy_nodes[0]["hp_lbl"].text.begins_with("1 /"), "화살이 떠나기 전에는 서 있다 (%s, %s)" % [node.pixel._anim, sc._enemy_nodes[0]["hp_lbl"].text])
+	var fell_early := false
+	for i in 400:
+		await process_frame
+		if sc._shots_flying.is_empty():
+			break
+		fell_early = fell_early or node.pixel._anim == "death"
+	_check(not fell_early and node.pixel._anim == "death", "화살이 맞는 순간 쓰러진다")
+	_check(sc._enemy_nodes[0]["hp_lbl"].text.begins_with("0 /") and sc._held_deaths.is_empty(), "그때 체력이 0 이 된다")
+	_check(await _gone(), "쏘고 돌아간다")
 
 func _check_summon() -> void:
 	print("[Soldiers] 소환 카드")

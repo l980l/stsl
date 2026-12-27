@@ -17,7 +17,6 @@ static func make_hero(hero_id: String) -> Resource:
 	match hero_id:
 		"napoleon":
 			hero.hero_name = "hero.napoleon.name"
-			hero.historical_figure = "hero.napoleon.figure"
 			hero.max_hp = CombatScale.amount(BASE_MAX_HP)
 			hero.speed = 53  # 공격형 지휘관 — 평균
 			hero.character_scene = load("res://characters/heroes/napoleon/napoleon.tscn")
@@ -25,7 +24,6 @@ static func make_hero(hero_id: String) -> Resource:
 			hero.unlock_description = ""
 		"cleopatra":
 			hero.hero_name = "hero.cleopatra.name"
-			hero.historical_figure = "hero.cleopatra.figure"
 			hero.max_hp = CombatScale.amount(BASE_MAX_HP)
 			hero.speed = 55  # 디버프/조종형 — 평균
 			hero.character_scene = load("res://characters/heroes/cleopatra/cleopatra.tscn")
@@ -33,7 +31,6 @@ static func make_hero(hero_id: String) -> Resource:
 			hero.unlock_description = ""
 		"yi_sun_sin":
 			hero.hero_name = "hero.yi_sun_sin.name"
-			hero.historical_figure = "hero.yi_sun_sin.figure"
 			hero.max_hp = CombatScale.amount(BASE_MAX_HP)
 			hero.speed = 50  # 방어형 역공 — 가장 느림
 			hero.character_scene = load("res://characters/heroes/yi_sun_sin/yi_sun_sin.tscn")
@@ -41,7 +38,6 @@ static func make_hero(hero_id: String) -> Resource:
 			hero.unlock_description = ""
 		"joan_of_arc":
 			hero.hero_name = "hero.joan_of_arc.name"
-			hero.historical_figure = "hero.joan_of_arc.figure"
 			hero.max_hp = CombatScale.amount(BASE_MAX_HP)
 			hero.speed = 53  # 서포트/생존형 — 평균
 			hero.character_scene = load("res://characters/heroes/joan_of_arc/joan_of_arc.tscn")
@@ -49,7 +45,6 @@ static func make_hero(hero_id: String) -> Resource:
 			hero.unlock_description = "hero.joan_of_arc.unlock_desc"
 		"genghis_khan":
 			hero.hero_name = "hero.genghis_khan.name"
-			hero.historical_figure = "hero.genghis_khan.figure"
 			hero.max_hp = CombatScale.amount(BASE_MAX_HP)
 			hero.speed = 58  # 기동형 정복자 — 빠름
 			hero.character_scene = load("res://characters/heroes/genghis_khan/genghis_khan.tscn")
@@ -57,7 +52,6 @@ static func make_hero(hero_id: String) -> Resource:
 			hero.unlock_description = "hero.genghis_khan.unlock_desc"
 		"musashi":
 			hero.hero_name = "hero.musashi.name"
-			hero.historical_figure = "hero.musashi.figure"
 			hero.max_hp = CombatScale.amount(BASE_MAX_HP)
 			hero.speed = 60  # 결투형 검사 — 가장 빠름
 			hero.character_scene = load("res://characters/heroes/musashi/musashi.tscn")

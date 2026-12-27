@@ -10,7 +10,7 @@ func _run() -> void:
 
 	var t := "카드 강화"
 	await d.go("res://scenes/card_upgrade/card_upgrade_scene.tscn")
-	await d.cap("보스를 이기거나, 휴식하거나, 상점에 들러 카드를 *강화*합니다. 마우스를 올리면 강화 전과 후를 비교해 보여 줍니다.", t, Vector2(1070, 730), 720)
+	await d.cap("카드는 휴식, 상점, 보스를 이긴 뒤에 *강화*할 수 있어요. 마우스를 올리면 전후를 비교해 줘요.", t, Vector2(1070, 730), 720)
 	var nodes: Array = d.scene().find_children("*", "", true, false).filter(func(c: Node) -> bool: return c is Control and c.has_signal("card_clicked") and c.is_visible_in_tree())
 	for c in nodes.slice(0, 5):
 		await d.hover(c)

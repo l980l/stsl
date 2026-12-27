@@ -1779,6 +1779,11 @@ func _update_enemy_ui(index: int) -> void:
 	if enemy == null:
 		return
 	var cur_hp: int = BattleManager.get_enemy_hp(index)
+	entry["hp_seen"] = cur_hp
+	# 날아가는 중인 병사의 발은 계산이 이미 끝났다. 맞을 때까지는 그만큼 체력을 남겨 보인다.
+	var flying: Array = _shots_flying.get(index, [])
+	for shot: Dictionary in flying:
+		cur_hp += shot["lost"]
 	var block: int = BattleManager.get_enemy_block(index)
 	var is_boss_enemy: bool = enemy.grade == EnemyResource.Grade.BOSS
 	var _bar: Control = entry["hp_bar"]
@@ -1802,6 +1807,10 @@ func _update_enemy_ui(index: int) -> void:
 	else:
 		entry["panel"].modulate = Color.WHITE
 		# btn 의 enable 상태는 다른 경로(turn 변화 등)가 결정 — 사망 예정 해제 시는 유지
+
+	if not flying.is_empty() and not BattleManager.is_enemy_alive(index):
+		entry["btn"].disabled = true  # 겨눌 수는 없지만, 마지막 발이 맞을 때까지 서 있다
+		return
 
 	# 인텐트 표시 — 아이콘 칩(intent_box) / CC·사망은 텍스트·아이콘(intent_lbl/box). 둘 중 하나만 visible.
 	var intent_lbl: Label = entry["intent_lbl"]
@@ -2823,7 +2832,7 @@ func _on_card_played(card: Resource) -> void:
 	if anim_player.has_animation(anim_name):
 		anim_player.play(anim_name)
 
-# 픽셀 캐릭터 동작 (attack / cast / hurt / death / idle). 일러스트 캐릭터는 그대로 있는다.
+# 픽셀 캐릭터 동작 (attack / cast / hurt / buff / debuff / death / idle). 일러스트 캐릭터는 그대로 있는다.
 func _play_pixel(node, anim: String) -> void:
 	if is_instance_valid(node) and node.has_method("play_pixel"):
 		node.play_pixel(anim)
@@ -3089,6 +3098,13 @@ func _add_popup_halo(container: Node2D, text: String, font_size: int, color: Col
 		halo.position = -halo.size / 2.0
 
 # [표시 이름 번역 키, 색(VFX HTML 톤 — 채도 낮춤 + 밝기 ↑), 글자 크기(선택)]
+# 상태가 걸리는 순간의 몸동작. 나머지(병사 수 등)는 동작이 없다.
+const _STATUS_MOTION := {
+	"strength": "buff", "morale": "buff", "speed_bonus": "buff", "counter_block": "buff", "counter_pending": "buff", "double_action": "buff",
+	"weak": "debuff", "vulnerable": "debuff", "poison": "debuff", "charm": "debuff", "enthrall": "debuff", "taunt": "debuff",
+	"speed_penalty": "debuff", "stun": "debuff", "heal_block": "debuff", "silence": "debuff",
+}
+
 const _STATUS_POPUP_INFO := {
 	"weak":          ["status.weak.name",          Color(0.561, 0.702, 0.612)], # #8fb39c  약화 VFX 색 (병든 sage)
 	"vulnerable":    ["status.vulnerable.name",    Color(0.851, 0.290, 0.314)], # #d94a50  취약 VFX 색 (핏빛 적)
@@ -4784,6 +4800,26 @@ const _SHARED_TOKEN_GRID_AREA_IDX := 1  # SummonArea2 (중앙) 공유
 # 직후 _on_enemy_damaged 가 데미지 정보를 채운 뒤 비운다. VFX 명중 콜백이 그 dict 를 읽는다.
 var _token_hit_slot = null
 
+# 적 번호 → 아직 맞지 않은 발들. 피해 계산은 쏘는 순간 끝나므로, 그 적의 체력 막대와 쓰러지는 연출은 마지막 발이 맞을 때까지 늦춘다.
+var _shots_flying: Dictionary = {}
+var _held_deaths: Dictionary = {}  # 적 번호 → 미뤄 둔 사망 연출
+const _SHOT_TIMEOUT := 6.0  # 병사가 사라지는 등으로 명중 신호가 오지 않을 때
+
+func _land_shot(info: Dictionary) -> void:
+	var index: int = info["index"]
+	var flying: Array = _shots_flying.get(index, [])
+	if not flying.any(func(s: Dictionary) -> bool: return is_same(s, info)):
+		return  # 기다리다 이미 정리한 발
+	_shots_flying[index] = flying.filter(func(s: Dictionary) -> bool: return not is_same(s, info))
+	_update_enemy_ui(index)
+	_apply_enemy_hit_feedback(index, info["amount"], info["dtype"], info["is_crit"])
+	if _shots_flying[index].is_empty():
+		_shots_flying.erase(index)
+		if _held_deaths.has(index):
+			var death_fx: Callable = _held_deaths[index]
+			_held_deaths.erase(index)
+			death_fx.call()
+
 var _soldiers: SoldierSquad
 
 func _on_token_attack_fired(hero_id: String, token_index: int, enemy_index: int) -> void:
@@ -4822,7 +4858,7 @@ func _on_token_attack_fired(hero_id: String, token_index: int, enemy_index: int)
 		muzzle.y += token_vfx.HAND_LIFT  # 효과가 스스로 올리는 만큼 내려, 총구·촉·포구에서 정확히 시작한다
 		var fx := _spawn_caster_beam(token_vfx, muzzle, aim, token_dtype, func() -> void:
 			if not hit_info.is_empty():
-				_apply_enemy_hit_feedback(hit_info["index"], hit_info["amount"], hit_info["dtype"], hit_info["is_crit"])
+				_land_shot(hit_info)
 		)
 		if fx.has_signal("launched"):
 			fx.connect("launched", soldier.release)
@@ -4842,7 +4878,6 @@ func _on_token_squad_called(hero_id: String, count: int) -> void:
 	_soldiers.deploy(hero_id, count)
 
 func _on_enemy_damaged(index: int, amount: int, dtype: String = "", is_crit: bool = false) -> void:
-	_update_enemy_ui(index)
 	# 토큰(병사) 공격 — 피격 피드백을 VFX 명중 시점으로 지연 (_on_token_attack_fired 가 슬롯 설정).
 	# 화살·총탄이 날아가는 동안 데미지 폰트가 먼저 뜨던 타이밍 어긋남 해소.
 	if _token_hit_slot != null:
@@ -4850,8 +4885,16 @@ func _on_enemy_damaged(index: int, amount: int, dtype: String = "", is_crit: boo
 		_token_hit_slot["amount"] = amount
 		_token_hit_slot["dtype"] = dtype
 		_token_hit_slot["is_crit"] = is_crit
+		var hp_now: int = BattleManager.get_enemy_hp(index)
+		var seen: int = _enemy_nodes[index].get("hp_seen", hp_now) if index < _enemy_nodes.size() else hp_now
+		_token_hit_slot["lost"] = maxi(0, seen - hp_now)
+		var info: Dictionary = _token_hit_slot
 		_token_hit_slot = null
+		_shots_flying.get_or_add(index, []).append(info)
+		get_tree().create_timer(_SHOT_TIMEOUT).timeout.connect(_land_shot.bind(info))
+		_update_enemy_ui(index)
 		return
+	_update_enemy_ui(index)
 	_apply_enemy_hit_feedback(index, amount, dtype, is_crit)
 
 # 적 피격 피드백 — 데미지 팝업·플래시·셰이크·틴트·임팩트 파티클.
@@ -5453,7 +5496,10 @@ func _on_enemy_died(index: int) -> void:
 		# 처치 순간 킬캠 (옵션 켜져있으면)
 		if char_node:
 			_play_kill_cam(char_node.global_position)
-	_run_or_defer_death("enemy_%d" % index, death_fx)
+	if _shots_flying.has(index):
+		_held_deaths[index] = death_fx
+	else:
+		_run_or_defer_death("enemy_%d" % index, death_fx)
 
 func _on_hero_died(hero_id: String) -> void:
 	var death_fx := func() -> void:
@@ -5549,6 +5595,10 @@ func _on_battle_won() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	for entry in _enemy_nodes:
 		entry["btn"].disabled = true
+	while not _shots_flying.is_empty():  # 날아가는 발이 다 맞고 적이 쓰러진 뒤부터 센다
+		await get_tree().process_frame
+		if not is_inside_tree():
+			return
 	# 마지막 적 사망 연출 — 보스면 boss_death VFX 전체 시퀀스(약 4.5s) 대기, 일반은 1.5s
 	var has_boss: bool = false
 	for i in range(BattleManager.get_enemy_count()):
@@ -5994,6 +6044,12 @@ func _on_status_applied(target: String, status_type: String, _stacks: int) -> vo
 	var flash_color: Color = Color.WHITE
 	if _STATUS_POPUP_INFO.has(status_type):
 		flash_color = _STATUS_POPUP_INFO[status_type][1]
+	if _stacks > 0 and _STATUS_MOTION.has(status_type):
+		var body: Node2D = _hero_char_nodes.get(target)
+		if target.begins_with("enemy_"):
+			var at := target.substr(6).to_int()
+			body = _enemy_char_nodes[at] if at < _enemy_char_nodes.size() else null
+		_play_pixel(body, _STATUS_MOTION[status_type])
 	if target.begins_with("enemy_"):
 		var idx := target.substr(6).to_int()
 		_refresh_status_icons_enemy(idx)

@@ -13,6 +13,9 @@ import json, math, runpy, subprocess, sys, tempfile
 from multiprocessing import Pool
 from pathlib import Path
 import numpy as np
+import joints
+from acting import act
+from complete import OPEN, complete
 from PIL import Image, ImageDraw, ImageFilter
 
 HERE = Path(__file__).resolve().parent
@@ -24,9 +27,8 @@ INK = (12, 11, 20)
 TONES = 32  # assets/shaders/pixel_pass.gdshader 의 tones 와 같은 수 — 색을 그 단계에 맞춰 셰이더 점무늬가 끼지 않게 한다
 
 # h: 서 있는 키(점). 화면에서는 한 점이 2픽셀(pixel_sprite.gd 의 DOT).
-# face: 차례 표시줄 얼굴의 가운데 [가로, 세로] (지운 그림에서의 비율). kind: 움직임 묶음 —
-#   human 두 발, beast 서 있는 네발(옆으로 쓰러짐), low 납작하고 넓은 몸(주저앉음), heavy 골렘·거인(조금만 움직임), float 떠 있음(위아래로 흔들리다 떨어져 옆으로 쓰러짐), serpent 뱀·용.
-# fall: low·serpent 인데 눌리는 대신 옆으로 쓰러지게 (사람이 섞였거나 목이 긴 몸).
+# face: 차례 표시줄 얼굴의 가운데 [가로, 세로] (지운 그림에서의 비율). kind: 몸 —
+#   human 두 발, beast 네발, low 납작하고 넓은 몸, heavy 골렘·거인(조금 작게 움직임), float 떠 있음(위아래로 흔들림), serpent 뱀·용. 팔다리 움직임은 bones/ 와 acting.py 가 정한다.
 # hide: 자르기 전에 회색으로 덮을 배경, keep: 꼭 남길 자리 (둘 다 원본 그림에서의 비율 다각형 목록).
 # erase: 지울 자리(지운 그림에서의 비율 다각형). storm: 보라 폭풍 배경을 먼저 걷어낸다. round: 잘린 아랫단을 둥글게.
 # lift: 밝기(1보다 크면 밝게), sat: 색 진하기, sharp: 또렷함, colors: 색 수.
@@ -34,7 +36,6 @@ TONES = 32  # assets/shaders/pixel_pass.gdshader 의 tones 와 같은 수 — �
 #   wipe: 지울 다각형 목록. tone: [(다각형, 밝기 곱(빨강·초록·파랑 따로도 됨), 감마)] 그 자리만 밝게·어둡게(감마가 1보다 작으면 어두운 곳이 밝아진다).
 #   graft: 다른 그림(또는 자기 그림)의 조각을 붙인다 — dict(src 이름, poly 떼어 낼 자리, pin 조각의 기준점, at 붙일 점, scale (가로, 세로), rot 도, flip 좌우 뒤집기, under 몸 뒤에).
 #   fold: [(위, 아래, 배율)] 그 높이 구간만 세로로 줄인다.
-# sink: 의자에 앉은 몸처럼 옆으로 넘어가면 어색할 때. 고개를 떨구며 제자리에 주저앉는다 — dict(head 머리 다각형, neck 목, drop 내려가는 비율, bow 기우는 도, fold 위와 같음, clear 이 높이 위는 메우지 않고 비운다).
 # face_size: 얼굴 칸 한 변(점). 없으면 22. 차례 표시줄 칸은 44픽셀이라 22나 44가 또렷하다.
 # kind="poses" (병사): 자세마다 그림이 따로 있다. cut/<이름>_<자세>.webp 는 모두 같은 크기이고 맨 아랫줄이 땅이다. src·--cut 은 쓰지 않는다.
 #   h: tall 픽셀(지운 그림에서 몸의 키)이 몇 점이 되는지, foot: 발밑 가로 자리(픽셀), muzzle: 총구·포구·활 끝 [가로, 세로](픽셀, fire 첫 자세에서)
@@ -240,10 +241,9 @@ def place(idx, foot, lean=0, dx=0, grow=0, sway=0, phase=0.0, fold=.38, up=0):
     h, w = idx.shape
     rows = list(range(h))
     cut = round(h * fold)
-    if grow < 0:
-        del rows[cut:cut - grow]
-    for i in range(max(0, grow)):
-        rows.insert(cut + i * 5, rows[cut + i * 5])
+    # 가슴부터 발목까지 고르게 나눠 빼거나 겹친다. 한곳에 몰면 몸이 끊겨 보인다.
+    at = {round(cut + (h * .92 - cut) * i / max(1, abs(grow))) for i in range(abs(grow))}
+    rows = [y for y in rows for _ in range((0 if grow < 0 else 2) if y in at else 1)]
     o, n = np.full((H, W), -1), len(rows)
     for j, y in enumerate(rows):
         t = 1 - (j + 1) / n  # 발 0 → 머리 1
@@ -252,30 +252,6 @@ def place(idx, foot, lean=0, dx=0, grow=0, sway=0, phase=0.0, fold=.38, up=0):
     return o
 
 
-def tilt(d, im, foot, deg):
-    """쓰러지는 자세: 원본을 돌린 뒤 같은 팔레트로 바꾼다. 누운 몸의 가운데가 그림자 위에 오게 옮긴다."""
-    W, H, fx, fy = CANVAS
-    s = Image.new("RGBA", (round(W / d.k), round((H + 100) / d.k)))  # 넓은 몸은 돌리면 발밑보다 아래로 내려간다. 잘리지 않게 넉넉히
-    s.alpha_composite(im, (round((fx - foot) / d.k), round((fy + 1) / d.k) - im.height))
-    a = np.asarray(s).astype(np.float32)
-    a[..., :3] *= a[..., 3:] / 255
-    s = Image.fromarray(a.round().astype(np.uint8)).rotate(deg, Image.BICUBIC, center=(fx / d.k, fy / d.k))
-    a = np.asarray(s).astype(np.float32)
-    a[..., :3] = np.clip(a[..., :3] / np.maximum(a[..., 3:], 1) * 255, 0, 255)
-    idx = d.frame(Image.fromarray(a.round().astype(np.uint8)))
-    o = np.full((H, W), -1)
-    ys = np.where((idx >= 0).any(1))[0]
-    up = ys.max() - fy  # 몸이 땅에 닿게 내리거나 올린다
-    o[ys.min() - up:fy + 1, :min(W, idx.shape[1])] = idx[ys.min():ys.max() + 1, :W]
-    return np.roll(o, round(im.height * d.k / 2 * math.sin(math.radians(deg))), 1)
-
-
-def slump(d, im, foot, sy, sx):
-    s = im.resize((round(im.width * sx), round(im.height * sy)), Image.LANCZOS)
-    return place(d.frame(s), round(foot * sx))
-
-
-# ── 지운 그림 손보기 ───────────────────────────────────────
 def poly_mask(size, poly):
     m = Image.new("L", size)
     ImageDraw.Draw(m).polygon([(x * size[0], y * size[1]) for x, y in poly], fill=255)
@@ -336,66 +312,6 @@ def touch_up(im, c):
     return fold_rows(im, c["fold"]) if "fold" in c else im
 
 
-def sink(d, im, foot, s, t):
-    """고개를 떨구며 주저앉는다. 머리를 떼어 내린 자리는 양옆 색으로 메운다."""
-    m = np.asarray(poly_mask(im.size, s["head"])) > 0
-    a = np.asarray(im).copy()
-    head = a.copy()
-    head[~m] = 0
-    for y in np.where(m.any(1))[0]:
-        xs = np.where(m[y])[0]
-        l, r = xs.min() - 3, xs.max() + 3
-        if y >= s.get("clear", 0) * im.height and l >= 0 and r < im.width and a[y, l, 3] > 200 and a[y, r, 3] > 200:
-            k = np.linspace(0, 1, r - l + 1)[:, None]
-            a[y, l:r + 1] = (a[y, l] * (1 - k) + a[y, r] * k).round()
-        else:
-            a[y, m[y]] = 0
-    nx, ny = s["neck"][0] * im.width, s["neck"][1] * im.height
-    top = Image.fromarray(head).convert("RGBa").rotate(s["bow"] * t, Image.BICUBIC, center=(nx, ny), translate=(0, round(s["drop"] * im.height * t))).convert("RGBA")
-    a = np.asarray(fold_rows(Image.alpha_composite(Image.fromarray(a), top), s["fold"], t)).copy()
-    a[..., :3] = (a[..., :3] * (1 - .35 * t)).round()  # 눈빛과 기운이 꺼진다
-    return place(d.frame(Image.fromarray(a)), foot, lean=round(-12 * t))
-
-
-def motions(kind, d, im, base, foot, fall=False):
-    p = lambda **k: place(base, foot, **k)
-    if kind == "serpent":
-        idle = [p(sway=2.4, phase=i / 8 * math.tau) for i in range(8)]
-        attack = [p(lean=-6, grow=2), p(lean=-11, dx=-3, grow=4, sway=1), p(lean=12, dx=9), p(lean=20, dx=14, grow=-3), p(lean=8, dx=5)]
-        cast = [p(lean=-4, grow=2), p(grow=5, sway=2, phase=1), p(grow=7, sway=3, phase=3), p(grow=7, sway=3, phase=5), p(grow=2)]
-        death = [p(lean=-9, grow=3)] + [slump(d, im, foot, a, b) for a, b in ((.82, 1.03), (.6, 1.08), (.42, 1.13), (.34, 1.16))]
-    elif kind == "float":
-        idle = [p(up=u) for u in (4, 5, 6, 6, 5, 4, 3, 3)]
-        attack = [p(lean=-4, dx=-2, up=6), p(lean=-8, dx=-6, up=8), p(lean=6, dx=8, up=5), p(lean=13, dx=18, up=3), p(lean=4, dx=7, up=4)]
-        cast = [p(up=5), p(lean=-4, up=8), p(lean=-5, up=10), p(lean=5, dx=3, up=8), p(up=5)]
-        death = [p(lean=-9, dx=-3, up=6)] + [tilt(d, im, foot, a) for a in (22, 52, 80, 90)]
-    elif kind in ("low", "heavy"):
-        s = .6 if kind == "heavy" else 1
-        q = lambda lean=0, dx=0, **k: p(lean=round(lean * s), dx=round(dx * s), **k)
-        idle = [p(grow=g) for g in (0, 0, 0, -1, -1, -1, -1, 0)]
-        attack = [q(-4, -3), q(-7, -7, grow=-3), q(6, 9), q(11, 18, grow=-2), q(4, 7)]
-        cast = [p(grow=-2), q(-3, grow=2), q(-4, grow=3), q(4, 3), p()]
-        death = [q(-7, -3)] + ([tilt(d, im, foot, a) for a in (22, 52, 80, 90)] if kind == "heavy" else
-                               [slump(d, im, foot, a, b) for a, b in ((.86, 1.02), (.66, 1.06), (.48, 1.1), (.4, 1.12))])
-    else:
-        idle = [p(grow=g) for g in (0, 0, 0, -1, -1, -1, -1, 0)]
-        attack = [p(lean=-4, dx=-2), p(lean=-8, dx=-6, grow=-3), p(lean=6, dx=8), p(lean=13, dx=18, grow=-2), p(lean=4, dx=7)]
-        cast = [p(grow=-2), p(lean=-5, grow=1), p(lean=-6, grow=2), p(lean=6, dx=3), p(lean=2)]
-        death = [p(lean=-9, dx=-3)] + [tilt(d, im, foot, a) for a in (22, 52, 80, 90)]
-    if fall:  # 눌리면 어색한 몸: 옆으로 쓰러진다
-        death = death[:1] + [tilt(d, im, foot, a) for a in (22, 52, 80, 90)]
-    u = 4 if kind == "float" else 0
-    hurt = [p(lean=-10, dx=-5, grow=-2, up=u), p(lean=-6, dx=-3, grow=-1, up=u), p(lean=-2, up=u)]
-    out = {
-        "idle": (6, True, idle, [1] * 8),
-        "attack": (14, False, attack, [1, 3, 1, 4, 2]),
-        "cast": (10, False, cast, [1, 2, 2, 3, 2]),
-        "hurt": (14, False, hurt, [2, 3, 2]),
-        "death": (10, False, death, [2, 1, 1, 1, 1]),
-    }
-    return out
-
-
 def pose_motions(name, c):
     ims = {f[0]: Image.open(CUT / f"{name}_{f[0]}.webp").convert("RGBA") for v in c["poses"].values() for f in v[2]}
     if len({i.size for i in ims.values()}) != 1:
@@ -408,22 +324,48 @@ def pose_motions(name, c):
     return d, idx[c["poses"]["idle"][2][0][0]], foot, m
 
 
+def prepare(name, c):
+    """(손질하고 잘린 곳까지 이은 그림, 한 점의 배율, 그 그림에 맞춘 설정)"""
+    im = touch_up(Image.open(CUT / f"{name}.webp").convert("RGBA"), c)
+    k = c["h"] / im.height
+    if name in OPEN:
+        im, (w, h) = trim(im), im.size
+        im, (dx, dy) = complete(im, OPEN[name])
+        c = {**c, "face": ((c["face"][0] * w + dx) / im.width, (c["face"][1] * h + dy) / im.height)}
+        if "muzzle" in c:
+            c["muzzle"] = (c["muzzle"][0] + dx, c["muzzle"][1] + dy)
+    return im, k, c
+
+
+def dots(im, k, c):
+    return Dots(im, k, colors=c.get("colors", 32), sat=c.get("sat", 1.1), sharp=c.get("sharp", 100), lift=c.get("lift", 1.0))
+
+
 def build_character(name, c):
     if c["kind"] == "poses":
         d, base, foot, m = pose_motions(name, c)
         return write_sheet(name, c, d, base, foot, m)
-    im = touch_up(Image.open(CUT / f"{name}.webp").convert("RGBA"), c)
-    d = Dots(im, c["h"] / im.height, colors=c.get("colors", 32), sat=c.get("sat", 1.1), sharp=c.get("sharp", 100), lift=c.get("lift", 1.0))
+    im, k, c = prepare(name, c)
+    d = dots(im, k, c)
     base = d.frame(im)
     low = np.where((base[-max(4, len(base) // 8):] >= 0).any(0))[0]
     foot = round((low.min() + low.max()) / 2)
-    m = motions(c["kind"], d, im, base, foot, c.get("fall", False))
-    if "sink" in c:
-        m["death"] = (*m["death"][:2], m["death"][2][:1] + [sink(d, im, foot, c["sink"], t) for t in (.3, .65, .92, 1)], m["death"][3])
+    m = act(im, joints.skeleton(name, im), d, k, CANVAS, c["kind"])
     if name.endswith(("_p1", "_p2")):  # 단계가 바뀔 때: 떨다가 몸을 세운다
         p = lambda **k: place(base, foot, **k)
         m["phase"] = (10, False, [p(grow=-6), p(dx=-3, grow=-5), p(dx=3, grow=-4), p(dx=-3, grow=-2), p(grow=8, sway=3, phase=2), p(grow=3)], [2, 1, 1, 1, 5, 2])
     return write_sheet(name, c, d, base, foot, m)
+
+
+def save_indexed(px, path):
+    """색이 256가지를 넘지 않으면 색표를 쓰는 PNG 로 줄인다. 화면에 나오는 색은 그대로다"""
+    px[px[..., 3] == 0] = 0
+    pal, idx = np.unique(px.reshape(-1, 4), axis=0, return_inverse=True)
+    if len(pal) > 256:
+        return Image.fromarray(px).save(path, optimize=True)
+    im = Image.fromarray(idx.reshape(px.shape[:2]).astype(np.uint8), "P")
+    im.putpalette(pal[:, :3].astype(np.uint8).tobytes())
+    im.save(path, optimize=True, transparency=bytes(pal[:, 3].astype(np.uint8)))
 
 
 def write_sheet(name, c, d, base, foot, m):
@@ -438,7 +380,7 @@ def write_sheet(name, c, d, base, foot, m):
     for r, v in enumerate(imgs.values()):
         for i, f in enumerate(v):
             sheet[r * h:r * h + h, i * w:i * w + w] = f[y0:y0 + h, x0:x0 + w]
-    Image.fromarray(sheet).save(OUT / f"characters/{name}.png", optimize=True)
+    save_indexed(sheet, OUT / f"characters/{name}.png")
     ys, xs = np.where(np.any([f[..., 3] > 0 for f in imgs["idle"]], 0))
     ox, oy = CANVAS[2] + 1, CANVAS[3] + 1
     side = c.get("face_size", FACE)
