@@ -55,9 +55,6 @@ func _run() -> void:
 	var gm := GM.new()
 	var modern := Modern.new()
 	var battle = load("res://scenes/battle/battle_scene.gd").new()
-	var tutorial = load("res://scenes/tutorial/tutorial_driver.gd").new()
-	tutorial._steps = load("res://scenes/tutorial/lessons/lesson_status.gd").steps()
-	tutorial._idx = 4
 	var all_cards: Array = []
 	for card in Catalog.get_all_cards():
 		all_cards.append(card)
@@ -75,9 +72,6 @@ func _run() -> void:
 	root.get_node("ProgressManager").seen_relics = relics.map(func(relic): return relic.relic_name)
 	for locale in LOCALES:
 		TranslationServer.set_locale(locale)
-		var lesson_text: String = tutorial.localized_step_text()
-		_text_ok(lesson_text, locale + "/tutorial-poison-refresh")
-		_check(lesson_text.contains("1") and lesson_text.contains("2") and not lesson_text.contains("10") and not lesson_text.contains("20"), locale + "/tutorial-actual-poison", lesson_text)
 		for card in all_cards:
 			var label: String = "%s/%s/+%d" % [locale, card.card_name, card.upgrade_level]
 			modern._card_res = card
@@ -121,14 +115,13 @@ func _run() -> void:
 	if DisplayServer.get_name() != "headless":
 		await _capture_samples(all_cards, battle)
 	var sources: Dictionary = {}
-	for path in ["res://autoload/battle_manager.gd", "res://autoload/debug_manager.gd", "res://resources/effect_resource.gd", "res://resources/balance/small_number_profile.gd", "res://resources/translations/strings_card.csv", "res://resources/translations/strings_status.csv", "res://resources/translations/strings_synergy.csv", "res://resources/translations/strings_tutorial.csv", "res://resources/translations/strings_relic.csv", "res://scenes/battle/battle_scene.gd", "res://scenes/card/card_scene_v2.gd", "res://scenes/ui/codex_scene.gd", "res://scenes/tutorial/tutorial_driver.gd", "res://scenes/tutorial/lessons/lesson_status.gd"]:
+	for path in ["res://autoload/battle_manager.gd", "res://autoload/debug_manager.gd", "res://resources/effect_resource.gd", "res://resources/balance/small_number_profile.gd", "res://resources/translations/strings_card.csv", "res://resources/translations/strings_status.csv", "res://resources/translations/strings_synergy.csv", "res://resources/translations/strings_tutorial.csv", "res://resources/translations/strings_relic.csv", "res://scenes/battle/battle_scene.gd", "res://scenes/card/card_scene_v2.gd", "res://scenes/ui/codex_scene.gd", "res://scenes/tutorial/tutorial_coach.gd", "res://scenes/tutorial/lessons.gd"]:
 		sources[path] = FileAccess.get_sha256(path)
 	var file := FileAccess.open("user://small-number-ui-audit.json", FileAccess.WRITE)
 	file.store_string(JSON.stringify({"schema": 1, "unit": "localized card-grade description", "unique_cards": all_cards.size() / 2, "card_grade_locale_states": rows.size(), "unique_monsters": monsters.size(), "intent_locale_states": intent_states, "relics": relics.size(), "passed": passed, "failed": failed, "issues": issues, "rows": rows, "sources": sources, "captures": captures, "boundary": "text/data and formatter contracts; rendered samples are real card/badge components, not whole-game pointer/layout/human comprehension coverage"}, "\t"))
 	file.close()
 	modern.free()
 	battle.free()
-	tutorial.free()
 	await process_frame
 	Modern.release_cached_textures()
 	preload("res://scenes/vfx/gpu_particle_helpers.gd").release_cached_textures()

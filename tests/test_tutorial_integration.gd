@@ -1,223 +1,196 @@
-# Run with an isolated user directory; see docs/tutorial-validation.md.
-# Uses the real scene, battle queue, card effects, input handlers and scene transitions.
+# 튜토리얼 세 레슨을 실제 전투 화면에서 해 본다: 모든 단계와 갈림말, 잘못된 조작, 결과 창, 나가기, 패배, 저장 보존.
+# 격리된 저장 폴더에서만 돈다 (docs/tutorial-validation.md). 글이 칸에 맞는지는 run_tutorial_layout.gd 가 본다.
 extends SceneTree
 
-var failed: int = 0
-var passed: int = 0
+const SELECT := "tutorial_select_scene.tscn"
+
+var t: RefCounted
 var gm: Node
 var bm: Node
 var dm: Node
 var pm: Node
-var saved_run: String
-var save_path: String
-var capture_dir: String = ""
+var sm: Node
+var saved_run := ""
 
 func _initialize() -> void:
 	call_deferred("_run")
 
-func _check(ok: bool, message: String) -> void:
-	if ok:
-		passed += 1
-	else:
-		failed += 1
-		printerr("FAIL: " + message)
-
-func _wait_for(predicate: Callable, label: String, seconds: float = 12.0) -> bool:
-	var deadline := Time.get_ticks_msec() + int(seconds * 1000)
-	while not predicate.call() and Time.get_ticks_msec() < deadline:
-		await process_frame
-	var ok: bool = predicate.call()
-	_check(ok, label)
-	return ok
-
-func _at_selector() -> bool:
-	return current_scene != null and current_scene.scene_file_path.ends_with("tutorial_select_scene.tscn") \
-		and root.get_node("SceneTransition")._overlay.modulate.a < 0.001
-
-func _lesson_ready() -> bool:
-	return current_scene != null and current_scene.scene_file_path.ends_with("battle_scene.tscn") \
-		and current_scene.get("_tutorial_driver") != null and bm.is_player_turn
-
 func _run() -> void:
-	# Never change a developer's existing progress/save files when running this test.
-	var progress_path: String = ProjectSettings.globalize_path(root.get_node("ProgressManager").PROGRESS_PATH)
-	save_path = ProjectSettings.globalize_path(root.get_node("SaveManager").SAVE_PATH)
-	if not progress_path.get_base_dir().get_file().begins_with("STSL-tutorial-validation-") \
-		or progress_path.get_base_dir() != save_path.get_base_dir():
+	t = load("res://tests/tutorial_play.gd").new(self)
+	if not t.isolated():
 		printerr("Use an isolated STSL-tutorial-validation-* user directory (docs/tutorial-validation.md).")
 		quit(2)
 		return
-	gm = root.get_node("GameManager")
-	for arg in OS.get_cmdline_user_args():
-		if arg.begins_with("--capture-dir="):
-			capture_dir = arg.trim_prefix("--capture-dir=")
-			DirAccess.make_dir_recursive_absolute(capture_dir)
-	bm = root.get_node("BattleManager")
-	dm = root.get_node("DeckManager")
+	gm = t.gm
+	bm = t.bm
+	dm = t.dm
 	pm = root.get_node("ProgressManager")
-	var tm := root.get_node("TeamManager")
-	var sm := root.get_node("SaveManager")
+	sm = root.get_node("SaveManager")
 	Engine.time_scale = 8.0
-	gm.reset()
-	tm.clear()
-	dm.clear()
-	tm.add_hero(gm._make_hero_by_id("napoleon"))
-	dm.add_card_to_deck(load("res://scenes/tutorial/lessons/lesson_basics.gd").build_deck()[0])
+	# 하던 판을 저장해 두고, 튜토리얼이 그것을 건드리지 않는지 본다.
+	gm.start_run("napoleon", 1)
 	gm.gold = 321
 	sm.save()
-	saved_run = FileAccess.get_file_as_string(save_path)
+	saved_run = FileAccess.get_file_as_string(sm.SAVE_PATH)
 	pm.reset_progress()
-	for lesson in ["basics", "counter", "status"]:
-		await _complete_lesson(lesson, "modern")
-		if failed > 0:
-			break
-	if failed == 0:
-		await _test_exit()
-		await _test_loss()
-	_check(FileAccess.get_file_as_string(save_path) == saved_run, "tutorial leaves saved run unchanged")
-	_check(sm.load_save(), "saved run can be resumed after tutorial")
-	_check(gm.gold == 321 and gm.tutorial_lesson_id == "", "resume restores original run without tutorial state")
+	await _course()
+	await _other_ways()
+	await _exit()
+	await _loss()
+	_check_all_lines_seen()
+	t.check(FileAccess.get_file_as_string(sm.SAVE_PATH) == saved_run, "하던 판의 저장이 그대로다")
+	t.check(sm.load_save() and gm.gold == 321 and gm.tutorial_lesson_id == "", "튜토리얼 뒤에 하던 판을 이어서 할 수 있다")
 	pm.load_progress()
-	for lesson in ["basics", "counter", "status"]:
-		_check(pm.is_tutorial_completed(lesson), "completion persists: " + lesson)
-	print("=== Tutorial integration: %d passed, %d failed ===" % [passed, failed])
-	bm.is_battle_active = false
-	if current_scene:
-		current_scene.queue_free()
-	await process_frame
-	# Give the audio mixer time to release active MP3 playback before engine shutdown.
-	for child in root.get_node("AudioManager").get_children():
-		if child is AudioStreamPlayer:
-			child.stop()
-			child.stream = null
-		elif child is Timer:
-			child.stop()
-	await create_timer(0.1, true, false, true).timeout
-	await process_frame
-	quit(1 if failed else 0)
+	for id in ["first_battle", "together", "myth"]:
+		t.check(pm.is_tutorial_completed(id), "완료 기록이 파일에 남는다: " + id)
+	await t.finish("Tutorial integration")
 
-func _click_at(position: Vector2) -> void:
-	var motion := InputEventMouseMotion.new()
-	motion.position = position
-	root.push_input(motion, true)
-	for down in [true, false]:
-		var click := InputEventMouseButton.new()
-		click.position = position
-		click.button_index = MOUSE_BUTTON_LEFT
-		click.pressed = down
-		root.push_input(click, true)
+# 레슨 1 → 다음 레슨 → 목록 → 목록에서 레슨 3 → 메인 메뉴
+func _course() -> void:
+	gm.start_tutorial("first_battle")
+	await t.wait_for(t.in_lesson.bind("first_battle"), "레슨 1이 시작된다")
+	sm.save()
+	t.check(FileAccess.get_file_as_string(sm.SAVE_PATH) == saved_run, "레슨 도중의 저장은 무시된다")
+	var done: CanvasLayer = await t.play("first_battle", "good", _try_wrong_moves)
+	t.check(pm.is_tutorial_completed("first_battle"), "레슨 1을 완료로 적는다")
+	t.press(done.next_button)
+	await t.wait_for(t.in_lesson.bind("together"), "다음 레슨 단추가 레슨 2를 연다")
+	done = await t.play("together", "good", _try_wrong_moves)
+	t.press(done.list_button)
+	await t.wait_for(t.at.bind(SELECT), "목록 단추가 선택 화면으로 간다")
+	t.check(not bm.tutorial_active and gm.tutorial_lesson_id == "", "선택 화면에서는 튜토리얼 상태가 풀려 있다")
+	t.check(current_scene._next_lesson() == "myth", "다음에 할 레슨으로 레슨 3을 권한다")
+	t.press(current_scene.lesson_buttons["myth"])
+	await t.wait_for(t.in_lesson.bind("myth"), "선택 화면에서 레슨 3을 연다")
+	done = await t.play("myth", "good", _try_wrong_moves)
+	t.press(done.next_button)
+	await t.wait_for(t.at.bind("main_menu_scene.tscn"), "하던 판이 있으면 마지막 단추는 메인 메뉴로 간다")
 
-func _complete_lesson(lesson: String, frame: String) -> void:
-	print("[Tutorial integration] " + lesson + " / " + frame)
-	gm.start_tutorial(lesson)
-	if not await _wait_for(_lesson_ready, "lesson starts: " + lesson):
-		return
-	var scene = current_scene
-	var driver = scene._tutorial_driver
-	_check(driver._exit_button.tooltip_text != "tutorial.exit", "exit button translation imported")
-	_check(driver._label.text != driver.current_step().get("text"), "lesson instruction translation imported")
-	if capture_dir != "" and DisplayServer.get_name() != "headless":
-		await RenderingServer.frame_post_draw
-		var screenshot := root.get_texture().get_image()
-		_check(screenshot.save_png(capture_dir.path_join(lesson + "-" + frame + ".png")) == OK, "capture tutorial")
-	root.get_node("SaveManager").save()
-	_check(FileAccess.get_file_as_string(save_path) == saved_run, "save is ignored during practice")
-	var seen: Array = [driver.current_step().get("text", "")]
-	driver.step_changed.connect(func(): seen.append(driver.current_step().get("text", "")))
-	var first_hand: Array = dm.get_hand(bm.get_current_hero_id())
-	_check(not first_hand.is_empty(), "opening hand exists")
-	if not first_hand.is_empty():
-		_check(not bm.play_card(first_hand[0], 0), "intro rejects card use")
+# 권하지 않는 순서로 해도 막히지 않고, 한 일에 맞는 말이 나온다.
+func _other_ways() -> void:
+	for way: Array in [["first_battle", "bad"], ["first_battle", "idle"], ["together", "bad"], ["myth", "bad"], ["myth", "idle"]]:
+		gm.start_tutorial(way[0])
+		if await t.wait_for(t.in_lesson.bind(way[0]), "%s 를 다시 시작한다" % way[0]):
+			await t.play(way[0], way[1], _check_words_are_true)
+
+# 화면의 말이 지금 전투와 맞는지 본다.
+func _check_words_are_true(c: Node) -> void:
+	var where := "%s %d단계" % [c.lesson_id, c.index + 1]
+	var strikes: int = dm.get_hand("napoleon").filter(func(card: Resource) -> bool: return card.card_name == "card.napoleon.strike.name").size()
+	var reach: int = mini(strikes, dm.current_energy) * 10  # 레슨 1의 스트라이크는 한 장에 10
+	match t.key_of(c):
+		"tutorial.first_battle.no_attack_waste":
+			t.check(bm.get_hero_block("napoleon") > 0, where + ": 방어가 남는다고 할 때 정말 남아 있다")
+		"tutorial.first_battle.decide":
+			t.check(c.enemy_hp() <= reach, where + ": 먼저 쓰러뜨리라고 할 때 그럴 수 있다")
+		"tutorial.first_battle.decide_block":
+			t.check(c.enemy_hp() > reach, where + ": 막으라고 할 때는 이번에 쓰러뜨릴 수 없다")
+			t.check(dm.get_hand("napoleon").any(func(card: Resource) -> bool: return card.card_name == "card.napoleon.defend.name"), where + ": 막을 카드가 손에 있다")
+	t.check((current_scene._enemy_nodes[0]["sig_icon"] != null) == bm.get_enemy(0).signatures_enabled, where + ": 신화 규칙을 쓰는 적에게만 문양이 붙는다")
+
+# 단계마다 허락하지 않은 조작이 먹히지 않는지 본다.
+func _try_wrong_moves(c: Node) -> void:
+	_check_words_are_true(c)
+	var scene := current_scene
+	var where := "%s %d단계" % [c.lesson_id, c.index + 1]
+	var index: int = c.index
 	var turn: int = bm.turn_count
-	scene._on_end_turn_pressed()
-	_check(bm.turn_count == turn and bm.is_player_turn, "intro rejects premature end turn")
-	var deadline := Time.get_ticks_msec() + 20000
-	var actions: int = 0
-	while is_instance_valid(driver) and not driver.is_finished() and Time.get_ticks_msec() < deadline and actions < 40:
-		await process_frame
-		if not bm.is_player_turn or bm.tutorial_effect_pending:
-			continue
-		var step: Dictionary = driver.current_step()
-		if step.get("complete_event") == "screen_clicked":
-			_click_at(root.get_visible_rect().size * 0.5)
-			_check(driver.current_step() != step, "viewport click advances instruction")
-			if driver.current_step() == step:
-				print("Input diagnostic: viewport=%s catcher=%s overlay=%s" % [root.get_visible_rect(), driver._click_catcher.get_global_rect(), root.get_node("SceneTransition")._overlay.modulate.a])
-				break
-			actions += 1
-			continue
-		var chosen: Resource = null
-		for card in dm.get_hand(bm.get_current_hero_id()):
-			if card.card_name in driver.current_allowed_cards() and dm.can_play(card):
-				chosen = card
-				break
-		if chosen:
-			scene._on_card_drag_started(chosen, Vector2(960, 700))
-			_check(scene._drag_card == chosen, "allowed card starts drag")
-			if scene._drag_card == null:
-				break
-			var target: Vector2 = Vector2(960, 600)
-			if scene._card_target_type(chosen) == "enemy":
-				target = scene._enemy_nodes[0]["panel"].get_global_rect().get_center()
-			scene._finish_drag(target)
-			_check(not dm.get_hand(chosen.owner_id).has(chosen), "played card leaves hand")
-			if bm.tutorial_effect_pending:
-				for other in dm.get_hand(chosen.owner_id):
-					_check(not bm.play_card(other, 0), "additional cards blocked during effects")
-				bm.end_player_turn()
-				_check(bm.is_player_turn, "end turn blocked during card effects")
-			actions += 1
-		elif step.get("end_turn", "free") != "lock":
+	var hand: Array = dm.get_hand(bm.get_current_hero_id()).duplicate()
+	if not c.is_free():
+		for card: Resource in hand:
+			if c.mode() != "play" or not card.card_name in c.step()["cards"]:
+				t.check(not bm.play_card(card, 0), where + ": 다른 카드는 쓸 수 없다")
+				scene._on_card_drag_started(card, Vector2(960, 700))
+				t.check(scene._drag_card == null, where + ": 다른 카드는 집을 수 없다")
+		if c.mode() != "end_turn":
 			scene._on_end_turn_pressed()
-			actions += 1
-		else:
-			_check(false, "no legal action at " + str(step))
-			break
-	_check(is_instance_valid(driver) and driver.is_finished(), "lesson completes: " + lesson + " seen=" + str(seen) \
-		+ " actions=%d hp=%d status=%s actor=%s pending=%s" % [actions, bm.get_enemy_hp(0), bm.get_enemy_status(0), bm.get_current_actor_id(), bm.tutorial_effect_pending])
-	for step in load("res://scenes/tutorial/lessons/lesson_%s.gd" % lesson).steps():
-		_check(step["text"] in seen, "visited " + step["text"])
-	if await _wait_for(_at_selector, "returns to lesson selector"):
-		_check(pm.is_tutorial_completed(lesson), "records completed lesson")
-		_check(not bm.tutorial_active and not bm.tutorial_force_crit, "tutorial flags cleared")
+			bm.end_player_turn()
+			t.check(bm.turn_count == turn and bm.is_player_turn, where + ": 아직 턴을 끝낼 수 없다")
+	if c.mode() == "hover":
+		await create_timer(0.6).timeout
+		t.click(Vector2(960, 780))
+		await process_frame
+		t.check(c.index == index, where + ": 설명을 보기 전에는 넘어가지 않는다")
+	elif c.mode() == "read":
+		var space := InputEventKey.new()
+		space.keycode = KEY_SPACE
+		space.pressed = true
+		await create_timer(0.6).timeout
+		root.push_input(space, true)
+		await process_frame
+		t.check(c.index == index + 1, where + ": Space 로도 넘어간다")
+	t.check(c.guide.exit_button.disabled == false, where + ": 언제든 나갈 수 있다")
 
-func _test_exit() -> void:
-	pm.tutorial_completed.erase("counter")
-	gm.start_tutorial("counter")
-	if not await _wait_for(_lesson_ready, "exit test starts"):
+# 레슨 파일의 말은 모두 한 번씩 화면에 나와야 한다. 나오지 않는 말은 죽은 문구다.
+func _check_all_lines_seen() -> void:
+	var skip := ["name", "desc", "learn1", "learn2", "learn3"]
+	var file := FileAccess.open("res://resources/translations/strings_tutorial.csv", FileAccess.READ)
+	while file != null and not file.eof_reached():
+		var key: String = file.get_csv_line()[0]
+		var parts := key.split(".")
+		if parts.size() == 3 and parts[1] in ["first_battle", "together", "myth"] and not parts[2] in skip:
+			t.check(t.seen_keys.has(key), "화면에 나온 적이 있는 말: " + key)
+
+func _exit() -> void:
+	pm.tutorial_completed.erase("myth")
+	gm.start_tutorial("myth")
+	if not await t.wait_for(t.in_lesson.bind("myth"), "나가기 검사용 레슨이 시작된다"):
 		return
-	var button: Button = current_scene._tutorial_driver._exit_button
-	var driver = current_scene._tutorial_driver
-	var original_locale := TranslationServer.get_locale()
-	for locale in ["ko", "en", "fr", "it", "es", "ja", "el", "zh", "zh_TW", "ru", "pt", "pl", "de"]:
-		TranslationServer.set_locale(locale)
-		driver._refresh_localized_text()
+	var c: Node = t.coach()
+	var button: Button = c.guide.exit_button
+	await t.wait_for(func() -> bool: return not button.disabled, "나가기 단추가 켜진다")
+	var before := TranslationServer.get_locale()
+	for locale in t.LOCALES:
+		root.get_node("LocaleManager").set_locale(locale)
+		await process_frame
 		await process_frame
 		var rect := button.get_global_rect()
-		var codex_rect: Rect2 = current_scene.get_node("CodexButton/Btn").get_global_rect()
-		_check(rect.size == codex_rect.size and rect.size == Vector2(40, 40), "exit matches codex size: " + locale)
-		_check(is_equal_approx(rect.end.x + 10.0, codex_rect.position.x) \
-			and is_equal_approx(rect.position.y, codex_rect.position.y), "exit sits left of codex: " + locale)
-		_check(button.icon != null and button.text.is_empty() and button.tooltip_text == tr("tutorial.exit"), \
-			"exit icon and translated tooltip: " + locale)
-		for control in [driver._progress_label, current_scene.get_node("SettingsButton/Btn"), current_scene.get_node("CodexButton/Btn")]:
-			_check(not rect.intersects(control.get_global_rect()), "exit separate from " + control.name + ": " + locale)
-	TranslationServer.set_locale(original_locale)
-	driver._refresh_localized_text()
-	_click_at(button.get_global_transform_with_canvas() * (button.size * 0.5))
-	await _wait_for(_at_selector, "exit returns to selector")
-	_check(not pm.is_tutorial_completed("counter"), "exit does not award completion")
-	_check(gm.tutorial_lesson_id == "" and not bm.tutorial_active, "exit clears tutorial state")
-	await _complete_lesson("counter", "replay after exit")
+		var codex: Rect2 = current_scene.get_node("CodexButton/Btn").get_global_rect()
+		t.check(rect == Rect2(1770, 10, 40, 40), "나가기 단추의 자리: " + locale)
+		t.check(rect.end.x + 10.0 == codex.position.x and rect.position.y == codex.position.y, "도감 단추 바로 왼쪽: " + locale)
+		t.check(button.icon != null and button.text == "" and button.tooltip_text == tr("tutorial.exit") and tr("tutorial.exit") != "tutorial.exit", "그림 단추와 번역된 설명: " + locale)
+	root.get_node("LocaleManager").set_locale(before)
+	await process_frame
+	t.press(button)
+	await t.wait_for(t.at.bind(SELECT), "나가기 단추가 선택 화면으로 간다")
+	t.check(not pm.is_tutorial_completed("myth"), "나가면 완료로 적지 않는다")
+	t.check(gm.tutorial_lesson_id == "" and not bm.tutorial_active, "나가면 튜토리얼 상태가 풀린다")
+	pm.complete_tutorial("myth")
 
-func _test_loss() -> void:
-	pm.tutorial_completed.erase("status")
-	gm.start_tutorial("status")
-	if not await _wait_for(_lesson_ready, "loss test starts"):
-		return
-	root.get_node("TeamManager").take_damage("cleopatra", 99999)
-	bm._check_lose_condition()
-	await _wait_for(_at_selector, "loss returns to selector")
-	_check(is_equal_approx(Engine.time_scale, 8.0), "leaving death camera restores game speed")
-	_check(not pm.is_tutorial_completed("status"), "loss does not award completion")
-	await _complete_lesson("status", "replay after loss")
+func _loss() -> void:
+	pm.tutorial_completed.erase("together")
+	for choice in 3:  # 0: 다시 하기, 1: 선택 화면으로, 2: ESC
+		if choice != 1:
+			gm.start_tutorial("together")
+		if not await t.wait_for(t.in_lesson.bind("together"), "패배 검사용 레슨이 시작된다"):
+			return
+		var first: Node = t.coach()
+		var first_id := first.get_instance_id()
+		for hero in ["cleopatra", "napoleon"]:
+			root.get_node("TeamManager").take_damage(hero, 99999)
+		bm._check_lose_condition()
+		var popup: Array = [null]
+		await t.wait_for(func() -> bool:
+			for child in t.coach().get_children():
+				if child is CanvasLayer and child.get("_msg") != null:
+					popup[0] = child
+			return popup[0] != null, "쓰러지면 다시 할지 묻는 창이 뜬다")
+		if popup[0] == null:
+			return
+		var buttons: Array = popup[0].find_children("*", "Button", true, false)
+		await create_timer(0.4).timeout
+		if choice == 2:
+			var esc := InputEventKey.new()
+			esc.keycode = KEY_ESCAPE
+			esc.pressed = true
+			root.push_input(esc, true)
+		else:
+			t.press(buttons[1 - choice])
+		if choice == 0:
+			await t.wait_for(func() -> bool: return t.in_lesson("together") and t.coach().get_instance_id() != first_id, "다시 하기가 같은 레슨을 처음부터 연다")
+			t.check(t.coach().index == 0, "첫 단계부터 시작한다")
+		else:
+			await t.wait_for(t.at.bind(SELECT), "%s 선택 화면으로 돌아간다" % ("ESC 로 닫아도 갇히지 않고" if choice == 2 else "나가기 단추로"))
+	t.check(is_equal_approx(Engine.time_scale, 8.0), "쓰러지는 연출 뒤 게임 속도가 돌아온다")
+	t.check(not pm.is_tutorial_completed("together"), "지면 완료로 적지 않는다")
+	pm.complete_tutorial("together")

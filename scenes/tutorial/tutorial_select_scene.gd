@@ -1,32 +1,40 @@
 # scenes/tutorial/tutorial_select_scene.gd
-# 튜토리얼 레슨 선택 — "B · The Index" 레이아웃 (메인메뉴와 동일 디자인 시스템, SacredPalette 유지).
-# 넓은 장부형 목차: 번호 · 레슨명 · 한 줄 설명 · 메타. 좌하단 뒤로가기 아이콘.
+# 튜토리얼 레슨 선택 — 레슨마다 그 전투의 배경에 영웅과 적이 마주 선 그림 한 장.
+# 끝낸 레슨에는 완료 표시, 다음에 할 레슨에는 황동 테두리와 "여기부터"가 붙는다. 순서대로 하지 않아도 된다.
 extends Node2D
 
 const PixelBackdrop := preload("res://scenes/components/pixel_backdrop.gd")
+const SceneBackground := preload("res://scenes/components/scene_background.gd")
+const Lessons := preload("res://scenes/tutorial/lessons.gd")
+const PixelSprite := preload("res://characters/pixel_sprite.gd")
+
+const MARGIN := 96.0
+const GAP := 36.0
+const TOP := 296.0
+const PANEL := Vector2(552, 560)
+const PICTURE_H := 332.0
+const TEXT_X := 32.0
+const VIEW := Vector2(640, 96)  # 전투 배경에서 잘라 올 자리의 왼쪽 위
+
+# 그림에 세울 영웅들(앞사람이 끝)과 적
+const CAST := {
+	"first_battle": [["napoleon"], "greek_satyr"],
+	"together": [["napoleon", "cleopatra"], "egyptian_mummy_warrior"],
+	"myth": [["yi_sun_sin"], "japanese_oni"],
+}
 
 # 그리스어에서는 SacredTheme이 그리스어 고정폭 글꼴로 바꿔 준다(라틴 글꼴은 π만 가져 섞인다).
 var _mono_font: Font = SacredTheme.font_for_file("SpaceMono-Regular.ttf")
 var _opening_lesson: bool = false
-
-# 현재 완성된 세 레슨.
-const LESSONS := [
-	{"num": "01", "name": "tutorial.lesson.basics.name", "desc": "tutorial.lesson.basics.desc", "meta": "tutorial.lesson.basics.meta", "id": "basics"},
-	{"num": "02", "name": "tutorial.lesson.counter.name", "desc": "tutorial.lesson.counter.desc", "meta": "tutorial.lesson.counter.meta", "id": "counter"},
-	{"num": "03", "name": "tutorial.lesson.status.name", "desc": "tutorial.lesson.status.desc", "meta": "tutorial.lesson.status.meta", "id": "status"},
-]
+var lesson_buttons: Dictionary = {}  # 레슨 id → Button
 
 func _ready() -> void:
-	_build_ui()
-
-func _build_ui() -> void:
 	var P := SacredPalette
 
 	var bg := ColorRect.new()
 	bg.color = P.INK_900
 	bg.size = Vector2(1920, 1080)
 	add_child(bg)
-
 	var crosshatch := SacredTheme.make_crosshatch_overlay()
 	crosshatch.size = Vector2(1920, 1080)
 	add_child(crosshatch)
@@ -36,71 +44,26 @@ func _build_ui() -> void:
 	root.size = Vector2(1920, 1080)
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(root)
-
 	SacredTheme.add_corner_brackets(root, P.LINE_2, 20, 42, 1)
 	_stamp(root, "TUTORIAL · INDEX", Vector2(96, 40), HORIZONTAL_ALIGNMENT_LEFT, true)
 	_stamp(root, "III LESSONS", Vector2(1224, 40), HORIZONTAL_ALIGNMENT_RIGHT, false)
 	_stamp(root, "THE SCHOOLING · I", Vector2(1224, 1012), HORIZONTAL_ALIGNMENT_RIGHT, false)
 
-	var body := MarginContainer.new()
-	body.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	body.add_theme_constant_override("margin_left", 168)
-	body.add_theme_constant_override("margin_right", 168)
-	body.add_theme_constant_override("margin_top", 132)
-	body.add_theme_constant_override("margin_bottom", 132)
-	root.add_child(body)
-
-	var col := VBoxContainer.new()
-	col.add_theme_constant_override("separation", 0)
-	body.add_child(col)
-
-	# ── 헤더: 좌측 eyebrow+타이틀 / 우측 태그라인, 아래 굵은 구분선 ──
-	var head := HBoxContainer.new()
-	head.add_theme_constant_override("separation", 40)
-	col.add_child(head)
-
-	var head_left := VBoxContainer.new()
-	head_left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	head_left.add_theme_constant_override("separation", 12)
-	head.add_child(head_left)
-
-	var eyebrow := Label.new()
-	eyebrow.theme_type_variation = "EyebrowLabel"
-	eyebrow.add_theme_color_override("font_color", P.FG_3)
-	eyebrow.add_theme_font_size_override("font_size", 15)
-	eyebrow.text = tr("tutorial.select.eyebrow")
-	head_left.add_child(eyebrow)
-
-	var title := Label.new()
-	title.theme_type_variation = "TitleLabel"
-	title.add_theme_font_size_override("font_size", 72)
-	title.add_theme_color_override("font_color", P.BONE_100)
-	title.text = tr("tutorial.select.heading")
-	head_left.add_child(title)
-
-	var tag := Label.new()
-	tag.theme_type_variation = "TitleLabel"
-	tag.add_theme_font_size_override("font_size", 22)
-	tag.add_theme_color_override("font_color", P.FG_3)
-	tag.text = tr("tutorial.select.tagline")
+	_label(root, tr("tutorial.select.eyebrow"), 16, P.FG_3, Rect2(MARGIN, 108, 900, 24), "EyebrowLabel")
+	_label(root, tr("tutorial.select.heading"), 60, P.BONE_100, Rect2(MARGIN, 144, 1100, 84), "TitleLabel")
+	var tag := _label(root, tr("tutorial.select.tagline"), 22, P.FG_3, Rect2(1920 - MARGIN - 760, 184, 760, 32), "TitleLabel")
 	tag.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	tag.size_flags_vertical = Control.SIZE_SHRINK_END
-	head.add_child(tag)
+	var rule := ColorRect.new()
+	rule.color = P.LINE_2
+	rule.position = Vector2(MARGIN, 252)
+	rule.size = Vector2(1920 - MARGIN * 2.0, 2)
+	root.add_child(rule)
 
-	var head_rule := ColorRect.new()
-	head_rule.color = P.LINE_2
-	head_rule.custom_minimum_size = Vector2(0, 2 if IconUtils.PixelSprite.enabled else 1)
-	var head_rule_mc := MarginContainer.new()
-	head_rule_mc.add_theme_constant_override("margin_top", 26)
-	head_rule_mc.add_theme_constant_override("margin_bottom", 8)
-	head_rule_mc.add_child(head_rule)
-	col.add_child(head_rule_mc)
+	var next := _next_lesson()
+	for i in Lessons.ORDER.size():
+		_add_lesson(root, i, Lessons.ORDER[i] == next)
 
-	# ── 장부 행 ──
-	for l in LESSONS:
-		_add_index_row(col, l)
-
-	# ── 좌하단 뒤로가기 아이콘 (영웅/챕터 선택씬과 동일 위치·스타일) ──
+	# 좌하단 뒤로가기 아이콘 (영웅/챕터 선택씬과 동일 위치·스타일)
 	var btn_back := TextureButton.new()
 	IconUtils.dress_button(btn_back, "back_arrow")
 	btn_back.ignore_texture_size = true
@@ -111,111 +74,127 @@ func _build_ui() -> void:
 	add_child(btn_back)
 	SacredTheme.attach_icon_hover_anim(btn_back)
 
-func _add_index_row(parent: VBoxContainer, data: Dictionary) -> void:
+# 아직 끝내지 않은 첫 레슨. 다 끝냈으면 "".
+func _next_lesson() -> String:
+	for id in Lessons.ORDER:
+		if not ProgressManager.is_tutorial_completed(id):
+			return id
+	return ""
+
+func _add_lesson(root: Control, i: int, is_next: bool) -> void:
 	var P := SacredPalette
-	var lesson_id: String = data["id"]
-	var locked: bool = lesson_id == ""
-	var done: bool = (not locked) and ProgressManager.is_tutorial_completed(lesson_id)
+	var id: String = Lessons.ORDER[i]
+	var btn := Button.new()
+	btn.position = Vector2(MARGIN + i * (PANEL.x + GAP), TOP)
+	btn.size = PANEL
+	btn.pivot_offset = PANEL * 0.5
+	btn.focus_mode = Control.FOCUS_NONE
+	var rest := _box(P.INK_800, P.BRASS_500 if is_next else P.LINE_2)
+	var hover := _box(P.INK_700, P.BRASS_300)
+	btn.add_theme_stylebox_override("normal", rest)
+	for state in ["hover", "pressed"]:
+		btn.add_theme_stylebox_override(state, hover)
+	root.add_child(btn)
+	lesson_buttons[id] = btn
+	btn.add_child(_picture(id))
 
-	var row := Button.new()
-	row.custom_minimum_size = Vector2(0, 96)
-	row.focus_mode = Control.FOCUS_NONE
-	row.disabled = locked
-	var empty := StyleBoxEmpty.new()
-	for s in ["normal", "hover", "pressed", "focus", "disabled"]:
-		row.add_theme_stylebox_override(s, empty)
-	parent.add_child(row)
-
-	var hb := HBoxContainer.new()
-	hb.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	hb.add_theme_constant_override("separation", 28)
-	hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	row.add_child(hb)
-
-	var num := Label.new()
+	var text_w := PANEL.x - TEXT_X * 2.0
+	var y := PICTURE_H + 26.0
+	var num := _label(btn, "%02d" % (i + 1), 16, P.BRASS_400, Rect2(TEXT_X, y, 120, 24))
 	num.add_theme_font_override("font", _mono_font)
-	num.add_theme_font_size_override("font_size", 15)
-	num.add_theme_color_override("font_color", P.BRASS_400 if not locked else P.FG_4)
-	num.text = data["num"]
-	num.custom_minimum_size = Vector2(64, 0)
-	num.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	num.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	hb.add_child(num)
+	var title := _label(btn, tr("tutorial.%s.name" % id), 38, P.BONE_100, Rect2(TEXT_X, y + 28.0, text_w, 52), "TitleLabel")
+	LabelUtils.fit_text(title, 38, 24, text_w)
+	var desc := _label(btn, "", 20, P.FG_2, Rect2(TEXT_X, y + 90.0, text_w, 96))
+	desc.vertical_alignment = VERTICAL_ALIGNMENT_TOP
+	desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	desc.text = LabelUtils.keep_words(tr("tutorial.%s.desc" % id), desc.get_theme_font("font"), desc.get_theme_font_size("font_size"), text_w)
 
-	var label := Label.new()
-	label.theme_type_variation = "TitleLabel"
-	label.add_theme_font_size_override("font_size", 38)
-	label.add_theme_color_override("font_color", P.BONE_100 if not locked else P.FG_4)
-	label.text = tr(data["name"]) + ("   ✓" if done and not IconUtils.PixelSprite.enabled else "")
-	label.custom_minimum_size = Vector2(_name_column_width(), 0)
-	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	hb.add_child(label)
-	if done and IconUtils.PixelSprite.enabled:
-		var mark := TextureRect.new()
-		mark.texture = IconUtils.get_ui_icon("check")
-		mark.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		mark.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-		mark.size = mark.texture.get_size() * 3.0
-		mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		label.add_child(mark)
-		label.draw.connect(func() -> void:  # 글꼴·크기가 바뀌어도 이름 바로 뒤에 온다
-			var text_w := label.get_theme_font("font").get_string_size(label.text, HORIZONTAL_ALIGNMENT_LEFT, -1, label.get_theme_font_size("font_size")).x
-			mark.position = Vector2(text_w + 24.0, (label.size.y - mark.size.y) * 0.5).round())
+	if ProgressManager.is_tutorial_completed(id):
+		_note(btn, y, tr("tutorial.select.done"), P.FG_3, IconUtils.get_ui_icon("check"))
+	elif is_next:
+		_note(btn, y, tr("tutorial.select.start"), P.BRASS_300, null)
 
-	var desc := Label.new()
-	desc.add_theme_font_size_override("font_size", 17)
-	desc.add_theme_color_override("font_color", P.FG_3 if not locked else P.FG_4)
-	desc.text = tr(data["desc"])
-	desc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	desc.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	desc.autowrap_mode = TextServer.AUTOWRAP_WORD
-	desc.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	hb.add_child(desc)
+	btn.mouse_entered.connect(func() -> void: title.add_theme_color_override("font_color", P.BRASS_300))
+	btn.mouse_exited.connect(func() -> void: title.add_theme_color_override("font_color", P.BONE_100))
+	btn.pressed.connect(func() -> void:
+		if not _opening_lesson:
+			_opening_lesson = true
+			GameManager.start_tutorial(id))
 
-	var meta := Label.new()
-	meta.add_theme_font_override("font", _mono_font)
-	meta.add_theme_font_size_override("font_size", SacredTheme.FS_SMALL)
-	meta.add_theme_color_override("font_color", P.FG_4)
-	meta.text = (tr("tutorial.select.locked") if locked else tr(data["meta"]))
-	meta.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	meta.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	meta.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	hb.add_child(meta)
-
-	var rule := ColorRect.new()
-	rule.color = P.LINE_1
-	rule.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	row.add_child(rule)
-	rule.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
-	rule.offset_top = -2.0 if IconUtils.PixelSprite.enabled else -1.0
-	rule.offset_bottom = 0.0
-
-	if locked:
+# 번호 줄 오른쪽 끝의 한마디
+func _note(btn: Button, y: float, text: String, color: Color, icon: Texture2D) -> void:
+	var lbl := _label(btn, text, 16, color, Rect2(PANEL.x - TEXT_X - 300.0, y, 300, 24))
+	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	if icon == null:
 		return
-	row.mouse_entered.connect(func() -> void:
-		label.add_theme_color_override("font_color", P.BRASS_300)
-		desc.add_theme_color_override("font_color", P.FG_2)
-		rule.color = P.BRASS_400)
-	row.mouse_exited.connect(func() -> void:
-		label.add_theme_color_override("font_color", P.BONE_100)
-		desc.add_theme_color_override("font_color", P.FG_3)
-		rule.color = P.LINE_1)
-	row.pressed.connect(func() -> void:
-		if _opening_lesson:
-			return
-		_opening_lesson = true
-		GameManager.start_tutorial(lesson_id))
+	var mark := TextureRect.new()
+	mark.texture = icon
+	mark.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	mark.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	mark.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	mark.size = Vector2(24, 24)
+	var text_w := lbl.get_theme_font("font").get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, lbl.get_theme_font_size("font_size")).x
+	mark.position = Vector2(PANEL.x - TEXT_X - text_w - 36.0, y).round()
+	mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	btn.add_child(mark)
 
-# 레슨 이름 칸의 폭. 도트 글꼴은 넓어 독일어 이름 뒤 완료 표시가 설명을 덮으므로, 가장 긴 이름 + 표시 자리에 맞춘다.
-func _name_column_width() -> float:
-	if not IconUtils.PixelSprite.enabled:
-		return 360.0
-	var width := 360.0
-	for l in LESSONS:
-		var text_w := SacredTheme.pixel_font(38).get_string_size(tr(l["name"]), HORIZONTAL_ALIGNMENT_LEFT, -1, SacredTheme.pixel_size(38)).x
-		width = maxf(width, text_w + 60.0)
-	return width
+# 레슨의 전투 배경 한 조각에 영웅과 적을 세운다. 한 번만 그린다.
+func _picture(id: String) -> Control:
+	var box := SubViewportContainer.new()
+	box.position = Vector2(2, 2)
+	box.size = Vector2(PANEL.x - 4.0, PICTURE_H)
+	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var view := SubViewport.new()
+	view.size = Vector2i(box.size)
+	view.render_target_update_mode = SubViewport.UPDATE_ONCE
+	view.canvas_item_default_texture_filter = Viewport.DEFAULT_CANVAS_ITEM_TEXTURE_FILTER_NEAREST
+	box.add_child(view)
+	var scenery := SceneBackground.new()
+	scenery.force_env(Lessons.script_of(id).mythology(), 1, 7, "day", "clear")
+	view.add_child(scenery)
+	for layer in scenery.get_children():
+		if layer is CanvasLayer:
+			layer.offset = -VIEW
+	var floor_y := box.size.y - 26.0
+	var heroes: Array = CAST[id][0]
+	for k in heroes.size():
+		_stand(view, heroes[k], Vector2(150.0 + (k - (heroes.size() - 1) * 0.5) * 128.0, floor_y))
+	_stand(view, CAST[id][1], Vector2(box.size.x - 130.0, floor_y))
+	return box
+
+func _stand(view: SubViewport, id: String, foot: Vector2) -> void:
+	var body := Sprite2D.new()
+	body.texture = PixelSprite.still(id)
+	body.centered = false
+	body.scale = Vector2.ONE * PixelSprite.DOT
+	var size := body.texture.get_size() * PixelSprite.DOT
+	body.position = (foot - Vector2(size.x * 0.5, size.y)).round()
+	var shade := ColorRect.new()  # 발밑 그림자
+	shade.color = Color(0, 0, 0, 0.35)
+	shade.size = Vector2(size.x * 0.8, 8)
+	shade.position = (foot - Vector2(size.x * 0.4, 6)).round()
+	view.add_child(shade)
+	view.add_child(body)
+
+func _box(fill: Color, line: Color) -> StyleBoxFlat:
+	var box := StyleBoxFlat.new()
+	box.bg_color = fill
+	box.border_color = line
+	box.set_border_width_all(2)
+	return box
+
+func _label(parent: Control, text: String, px: int, color: Color, rect: Rect2, variation: String = "") -> Label:
+	var lbl := Label.new()
+	lbl.theme_type_variation = variation
+	lbl.add_theme_font_size_override("font_size", px)
+	lbl.add_theme_color_override("font_color", color)
+	lbl.text = text
+	lbl.position = rect.position
+	lbl.size = rect.size
+	lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	parent.add_child(lbl)
+	return lbl
 
 func _on_back() -> void:
 	SceneTransition.go("res://scenes/main_menu/main_menu_scene.tscn")

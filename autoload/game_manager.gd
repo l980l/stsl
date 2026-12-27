@@ -260,25 +260,25 @@ func start_run(initial_hero_id: String = "napoleon", chapter: int = 1, practice 
 func _make_hero_by_id(hero_id: String) -> Resource:
 	return _HeroRegistry.make_hero(hero_id)
 
-# 튜토리얼 레슨 부팅 — 영웅/덱/적을 코드로 세팅 후 battle_scene 진입.
+# 튜토리얼 레슨 시작 — 영웅·덱·적은 레슨 파일이 정한다 (scenes/tutorial/lessons.gd).
 func start_tutorial(lesson_id: String) -> void:
-	# 레슨 스크립트는 lesson_<id>.gd 규칙 — id 로 자동 디스패치.
-	var _lesson_path := "res://scenes/tutorial/lessons/lesson_%s.gd" % lesson_id
-	if not ResourceLoader.exists(_lesson_path):
+	var lessons: GDScript = load("res://scenes/tutorial/lessons.gd")
+	if not lessons.has(lesson_id):
 		return
-	var LB = load(_lesson_path)
+	var lesson: GDScript = lessons.script_of(lesson_id)
 	reset()
 	var tm := _get_tm()
 	if tm: tm.clear()
 	var dm := _get_dm()
 	if dm: dm.clear()
-	var hero := _make_hero_by_id(LB.HERO_ID)
-	if tm: tm.add_hero(hero)
-	if dm:
-		for c in LB.build_deck():
-			dm.add_card_to_deck(c)
-	pending_enemies = [LB.build_enemy()]
-	act_mythologies = [pending_enemies[0].mythology]
+	var decks: Dictionary = lesson.decks()
+	for hero_id: String in decks:
+		if tm: tm.add_hero(_make_hero_by_id(hero_id))
+		if dm:
+			for card in decks[hero_id]:
+				dm.add_card_to_deck(card)
+	pending_enemies = [lesson.enemy()]
+	act_mythologies = [lesson.mythology()]
 	tutorial_lesson_id = lesson_id
 	change_state(GameState.BATTLE)
 	_request_scene("res://scenes/battle/battle_scene.tscn")

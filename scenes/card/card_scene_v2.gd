@@ -242,28 +242,6 @@ func set_highlight(v: bool) -> void:
 func set_pick_selectable(v: bool) -> void:
 	_pick_selectable = v
 
-# 튜토리얼 — 비용(코스트) 표시(원 + 숫자)에 커졌다 작아졌다 펄스. 비용 개념 강조용.
-var _cost_pulse_tween: Tween = null
-func pulse_cost(on: bool) -> void:
-	if _cost_pulse_tween != null and _cost_pulse_tween.is_valid():
-		_cost_pulse_tween.kill()
-		_cost_pulse_tween = null
-	if not on:
-		_apply_cost_scale(1.0)
-		return
-	_cost_pulse_tween = create_tween().set_loops()
-	_cost_pulse_tween.tween_method(_apply_cost_scale, 1.0, 1.35, 0.5).set_trans(Tween.TRANS_SINE)
-	_cost_pulse_tween.tween_method(_apply_cost_scale, 1.35, 1.0, 0.5).set_trans(Tween.TRANS_SINE)
-
-func _apply_cost_scale(s: float) -> void:
-	# 도트 앞면은 배율을 거꾸로 걸어 두었으므로 그 배율에 곱하고, 가운데가 제자리에 남게 옮긴다
-	if _cost_home.is_empty():
-		return
-	_cost_bg.scale = Vector2.ONE * s * _orb_scale
-	_cost_bg.position = _cost_home[0] + _cost_bg.size * _orb_scale * (1.0 - s) * 0.5
-	_cost_label.scale = Vector2.ONE * s * _text_scale
-	_cost_label.position = _cost_home[1] + _cost_label.size * _text_scale * (1.0 - s) * 0.5
-
 func _create_glow_rect() -> void:
 	const PAD := 14.0
 	const INSET := 8.0
@@ -385,9 +363,6 @@ func refresh() -> void:
 # 글자·틀·구슬은 카드 배율과 상관없이 화면의 실제 픽셀에 맞춰 놓는다. 배율이나 기울기가 바뀌면 멈춘 뒤 다시 놓는다.
 var _face: Control = null
 var _plain := {}            # 노드 → 원래 자리·크기·글꼴 (도트를 껐을 때 되돌린다)
-var _cost_home := []        # 비용 원·숫자의 제자리 (펄스가 되돌아올 곳)
-var _orb_scale := 1.0
-var _text_scale := 1.0      # 비용 숫자의 기본 배율 (펄스가 곱해 쓴다)
 var _laid_for := []         # 마지막으로 놓은 배율·기울기·자리의 소수점
 var _settling := false
 
@@ -434,7 +409,6 @@ func _layout_pixel() -> void:
 	var dots := _orb_dots(29.4, k)
 	_cost_bg.texture = _orb_texture(false, dots)
 	_place_middle(_cost_bg, Vector2(24.5, 24.5), dots * 2.0, k, sharp)
-	_orb_scale = _cost_bg.scale.x
 	dots = _orb_dots(14.0, k)
 	_gem_tr.texture = _orb_texture(true, dots)
 	_place_middle(_gem_tr, Vector2(98.0, 192.5 - lift), dots * 2.0, k, sharp)
@@ -442,8 +416,6 @@ func _layout_pixel() -> void:
 	CardFace.place(_type_icon, Rect2(Vector2(182.0, 201.0 - lift) - Vector2.ONE * (icon + 2.0) / k, Vector2.ONE * icon / k), self, k, sharp)
 	_type_icon.modulate = Color(1.5, 1.5, 1.5, 0.9)
 	_fit_label(_cost_label, Rect2(9.8, 9.8, 29.4, 29.4), 17.0, k, sharp, locale)
-	_text_scale = _cost_label.scale.x
-	_cost_home = [_cost_bg.position, _cost_label.position]
 	_fit_label(_title_label, Rect2(47.0, 11.0, 134.0, 28.0), 15.0, k, sharp, locale)
 	_fit_label(_desc_label, _desc_box(lift), 14.0, k, sharp, locale)
 
@@ -536,8 +508,6 @@ func _show_pixel(on: bool) -> void:
 	if on:
 		return
 	_laid_for = []
-	_orb_scale = 1.0
-	_text_scale = 1.0
 	for node: Control in _plain:
 		node.scale = Vector2.ONE
 		if node is Label:
@@ -554,7 +524,6 @@ func _show_pixel(on: bool) -> void:
 	for node: Control in _plain:  # 글자 크기를 되돌린 뒤라야 칸이 큰 글자에 밀려 늘어나지 않는다
 		node.position = _plain[node][0]
 		node.size = _plain[node][1]
-	_cost_home = [_cost_bg.position, _cost_label.position]
 
 func _refresh_decoration(hero: String, rarity: String) -> void:
 	var pal: Dictionary = _HERO_PALETTES.get(_hero_key, _HERO_PALETTES["napoleon"])

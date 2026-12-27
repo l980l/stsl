@@ -81,8 +81,7 @@ const CRIT_MARK_BONUS: float = 0.30
 const CRIT_MULTIPLIER: float = 2.0
 const SWORDSMAN_VOW_BANK_CAP: int = 60  # 검사의 약속: 이순신 차례 끝 방어 이월 상한 (기존 단위)
 
-# 튜토리얼 — true면 치명타 확정 (시연용). debug_hero_invincible 패턴.
-var tutorial_force_crit: bool = false
+# 튜토리얼 — 켜져 있는 동안 치명타는 나오지 않고, 허용한 카드와 차례 종료만 받는다 (scenes/tutorial/tutorial_coach.gd).
 var tutorial_active: bool = false
 var tutorial_allowed_cards: Array = []
 var tutorial_allow_end_turn: bool = false
@@ -727,7 +726,6 @@ func _grant_morale(hero_id: String, amount: int) -> void:
 
 func setup_battle(enemies: Array, is_tutorial: bool = false) -> void:
 	tutorial_active = is_tutorial
-	tutorial_force_crit = false
 	tutorial_allowed_cards = []
 	tutorial_allow_end_turn = false
 	tutorial_effect_pending = false
@@ -4226,8 +4224,6 @@ func _roll_crit_enemy(has_mark: bool) -> Dictionary:
 # 치명타 굴림 (배율 전용) — _apply_card_effects DAMAGE 분기에서 사용.
 # 반환: {crit_mult: float, is_crit: bool}
 func _roll_crit(target_enemy_index: int, has_mark: bool, attacker: String = "") -> Dictionary:
-	if tutorial_force_crit:
-		return {"crit_mult": CRIT_MULTIPLIER, "is_crit": true}
 	if tutorial_active:
 		return {"crit_mult": 1.0, "is_crit": false}
 	# 초원의 결투사 (칭기즈칸×무사시): 무사시가 칭기즈칸 표식이 있는 적을 치면 표식을 지우고 치명타 확정 (차례당 1회).
@@ -4478,7 +4474,6 @@ func get_all_active_powers() -> Dictionary:
 func clear() -> void:
 	_enemy_strength_remainders.clear()
 	tutorial_active = false
-	tutorial_force_crit = false
 	tutorial_allowed_cards.clear()
 	tutorial_allow_end_turn = false
 	tutorial_effect_pending = false

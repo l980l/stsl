@@ -42,7 +42,7 @@ func _run() -> void:
 		await _settle(90)
 		await _shot(out, entry[0])
 		await _overlays(out, entry[0])
-	gm.start_tutorial("basics")
+	gm.start_tutorial("first_battle")
 	await _settle(240)
 	await _shot(out, "battle")
 	await _battle_extras(out)

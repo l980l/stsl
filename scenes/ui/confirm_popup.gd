@@ -1,6 +1,6 @@
 # scenes/ui/confirm_popup.gd
 # 둘 중 하나를 고르는 창. 맵의 뒤로 가기, 메인 메뉴의 새 게임과 튜토리얼 권유가 함께 쓴다.
-# 왼쪽은 조용한 단추, 오른쪽은 강조 단추다. ESC 는 아무것도 하지 않고 닫는다.
+# 왼쪽은 조용한 단추, 오른쪽은 강조 단추다. ESC 는 닫기만 한다. 닫으면 갈 곳이 없는 화면은 on_escape 를 준다.
 extends CanvasLayer
 
 const PW := 580.0
@@ -11,10 +11,12 @@ const GAP := 24.0
 var _panel: Panel = null
 var _msg: Label = null
 var _closing := false
+var _on_escape := Callable()
 
 # left, right = [문구, 눌렀을 때 부를 함수]. 닫기만 하는 단추는 Callable() 을 준다.
-static func open(parent: Node, message: String, left: Array, right: Array) -> CanvasLayer:
+static func open(parent: Node, message: String, left: Array, right: Array, on_escape := Callable()) -> CanvasLayer:
 	var popup: CanvasLayer = new()
+	popup._on_escape = on_escape
 	popup._build(message, left, right)
 	parent.add_child(popup)
 	LabelUtils.fit_text(popup._msg, 20, 14)  # 화면에 붙은 뒤에만 잰다
@@ -96,5 +98,5 @@ func close() -> void:
 
 func _unhandled_input(ev: InputEvent) -> void:
 	if ev is InputEventKey and ev.pressed and ev.keycode == KEY_ESCAPE:
-		close()
 		get_viewport().set_input_as_handled()
+		_choose(_on_escape)

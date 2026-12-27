@@ -191,6 +191,20 @@ func _reshuffle(hero_id: String) -> void:
 	(entry["draw"] as Array).shuffle()
 	(entry["discard"] as Array).clear()
 
+# 다음에 뽑을 카드를 정한다 (튜토리얼). 버린 더미까지 모아 names 순서대로 뽑히게 쌓는다.
+func stack_draw(hero_id: String, names: Array) -> void:
+	var entry: Dictionary = _heroes[hero_id]
+	var pile: Array = entry["draw"] + entry["discard"]
+	(entry["discard"] as Array).clear()
+	var top: Array = []
+	for card_name in names:
+		for card in pile:
+			if card.card_name == card_name:
+				pile.erase(card)
+				top.push_front(card)  # 더미의 끝에서부터 뽑는다
+				break
+	entry["draw"] = pile + top
+
 # ── 카드 사용 / can_play ────────────────────────────
 func can_play(card: Resource) -> bool:
 	# owner_id 기반 자동 분기 (legacy 호환)

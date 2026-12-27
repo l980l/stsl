@@ -1,23 +1,24 @@
 # tests/test_tutorial.gd
+# 튜토리얼 레슨 재료의 단위 검사. 실제 화면에서 해 보는 검사는 test_tutorial_integration.gd.
 class_name TestTutorial
 extends RefCounted
 
 const BM = preload("res://autoload/battle_manager.gd")
+const Lessons = preload("res://scenes/tutorial/lessons.gd")
+const MODES := ["read", "hover", "play", "end_turn", "turn", "win"]
 
 var passed: int = 0
 var failed: int = 0
 
 func run_all() -> Dictionary:
-	test_force_crit_returns_crit()
-	test_force_crit_off_by_default()
-	test_tutorial_crit_and_lifecycle()
-	test_driver_before_start_and_completion_once()
+	test_no_random_crit_while_learning()
 	test_tutorial_completed_roundtrip()
 	test_modern_card_glow_sets_opacity()
-	test_driver_advances_and_completes()
-	test_lesson_basics_builders()
-	test_lesson_counter_builders()
-	test_lesson_status_flow()
+	test_lesson_order()
+	test_lessons_are_well_formed()
+	test_card_names_differ_in_a_lesson()
+	test_stack_draw()
+	test_keep_words()
 	return {"passed": passed, "failed": failed}
 
 func _assert(cond: bool, msg: String) -> void:
@@ -28,47 +29,16 @@ func _assert(cond: bool, msg: String) -> void:
 		failed += 1
 		print("  FAIL: " + msg)
 
-func test_force_crit_off_by_default() -> void:
-	print("[TestTutorial] test_force_crit_off_by_default")
-	var bm = BM.new()
-	_assert(bm.tutorial_force_crit == false, "tutorial_force_crit 기본 false")
-	bm.free()
-
-func test_tutorial_crit_and_lifecycle() -> void:
-	print("[TestTutorial] test_tutorial_crit_and_lifecycle")
+func test_no_random_crit_while_learning() -> void:
+	print("[TestTutorial] test_no_random_crit_while_learning")
 	var bm = BM.new()
 	bm.setup_battle([], true)
-	var random_crit := false
+	var crit := false
 	for i in range(200):
-		random_crit = random_crit or bm._roll_crit(0, true).is_crit or bm._roll_crit_enemy(true).is_crit
-	_assert(not random_crit, "학습 중 우연한 치명타는 비활성")
-	bm.tutorial_force_crit = true
-	_assert(bm._roll_crit(0, false).is_crit, "지정 치명타 단계는 여전히 확정")
+		crit = crit or bm._roll_crit(0, true).is_crit or bm._roll_crit_enemy(true).is_crit
+	_assert(not crit, "학습 중 우연한 치명타는 비활성")
 	bm.setup_battle([])
-	_assert(not bm.tutorial_active and not bm.tutorial_force_crit, "정규 전투 시작 시 튜토리얼 설정 초기화")
-	bm.free()
-
-func test_driver_before_start_and_completion_once() -> void:
-	var d = load("res://scenes/tutorial/tutorial_driver.gd").new()
-	var completions := [0]
-	d.lesson_completed.connect(func(): completions[0] += 1)
-	d.notify("screen_clicked")
-	_assert(d.current_step().is_empty(), "시작 전 이벤트 무시")
-	d.start([{"complete_event": "screen_clicked"}])
-	d.notify("screen_clicked")
-	d.notify("screen_clicked")
-	_assert(d.is_finished() and completions[0] == 1, "완료 이벤트는 한 번만 발생")
-	d.start([{"complete_event": "screen_clicked"}])
-	_assert(not d.is_finished(), "드라이버 재시작 가능")
-	d.free()
-
-func test_force_crit_returns_crit() -> void:
-	print("[TestTutorial] test_force_crit_returns_crit")
-	var bm = BM.new()
-	bm.tutorial_force_crit = true
-	var r: Dictionary = bm._roll_crit(0, false)
-	_assert(r["is_crit"] == true, "force_crit 시 is_crit true")
-	_assert(r["crit_mult"] == BM.CRIT_MULTIPLIER, "force_crit 시 crit_mult = ×2")
+	_assert(not bm.tutorial_active, "정규 전투 시작 시 튜토리얼 설정 초기화")
 	bm.free()
 
 func test_tutorial_completed_roundtrip() -> void:
@@ -76,15 +46,12 @@ func test_tutorial_completed_roundtrip() -> void:
 	var PM = load("res://autoload/progress_manager.gd")
 	var pm = PM.new()
 	pm.reset_progress()
-	_assert(not pm.is_tutorial_completed("basics"), "초기 미완료")
-	var first: bool = pm.complete_tutorial("basics")
-	var dup: bool = pm.complete_tutorial("basics")
-	_assert(first == true, "신규 완료 true")
-	_assert(dup == false, "중복 완료 false")
-	var d: Dictionary = pm.to_dict()
+	_assert(not pm.is_tutorial_completed("first_battle"), "초기 미완료")
+	_assert(pm.complete_tutorial("first_battle"), "신규 완료 true")
+	_assert(not pm.complete_tutorial("first_battle"), "중복 완료 false")
 	var pm2 = PM.new()
-	pm2.from_dict(d)
-	_assert(pm2.is_tutorial_completed("basics"), "직렬화 복원")
+	pm2.from_dict(pm.to_dict())
+	_assert(pm2.is_tutorial_completed("first_battle"), "직렬화 복원")
 	pm.free()
 	pm2.free()
 
@@ -101,65 +68,86 @@ func test_modern_card_glow_sets_opacity() -> void:
 	_assert(card._glow_mat.get_shader_parameter("opacity") == 0.0, "hide_glow 시 opacity=0.0")
 	card.free()
 
-func test_driver_advances_and_completes() -> void:
-	print("[TestTutorial] test_driver_advances_and_completes")
-	var TD = load("res://scenes/tutorial/tutorial_driver.gd")
-	var d = TD.new()
-	var main_loop = Engine.get_main_loop()
-	if main_loop and main_loop.root:
-		main_loop.root.add_child(d)
-	else:
-		d._ready()
-	var done = [false]
-	d.lesson_completed.connect(func() -> void: done[0] = true)
-	d.start([
-		{"text": "tutorial.basics.s1", "complete_event": "card_played"},
-		{"text": "tutorial.basics.s2", "complete_event": "turn_ended"},
-	])
-	d.notify("turn_ended")  # 잘못된 이벤트 — 진행 안 함
-	_assert(d.current_step()["text"] == "tutorial.basics.s1", "불일치 이벤트는 진행 안 함")
-	d.notify("card_played")
-	_assert(d.current_step()["text"] == "tutorial.basics.s2", "일치 이벤트로 다음 스텝")
-	d.notify("turn_ended")
-	_assert(d.is_finished(), "마지막 스텝 통과 시 종료")
-	_assert(done[0] == true, "lesson_completed emit")
-	d.free()
+func test_lesson_order() -> void:
+	print("[TestTutorial] test_lesson_order")
+	_assert(Lessons.next_of("first_battle") == "together" and Lessons.next_of("together") == "myth", "레슨은 정해진 차례로 이어진다")
+	_assert(Lessons.next_of("myth") == "", "마지막 레슨 뒤에는 없다")
+	_assert(not Lessons.has("basics"), "없어진 옛 레슨은 시작할 수 없다")
 
-func test_lesson_basics_builders() -> void:
-	print("[TestTutorial] test_lesson_basics_builders")
-	var LB = load("res://scenes/tutorial/lessons/lesson_basics.gd")
-	_assert(LB.lesson_id() == "basics", "lesson_id basics")
-	var enemy = LB.build_enemy()
-	_assert(enemy.intent_pattern.size() >= 1, "적 intent_pattern 비어있지 않음")
-	_assert(enemy.intent_pattern[0].action_type == IntentResource.ActionType.ATTACK, "첫 인텐트 ATTACK")
-	var deck = LB.build_deck()
-	_assert(deck.size() == 3, "덱 3장")
-	for c in deck:
-		_assert(c.is_innate == true, "모든 카드 is_innate")
-	var steps = LB.steps()
-	_assert(steps.size() >= 3, "스텝 3개 이상")
-	_assert(steps[0].has("text") and steps[0].has("complete_event"), "스텝 형식 유효")
+func test_lessons_are_well_formed() -> void:
+	print("[TestTutorial] test_lessons_are_well_formed")
+	for id in Lessons.ORDER:
+		var lesson: GDScript = Lessons.script_of(id)
+		var steps: Array = lesson.steps()
+		_assert(steps.all(func(s: Dictionary) -> bool: return s.has("say") and s.get("do", "") in MODES), id + ": 단계 형식")
+		_assert(steps[-1]["do"] == "win", id + ": 마지막 단계는 스스로 이기기")
+		_assert(steps.all(func(s: Dictionary) -> bool: return s["do"] != "hover" or not s.get("look", []).is_empty()), id + ": 마우스를 올릴 곳이 적혀 있다")
+		var decks: Dictionary = lesson.decks()
+		var hands: Dictionary = lesson.hands()
+		_assert(hands.keys() == decks.keys(), id + ": 영웅마다 덱과 손패")
+		var names: Array = []
+		for hero in decks:
+			var deck: Array = decks[hero].map(func(c: Resource) -> String: return c.card_name)
+			names.append_array(deck)
+			_assert(decks[hero].all(func(c: Resource) -> bool: return c.owner_id == hero), id + ": 카드 주인이 " + hero)
+			for hand: Array in hands[hero]:
+				_assert(hand.all(func(n: String) -> bool: return deck.count(n) >= hand.count(n)), id + ": 손패가 덱에 있는 카드로 이루어진다")
+		for step: Dictionary in steps:
+			if step["do"] == "play":
+				_assert(step["cards"].all(func(n: String) -> bool: return n in names), id + ": 쓰라는 카드가 덱에 있다")
 
-func test_lesson_counter_builders() -> void:
-	print("[TestTutorial] test_lesson_counter_builders")
-	var LC = load("res://scenes/tutorial/lessons/lesson_counter.gd")
-	var enemy = LC.build_enemy()
-	_assert(LC.lesson_id() == "counter", "counter lesson_id")
-	_assert(enemy.max_hp == 90, "카운터 레슨 적 HP = 스트라이크 1회 처치 범위")
-	_assert(enemy.counter_window_intent.get("enabled", false), "카운터 윈도우 활성")
-	var steps = LC.steps()
-	_assert(steps.size() == 4, "카운터 레슨은 기절 확인 단계를 포함")
-	_assert(steps[2].get("complete_event") == "enemy_turn_ended", "카운터 뒤 적 기절 턴을 기다림")
+# 말에서 카드를 이름으로 부르므로, 한 레슨에 이름이 같은 다른 카드가 있으면 안 된다.
+func test_card_names_differ_in_a_lesson() -> void:
+	print("[TestTutorial] test_card_names_differ_in_a_lesson")
+	var file := FileAccess.open("res://resources/translations/strings_card.csv", FileAccess.READ)
+	var locales: PackedStringArray = file.get_csv_line()
+	var names: Dictionary = {}
+	while not file.eof_reached():
+		var row := file.get_csv_line()
+		names[row[0]] = row
+	for id: String in Lessons.ORDER:
+		var decks: Dictionary = Lessons.script_of(id).decks()
+		var same: Array = []
+		for hero: String in decks:  # 영웅이 다르면 손패도 따로라 이름이 같아도 헷갈리지 않는다
+			var keys: Dictionary = {}
+			for card: Resource in decks[hero]:
+				keys[card.card_name] = true
+			for i in range(1, locales.size()):
+				var used: Dictionary = {}
+				for key: String in keys:
+					used[names[key][i]] = true
+				if used.size() < keys.size():
+					same.append("%s %s" % [hero, locales[i]])
+		_assert(same.is_empty(), "%s: 한 영웅의 카드 이름은 언어마다 서로 다르다 %s" % [id, same])
 
-func test_lesson_status_flow() -> void:
-	print("[TestTutorial] test_lesson_status_flow")
-	var LS = load("res://scenes/tutorial/lessons/lesson_status.gd")
-	var enemy = LS.build_enemy()
-	var deck = LS.build_deck()
-	var steps = LS.steps()
-	_assert(LS.lesson_id() == "status", "status lesson_id")
-	_assert(enemy.max_hp == 220, "취약 독침 2회와 독 틱 2회를 모두 보여 주는 HP")
-	_assert(deck.size() == 3 and deck[1].card_name == deck[2].card_name, "독 재부여용 독침 2장 제공")
-	_assert(steps.size() == 6, "상태 레슨은 독 틱·재부여 단계를 포함")
-	_assert(steps[3].get("complete_event") == "enemy_poison_ticked", "첫 독 피해를 확인한 뒤 진행")
-	_assert(steps[4].get("allowed_cards", []).size() == 1, "독 재부여 카드만 허용")
+func test_stack_draw() -> void:
+	print("[TestTutorial] test_stack_draw")
+	var dm = load("res://autoload/deck_manager.gd").new()
+	var cards: Array = Lessons.cards("napoleon", ["strike", "strike", "defend", "defend"])
+	for card in cards:
+		dm.add_card_to_deck(card)
+	var strike := "card.napoleon.strike.name"
+	var defend := "card.napoleon.defend.name"
+	dm.setup_for_battle(["napoleon"])
+	var pile: Dictionary = dm._heroes["napoleon"]
+	pile["hand"] = []
+	pile["discard"] = [cards[0], cards[2]]
+	pile["draw"] = [cards[1], cards[3]]
+	dm.stack_draw("napoleon", [defend, strike, defend])
+	var draw: Array = pile["draw"].map(func(c: Resource) -> String: return c.card_name)
+	draw.reverse()  # 끝에서부터 뽑는다
+	_assert(draw == [defend, strike, defend, strike], "적은 순서대로 뽑히고 나머지는 밑에 남는다")
+	_assert(pile["discard"].is_empty() and pile["draw"].size() == 4, "버린 더미까지 모아 한 장도 잃지 않는다")
+	dm.free()
+
+func test_keep_words() -> void:
+	print("[TestTutorial] test_keep_words")
+	var before := TranslationServer.get_locale()
+	var font := ThemeDB.fallback_font
+	var text := "적의 *체력을 먼저* 0으로 만들면 이깁니다."
+	TranslationServer.set_locale("ko")
+	var out := LabelUtils.keep_words(text, font, 20, 120.0)
+	_assert(out.contains("\n") and out.replace("\n", " ") == text, "한국어는 띄어쓰기에서만 줄을 바꾼다")
+	TranslationServer.set_locale("en")
+	_assert(LabelUtils.keep_words(text, font, 20, 120.0) == text, "다른 언어는 건드리지 않는다")
+	TranslationServer.set_locale(before)
