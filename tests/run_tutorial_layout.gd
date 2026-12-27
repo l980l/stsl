@@ -1,5 +1,6 @@
 # 튜토리얼의 글과 자리를 13개 언어로 잰다.
 # 단계마다: 말 상자가 화면 안에 있고, 볼 곳과 체력·예고를 가리지 않고, 글이 칸 안에 들어가고, 번역이 있다.
+# 창 크기를 바꿔도 짚는 자리가 그대로다.
 # 그리고 레슨 선택 화면, 결과 창, 패배 창.
 # TUTORIAL_PART=first_battle|together|myth|screens 로 한 조각만 돌릴 수 있다 (네 조각을 동시에 돌리면 빠르다).
 extends SceneTree
@@ -72,6 +73,27 @@ func _measure(c: Node) -> void:
 	lm.set_locale("ko")
 	await process_frame
 	await process_frame
+	await _measure_window_sizes(c)
+
+# 화면은 늘 1920×1080 으로 그리고 창에 맞춰 늘인다. 짚는 자리는 창 크기와 상관없이 같아야 한다.
+func _measure_window_sizes(c: Node) -> void:
+	var before := root.size
+	var spots: Dictionary = {}
+	for size: Vector2i in [Vector2i(1920, 1080), Vector2i(1280, 720), Vector2i(3840, 2160)]:
+		root.size = size
+		await process_frame
+		while c._camera_moving:
+			await process_frame
+		spots[size] = c.focus_rects()
+		t.check(is_equal_approx(root.get_final_transform().get_scale().x, size.x / 1920.0), "창 크기 %s 가 적용된다" % size)
+	root.size = before
+	await process_frame
+	var base: Array = spots[Vector2i(1920, 1080)]
+	for size: Vector2i in spots:
+		var same: bool = spots[size].size() == base.size()
+		for i in base.size() if same else 0:
+			same = same and base[i].get_center().distance_to(spots[size][i].get_center()) < 24.0  # 숨 쉬는 동작만큼은 움직인다
+		t.check(same, "%s %d단계 창 %s: 짚는 자리가 같다 %s / %s" % [c.lesson_id, c.index + 1, size, base, spots[size]])
 
 func _width_of(control: Control) -> float:
 	return control.get_theme_font("font").get_string_size(control.text, HORIZONTAL_ALIGNMENT_LEFT, -1, control.get_theme_font_size("font_size")).x
