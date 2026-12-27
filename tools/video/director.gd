@@ -21,6 +21,7 @@ var dragging := false
 var problems := 0
 var covered := 0     # 창이 덮여 직접 그린 프레임 수
 var quiet := false   # 데모 영상: 마우스를 끝까지 숨긴다
+var clean := false   # 데모 영상: 카드를 집을 때 뜨는 계산 상자를 숨긴다
 var _layer: CanvasLayer
 var _cursor: Sprite2D
 var _box: Panel
@@ -134,6 +135,8 @@ func _tick() -> void:
 		covered += 1
 		RenderingServer.force_draw(false, 1.0 / FPS)
 	_cursor.position = at.round()
+	if clean and scene() != null and scene().get("_card_readout") != null:
+		scene()._card_readout.modulate.a = 0.0
 	var shape := "default"
 	if dragging:
 		shape = "grabbing"
@@ -206,13 +209,6 @@ func say(text: String, tag: String = "", pos: Variant = "top", width: float = 96
 	await cap(text, tag, pos, width)
 	await read()
 
-## 데모용 이름표. 왼쪽 아래에 크게 붙인다.
-func plate(name: String, line: String) -> void:
-	captions = true
-	await cap("*%s*" % name, line, Vector2(60, 850))
-	captions = false
-	_box.scale = Vector2(1.7, 1.7)
-
 ## 장 제목 카드
 func title(number: String, name: String, line: String, seconds: float = 2.6) -> void:
 	mark("TITLE " + name)
@@ -233,6 +229,14 @@ func title(number: String, name: String, line: String, seconds: float = 2.6) -> 
 		l.position = Vector2(0, row[3])
 		l.size = Vector2(1920, 100)
 		_card.add_child(l)
+		if row[1] == 84:
+			# 굵은 글꼴은 "통"이 "동"으로 읽힌다. 획이 가는 글꼴을 한 점(6px) 밀어 겹쳐 굵게 한다.
+			# 라벨의 글꼴은 SacredTheme 이 도트 글꼴로 다시 입히므로 직접 그린다.
+			l.text = ""
+			var face: Font = load("res://assets/pixel/fonts/Galmuri14.woff")
+			l.draw.connect(func() -> void:
+				for x in [-3.0, 3.0]:
+					l.draw_string(face, Vector2(x, 92), row[0], HORIZONTAL_ALIGNMENT_CENTER, 1920, 90, row[2]))
 	for x in [660.0, 1000.0]:
 		var rule := ColorRect.new()
 		rule.color = SacredPalette.BRASS_500
@@ -405,6 +409,10 @@ func foe(id: String) -> Resource:
 	problem("적이 없다: " + id)
 	return null
 
+## 다음 전투를 시작할 때 적의 체력. {번호: 체력} 또는 {번호: "phase:0"} (그 단계로 넘어가기 직전).
+## 싸우다 말고 hp() 로 깎으면 맞지도 않았는데 줄어든 것처럼 보인다.
+var start_hp := {}
+
 func fight(heroes: Dictionary, foes: Array, floor_num: int = 2) -> void:
 	gm.current_floor = floor_num
 	gm.pending_enemies = foes.map(func(f: Variant) -> Resource: return foe(f) if f is String else f)
@@ -415,6 +423,13 @@ func fight(heroes: Dictionary, foes: Array, floor_num: int = 2) -> void:
 func _stack(heroes: Dictionary) -> void:
 	for id: String in heroes:
 		stack(id, heroes[id])
+	for i: int in start_hp:
+		var v: Variant = start_hp[i]
+		bm._enemy_hp[i] = _before_phase(i, int(v.get_slice(":", 1))) if v is String else int(v)
+	start_hp = {}
+
+func _before_phase(i: int, phase: int) -> int:
+	return ceili(bm.get_enemy(i).max_hp * bm.get_enemy(i).phase_thresholds[phase]) + 1
 
 ## 다음에 뽑을 카드를 정한다
 func stack(id: String, names: Array) -> void:
@@ -500,6 +515,7 @@ func play(name: String, to: Variant = 0, settle: float = 1.1, hold: float = 0.0)
 		s._on_card_drag_moved(res, at)
 		await tree.process_frame
 	await wait(0.18 + hold)
+	mark("DROP " + name)
 	s._on_card_drag_released(res, at)
 	dragging = false
 	await wait(settle)
@@ -605,6 +621,7 @@ func sig_tip(i: int, seconds: float = 2.8) -> void:
 ## 보스: 등장 → 자막 → 체력을 문턱까지 낮추고 한 대 → 모습이 바뀐다
 func boss(id: String, act: int, chapter: int, text: String, phases: int = 1, plan: Callable = Callable()) -> void:
 	var team := {"napoleon": ["스트라이크", "일기당천", "스트라이크", "경기병 돌격", "스트라이크", "스트라이크", "일기당천", "스트라이크"], "joan_of_arc": ["신성 화살", "스트라이크", "스트라이크", "신성 강타", "스트라이크", "스트라이크"]}
+	start_hp = {0: "phase:0"}
 	await cut(team, [id], id.get_slice(".", 0), act, chapter, 14)
 	for h in tm.heroes:
 		tm._hero_hp[h.hero_id] = h.max_hp
@@ -618,7 +635,7 @@ func boss(id: String, act: int, chapter: int, text: String, phases: int = 1, pla
 		if not bm.is_battle_active: return
 		var me := hero_now()
 		open_guard()
-		hp(0, ceili(bm.get_enemy(0).max_hp * limits[p]) + 1)
+		hp(0, _before_phase(0, p))
 		var hit := ""
 		for n: String in ["스트라이크", "신성 화살", "일기당천", "경기병 돌격", "신성 강타"]:
 			if hand_card(n) != null and dm.can_play(hand_card(n).get_meta("_card_res")):
@@ -627,4 +644,8 @@ func boss(id: String, act: int, chapter: int, text: String, phases: int = 1, pla
 		if hit == "":
 			problem("보스를 칠 카드가 없다: " + me)
 			return
-		await play(hit, 0, 4.0)
+		await play(hit, 0, 1.2)
+		if bm._enemy_phase[0] <= p: problem("모습이 바뀌지 않았다: " + id)
+		if p + 1 < mini(phases, limits.size()):
+			hp(0, _before_phase(0, p + 1))  # 모습이 바뀌는 빛에 가려진 동안
+		await wait(2.8)

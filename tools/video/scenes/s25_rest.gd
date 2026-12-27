@@ -13,7 +13,7 @@ func _run() -> void:
 	d.tm.take_damage("cleopatra", 999)
 	await d.go("res://scenes/rest/rest_scene.tscn")
 	await d.wait(0.6)
-	await d.cap("휴식하면 *회복*하거나 카드를 강화합니다. 쓰러진 영웅을 *되살릴* 수도 있습니다.", t, Vector2(520, 20), 880)
+	await d.cap("쉬면서 *체력을 회복*하거나 카드를 강화해요. 쓰러진 영웅을 *되살릴* 수도 있어요.", t, Vector2(520, 20), 880)
 	for x in [560, 860, 1160]:
 		await d.move(Vector2(x, 880))
 		await d.wait(1.2)

@@ -15,6 +15,7 @@ var _anim := ""
 var _frame := 0
 var _left := 0.0  # 이 프레임에 남은 시간(초)
 var _speed := 1.0
+var _next := ""  # 하던 동작을 마친 뒤 이어서 할 버프·디버프 동작
 
 static func has(id: String) -> bool:
 	return enabled and SHEETS.has(id)
@@ -56,7 +57,7 @@ func setup(id: String) -> void:
 	_anim = ""
 	play("idle")
 
-# attack / cast / hurt / death / phase / idle. 시트에 없는 동작은 무시한다.
+# attack / cast / hurt / buff / debuff / death / phase / idle. 시트에 없는 동작은 무시한다.
 func play(anim: String) -> void:
 	if not _meta["anims"].has(anim):
 		return
@@ -66,6 +67,12 @@ func play(anim: String) -> void:
 		return  # 맞아도 하던 동작은 마친다 (번쩍임과 흔들림은 따로 나온다)
 	if anim == "cast" and _anim == "cast":
 		return  # 병사 일제 사격처럼 잇따라 불려도 팔을 다시 들지 않는다
+	if anim in ["buff", "debuff"] and _anim in ["attack", "cast", "phase", "hurt", "buff", "debuff"]:
+		if anim != _anim:
+			_next = anim  # 스스로 거는 버프는 시전이 끝난 뒤에 이어진다
+		return
+	if anim != "hurt":
+		_next = ""
 	_anim = anim
 	_left = 0.0
 	var gs := get_node_or_null("/root/GameSettings") if is_inside_tree() else null
@@ -94,7 +101,9 @@ func _process(delta: float) -> void:
 			set_process(false)  # 쓰러진 자세로 남는다
 			return
 		else:
-			play("idle")
+			var then := _next if _next != "" else "idle"
+			_anim = ""
+			play(then)
 
 func _show_frame(i: int) -> void:
 	var a: Dictionary = _meta["anims"][_anim]

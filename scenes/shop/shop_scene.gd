@@ -341,21 +341,30 @@ func _build_relic_section() -> void:
 		LabelUtils.fit_text(name_lbl, 22, SacredTheme.FS_SMALL, 288.0 if IconUtils.PixelSprite.enabled else -1.0)
 
 		# 영웅 전용 태그
+		var desc_top := 64.0
 		if relic.owner_hero_id != "":
 			var bound_lbl := Label.new()
 			bound_lbl.theme_type_variation = "EyebrowLabel"
 			bound_lbl.text    = hero_only_text(relic.owner_hero_id)
 			bound_lbl.modulate = Color(hero_col.r, hero_col.g, hero_col.b, 0.85)
 			bound_lbl.add_theme_font_size_override("font_size", SacredTheme.FS_SMALL)
-			bound_lbl.position = Vector2(100, 44)
-			bound_lbl.size     = Vector2(288, 18)
+			bound_lbl.position = Vector2(100, 40)
+			bound_lbl.name     = "OwnerTag"
+			# 별칭이 긴 언어(독일어·프랑스어 등)에서는 두 줄로 놓고 설명을 그만큼 내린다. 먼저 줄바꿈을 켜야 칸이 글자 폭만큼 늘어나지 않는다
+			bound_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			bound_lbl.max_lines_visible = 2
 			panel.add_child(bound_lbl)
+			if hero_only_width(bound_lbl) > 288.0:
+				bound_lbl.position.y = 36.0
+				desc_top = bound_lbl.position.y + 2.0 * bound_lbl.get_line_height()
+			bound_lbl.size = Vector2(288, desc_top - bound_lbl.position.y)
 
 		# 설명
 		var desc_box := Control.new()
-		desc_box.position           = Vector2(100, 64)
-		desc_box.size               = Vector2(288, 70)
-		desc_box.custom_minimum_size= Vector2(288, 70)
+		desc_box.name               = "Desc"
+		desc_box.position           = Vector2(100, desc_top)
+		desc_box.size               = Vector2(288, 140.0 - desc_top)
+		desc_box.custom_minimum_size= desc_box.size
 		desc_box.clip_children      = Control.CLIP_CHILDREN_AND_DRAW
 		desc_box.mouse_filter       = Control.MOUSE_FILTER_IGNORE
 		panel.add_child(desc_box)
@@ -367,7 +376,7 @@ func _build_relic_section() -> void:
 		desc_lbl.add_theme_font_size_override("font_size", SacredTheme.FS_TEXT)
 		desc_box.add_child(desc_lbl)
 		desc_lbl.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		LabelUtils.fit_text(desc_lbl, SacredTheme.FS_TEXT, SacredTheme.FS_SMALL, -1.0, 70.0)
+		LabelUtils.fit_text(desc_lbl, SacredTheme.FS_TEXT, SacredTheme.FS_SMALL, -1.0, desc_box.size.y)
 
 		# 가격
 		var price_lbl := Label.new()
@@ -546,14 +555,18 @@ func _build_service_section() -> void:
 			_upgrade_price    = upgrade_price
 
 # ── 헬퍼 ──────────────────────────────────────────────────
-## 영웅 전용 유물 표시 — 예: "— 칭기즈 칸 전용 —".
+## 영웅 전용 유물 표시 — 예: "— 초원의 정복자 전용 —".
 ## 전에는 영웅 ID를 대문자로 바꿔 써서 모든 언어에서 'GENGHIS_KHAN ONLY'처럼 밑줄까지 보였다(2026-12-21).
-## 별칭(hero.<id>.name)이 아니라 실제 인물 이름(hero.<id>.figure)을 쓴다. 별칭은 독일어 등에서
-## 이 칸(288px)을 글자 크기 하한(FS_SMALL)으로도 넘는다. tests/test_shop_labels.gd가 13개 언어 폭을 잰다.
+## 실존 인물의 이름은 쓰지 않고 별칭(hero.<id>.name)을 쓴다(2026-12-27 사용자 결정).
+## tests/test_shop_labels.gd가 13개 언어 폭을 잰다.
 static func hero_only_text(hero_id: String) -> String:
 	var fmt := String(TranslationServer.translate("ui.shop.hero_only"))
-	var who := String(TranslationServer.translate("hero.%s.figure" % hero_id))
+	var who := String(TranslationServer.translate("hero.%s.name" % hero_id))
 	return "— " + (fmt % who) + " —"
+
+
+static func hero_only_width(lbl: Label) -> float:
+	return lbl.get_theme_font("font").get_string_size(lbl.text, HORIZONTAL_ALIGNMENT_LEFT, -1, lbl.get_theme_font_size("font_size")).x
 
 
 func _hero_color(hero_id: String) -> Color:

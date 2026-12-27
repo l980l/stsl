@@ -67,6 +67,6 @@ for suite in "$@"; do
   if [[ -n "${return_app_id:-}" ]]; then return_focus "$godot_pid" & fi
   wait "$godot_pid"
   tail -5 "$artifact_dir/$suite.log"
-  if rg -q 'SCRIPT ERROR:|^ERROR:' "$artifact_dir/$suite.log"; then exit 2; fi
+  if grep -Eq 'SCRIPT ERROR:|^ERROR:' "$artifact_dir/$suite.log"; then exit 2; fi
 done
 printf 'Reports: %s\n' "$artifact_dir"

@@ -198,6 +198,7 @@ signal enemy_damaged(enemy_index: int, amount: int, damage_type: String, is_crit
 signal hero_damaged(hero_id: String, amount: int, damage_type: String, is_crit: bool)
 signal hero_block_gained(hero_id: String, amount: int)
 signal status_applied(target: String, status_type: String, stacks: int)
+var status_dropping := false  # 쓰거나 지워서 줄어든 값을 알리는 중. 화면은 이때 버프·디버프 동작을 하지 않는다
 signal morale_changed(hero_id: String, new_value: int)
 signal active_powers_changed()
 signal enemy_counter_changed(enemy_index: int)
@@ -396,6 +397,32 @@ func _effect_stage_delay(card: Resource, effect: Resource, target_enemy_index: i
 		if _effect_vfx_group(e) == g:
 			return _effect_vfx_impact_delay(e, target_enemy_index)
 	return _effect_vfx_impact_delay(effect, target_enemy_index)
+
+# 한 카드에 연출이 여럿이면 화면은 0.25초 간격으로 차례로 띄운다. 이 효과의 연출이 뜨기까지의 시간.
+const VFX_STEP_DELAY := 0.25
+func _effect_stage_start(card: Resource, effect: Resource) -> float:
+	var groups := _shown_vfx_groups(card)
+	var mine := _effect_vfx_group(effect)
+	if mine == "debuff" and _card_has_damage(card):
+		mine = "attack"
+	return maxi(0, groups.find(mine)) * VFX_STEP_DELAY
+
+# 화면에 실제로 뜨는 연출 그룹을 뜨는 순서대로 — battle_scene._on_card_vfx_start 와 맞춘다.
+func _shown_vfx_groups(card: Resource) -> Array[String]:
+	var groups: Array[String] = []
+	for e in card.effects:
+		var g := _effect_vfx_group(e)
+		if g == "none" or groups.has(g) or (g == "debuff" and groups.has("attack")):
+			continue
+		if e.damage_type == "":
+			match e.effect_type:
+				EffectRes.EffectType.APPLY_STATUS:
+					if g == "debuff" and not e.status_type in ["weak", "vulnerable", "charm", "enthrall", "poison", "taunt"]:
+						continue
+				EffectRes.EffectType.HEAL_PER_DEAD_ALLY, EffectRes.EffectType.BLOCK_ALL, EffectRes.EffectType.FORMATION_BLOCK, EffectRes.EffectType.COUNTER_BLOCK, EffectRes.EffectType.BLOCK_PER_CARDS_PLAYED, EffectRes.EffectType.MORALE_TO_BLOCK:
+					continue
+		groups.append(g)
+	return groups
 
 # 차지 중 카드의 예측 데미지 — UI 가 사망 예정 적을 즉시 dim/비활성화 + 추가 ATTACK 거부
 signal pending_damage_changed(enemy_index: int)
@@ -665,19 +692,23 @@ func is_enemy_doomed(idx: int) -> bool:
 
 # fx 의 screen_effect 시그널(=실제 임팩트 시점) 까지 대기.
 # fx 가 emit 안 하는 경우(예: 비공격 즉발) fallback_timeout 후 진행.
-func _await_vfx_impact(fallback_timeout: float) -> void:
+# ignore_before 초 안에 온 신호는 같은 카드의 다른 연출이 먼저 터진 것이므로 넘긴다.
+func _await_vfx_impact(fallback_timeout: float, ignore_before: float = 0.0) -> void:
 	# 단위 테스트에서는 BattleManager가 SceneTree 밖에 있으므로 즉시 완료한다.
 	if not is_inside_tree() or fallback_timeout <= 0.0:
 		return
 	var done := [false]
+	var early := [ignore_before > 0.0]
 	var on_resolve := func() -> void:
-		if not done[0]:
+		if not early[0]:
 			done[0] = true
-	vfx_impact_resolved.connect(on_resolve, CONNECT_ONE_SHOT)
-	get_tree().create_timer(fallback_timeout).timeout.connect(on_resolve)
+	vfx_impact_resolved.connect(on_resolve)
+	if early[0]:
+		get_tree().create_timer(ignore_before).timeout.connect(func() -> void: early[0] = false)
+	get_tree().create_timer(fallback_timeout).timeout.connect(func() -> void: done[0] = true)
 	while not done[0]:
 		await get_tree().process_frame
-	# 시그널 한 번 더 오면 무시 — connect 가 ONE_SHOT 이라 자동 disconnect
+	vfx_impact_resolved.disconnect(on_resolve)
 
 # 시너지 추가 효과 VFX 임팩트까지 대기 — 추가 데미지/상태이상 폰트를 빔 명중 시점에 동기화.
 # 테스트 환경(_vfx_speed_mul()==0)에서는 0 → await 스킵 → 동기 즉시 적용.
@@ -1567,12 +1598,17 @@ func _use_turn_effect(owner_id: String, key: String) -> bool:
 	_turn_effect_uses[owner_id][key] = true
 	return true
 
+func _emit_status_drop(target: String, key: String, left: int) -> void:
+	status_dropping = true
+	status_applied.emit(target, key, left)
+	status_dropping = false
+
 func _spend_hero_resource(owner_id: String, key: String, cap: int) -> int:
 	if not _hero_status.has(owner_id):
 		_hero_status[owner_id] = {}
 	var spent: int = mini(_hero_status[owner_id].get(key, 0), cap)
 	_hero_status[owner_id][key] = _hero_status[owner_id].get(key, 0) - spent
-	status_applied.emit(owner_id, key, _hero_status[owner_id][key])
+	_emit_status_drop(owner_id, key, _hero_status[owner_id][key])
 	if key == "morale":
 		morale_changed.emit(owner_id, _hero_status[owner_id][key])
 		if spent > 0:
@@ -2368,9 +2404,16 @@ func _apply_card_effects(card: Resource, target_enemy_index: int, target_hero_id
 	# 효과를 impact delay 오름차순(동일 delay 는 원래 순서 유지)으로 정렬 후, 각 효과 적용 직전
 	# 자기 VFX 그룹 impact 까지 대기. ATTACK 카드는 모든 효과가 같은 delay → 한 번에 적용 (기존 동작).
 	# 테스트 환경(_vfx_speed_mul()==0)에서는 모든 delay 0 → 대기 없이 즉시 일괄 적용.
+	# 화면의 연출은 속도 설정과 상관없이 같은 빠르기로 뜬다. 그래서 설정을 곱하지 않은 시간으로 기다린다.
+	var _mul := _vfx_speed_mul()
+	var _several := _shown_vfx_groups(card).size() > 1
+	var _clock: SceneTreeTimer = get_tree().create_timer(60.0) if _mul > 0.0 else null
 	var _ordered: Array = []
 	for _oi in range(card.effects.size()):
-		_ordered.append([_effect_stage_delay(card, card.effects[_oi], target_enemy_index), _oi, card.effects[_oi]])
+		var _sd: float = _effect_stage_delay(card, card.effects[_oi], target_enemy_index)
+		if _sd > 0.0:
+			_sd = _sd / _mul + _effect_stage_start(card, card.effects[_oi])
+		_ordered.append([_sd, _oi, card.effects[_oi]])
 	# Effects resolve in authored order; VFX timing must not reorder sacrifice/payoff.
 	_kills_this_card = 0
 	_enthralls_this_card = 0
@@ -2402,7 +2445,10 @@ func _apply_card_effects(card: Resource, target_enemy_index: int, target_hero_id
 			# 이 효과 VFX 그룹의 impact 까지 대기 (다음 vfx_impact_resolved 신호 = 이 그룹 빔).
 			_mech_source_hint = _prev_hint
 			_mech_card_ctx = _prev_card
-			await _await_vfx_impact((_stage_d - _stage_elapsed) + 0.5)
+			var _left: float = _stage_d - (60.0 - _clock.time_left)
+			if _left > 0.0:
+				# 연출이 여럿이면 제 차례보다 이른 신호는 다른 연출의 것이다.
+				await _await_vfx_impact(_left + 0.5, _left - 0.1 if _several else 0.0)
 			_stage_elapsed = _stage_d
 			if not is_battle_active:
 				if not _pending_cleared:
@@ -3685,7 +3731,7 @@ func _run_one_enemy_turn(i: int, legacy: bool = false) -> void:
 	var _acted: bool = false  # 자기 행동을 했는가 (기절·반함으로 넘긴 차례는 아니다)
 	if enthrall > 0:
 		_enemy_status[i]["enthrall"] = enthrall - 1
-		status_applied.emit("enemy_%d" % i, "enthrall", _enemy_status[i]["enthrall"])
+		_emit_status_drop("enemy_%d" % i, "enthrall", _enemy_status[i]["enthrall"])
 		var other_targets: Array = []
 		for j in range(_enemies.size()):
 			if j != i and _enemy_alive[j]:
@@ -3707,7 +3753,7 @@ func _run_one_enemy_turn(i: int, legacy: bool = false) -> void:
 		# 스턴 — 이번 turn skip + stun -1. intent advance 도 차단.
 		_enemy_status[i]["stun"] = max(0, _enemy_status[i]["stun"] - 1)
 		var _new_stun: int = _enemy_status[i]["stun"]
-		status_applied.emit("enemy_%d" % i, "stun", _new_stun)
+		_emit_status_drop("enemy_%d" % i, "stun", _new_stun)
 		# STUN popup 페이드 시간만큼 대기 (남은 스턴이 있을 때만 popup 표시됨)
 		if _new_stun > 0:
 			await get_tree().create_timer(0.9).timeout
@@ -4153,7 +4199,7 @@ func _dispel_hero_key(hero_id: String, key: String, amount: int = 0) -> void:
 		return
 	var left: int = maxi(0, int(_hero_status[hero_id][key]) - amount) if amount > 0 else 0
 	_hero_status[hero_id][key] = left
-	status_applied.emit(hero_id, key, left)
+	_emit_status_drop(hero_id, key, left)
 
 # 엘리트 자기 정화 — 독·약화/취약·표식처럼 영웅이 쌓은 적 상태를 지운다.
 func _cleanse_enemy(enemy_index: int, keys: Array) -> void:

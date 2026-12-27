@@ -263,7 +263,7 @@ static func _flanking() -> Resource:
 	c.effects = [ea, eb]; return c
 
 static func _genghis_fury() -> Resource:
-	# [Chaos] 징기스의 분노 — RARE, 1코, ATTACK EXHAUST: DMG 120 ALL blunt
+	# [Chaos] 정복자의 분노 — RARE, 1코, ATTACK EXHAUST: DMG 120 ALL blunt
 	var c := CardRes.new()
 	c.card_name = "card.genghis_khan.genghis_fury.name"; c.owner_id = "genghis_khan"
 	c.cost = 1; c.card_type = CardRes.CardType.ATTACK
