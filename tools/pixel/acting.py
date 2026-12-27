@@ -5,7 +5,7 @@ from skeleton import DOT, Puppet, ang, near
 
 R, D = 150, 95  # 창: 발밑에서 옆·위로 R, 아래로 D 점
 ROWS = {  # 초당 프레임, 반복, 박자
-    "idle": (7, True, [1] * 8), "attack": (14, False, [1, 3, 1, 3, 2, 1, 1]), "cast": (10, False, [1, 2, 2, 3, 1, 1]), "hurt": (14, False, [2, 2, 2, 1]),
+    "idle": (7, True, [1] * 8), "attack": (14, False, [1, 1, 1, 4, 2, 1, 1]), "cast": (10, False, [1, 2, 2, 3, 1, 1]), "hurt": (14, False, [2, 2, 2, 1]),
     "death": (11, False, [2, 2, 2, 1, 1, 1, 1, 1]), "buff": (12, False, [2, 1, 4, 2, 1, 1]), "debuff": (12, False, [1, 1, 1, 2, 4, 2]),
 }
 
@@ -155,6 +155,8 @@ def act(im, s, d, k, canvas, kind="human"):
             frames = []
             for i, q in enumerate(qs):
                 idx = d.frame(puppet.draw(q, size, at))
+                if (idx[0] >= 0).any() or (idx[-1] >= 0).any() or (idx[:, 0] >= 0).any() or (idx[:, -1] >= 0).any():
+                    raise SystemExit(f"{name} {i}번째 프레임이 창 밖으로 잘린다: 그 뼈의 swing 을 줄인다")
                 on = np.where((idx >= 0).any(1))[0]
                 base = R + 70
                 if abs(q["tilt"]) > 20 or on.max() >= base + s.get("under", 3):  # 누운 몸은 땅에 닿게 옮긴다
