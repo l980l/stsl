@@ -82,7 +82,7 @@ def human(im, p, face, o):
 
 
 def skeleton(name, im):
-    """뼈대. 없으면 None (예전처럼 몸 전체만 움직인다)"""
+    """뼈대. 관절을 못 찾으면 멈춘다: bones/ 에 그 캐릭터의 뼈를 직접 적는다"""
     from bones import BONES
     o = dict(BONES.get(name, {}))
     data = json.loads((HERE / "joints.json").read_text()).get(name, {})
@@ -93,7 +93,7 @@ def skeleton(name, im):
     else:
         s = human(im, {**({} if o.get("only") else data.get("human", {})), **{k: [*v, 1] for k, v in o.get("at", {}).items()}}, data.get("face"), o)
         if s is None:
-            return None
+            raise SystemExit(f"{name}: 관절이 없다. tools/pixel/bones/ 에 뼈를 적는다")
         s.update({k: v for k, v in o.items() if k not in ("at", "each", "robe", "thick", "eyes", "add", "drop", "only", "hold")})
         s["bones"] = [b for b in s["bones"] if b["name"] not in o.get("drop", ())] + o.get("add", [])
     for b in s["bones"]:

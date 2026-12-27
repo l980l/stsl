@@ -198,6 +198,7 @@ signal enemy_damaged(enemy_index: int, amount: int, damage_type: String, is_crit
 signal hero_damaged(hero_id: String, amount: int, damage_type: String, is_crit: bool)
 signal hero_block_gained(hero_id: String, amount: int)
 signal status_applied(target: String, status_type: String, stacks: int)
+var status_dropping := false  # 쓰거나 지워서 줄어든 값을 알리는 중. 화면은 이때 버프·디버프 동작을 하지 않는다
 signal morale_changed(hero_id: String, new_value: int)
 signal active_powers_changed()
 signal enemy_counter_changed(enemy_index: int)
@@ -1567,12 +1568,17 @@ func _use_turn_effect(owner_id: String, key: String) -> bool:
 	_turn_effect_uses[owner_id][key] = true
 	return true
 
+func _emit_status_drop(target: String, key: String, left: int) -> void:
+	status_dropping = true
+	status_applied.emit(target, key, left)
+	status_dropping = false
+
 func _spend_hero_resource(owner_id: String, key: String, cap: int) -> int:
 	if not _hero_status.has(owner_id):
 		_hero_status[owner_id] = {}
 	var spent: int = mini(_hero_status[owner_id].get(key, 0), cap)
 	_hero_status[owner_id][key] = _hero_status[owner_id].get(key, 0) - spent
-	status_applied.emit(owner_id, key, _hero_status[owner_id][key])
+	_emit_status_drop(owner_id, key, _hero_status[owner_id][key])
 	if key == "morale":
 		morale_changed.emit(owner_id, _hero_status[owner_id][key])
 		if spent > 0:
@@ -3685,7 +3691,7 @@ func _run_one_enemy_turn(i: int, legacy: bool = false) -> void:
 	var _acted: bool = false  # 자기 행동을 했는가 (기절·반함으로 넘긴 차례는 아니다)
 	if enthrall > 0:
 		_enemy_status[i]["enthrall"] = enthrall - 1
-		status_applied.emit("enemy_%d" % i, "enthrall", _enemy_status[i]["enthrall"])
+		_emit_status_drop("enemy_%d" % i, "enthrall", _enemy_status[i]["enthrall"])
 		var other_targets: Array = []
 		for j in range(_enemies.size()):
 			if j != i and _enemy_alive[j]:
@@ -3707,7 +3713,7 @@ func _run_one_enemy_turn(i: int, legacy: bool = false) -> void:
 		# 스턴 — 이번 turn skip + stun -1. intent advance 도 차단.
 		_enemy_status[i]["stun"] = max(0, _enemy_status[i]["stun"] - 1)
 		var _new_stun: int = _enemy_status[i]["stun"]
-		status_applied.emit("enemy_%d" % i, "stun", _new_stun)
+		_emit_status_drop("enemy_%d" % i, "stun", _new_stun)
 		# STUN popup 페이드 시간만큼 대기 (남은 스턴이 있을 때만 popup 표시됨)
 		if _new_stun > 0:
 			await get_tree().create_timer(0.9).timeout
@@ -4153,7 +4159,7 @@ func _dispel_hero_key(hero_id: String, key: String, amount: int = 0) -> void:
 		return
 	var left: int = maxi(0, int(_hero_status[hero_id][key]) - amount) if amount > 0 else 0
 	_hero_status[hero_id][key] = left
-	status_applied.emit(hero_id, key, left)
+	_emit_status_drop(hero_id, key, left)
 
 # 엘리트 자기 정화 — 독·약화/취약·표식처럼 영웅이 쌓은 적 상태를 지운다.
 func _cleanse_enemy(enemy_index: int, keys: Array) -> void:

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """원본 일러스트를 도트 그림으로 바꿔 게임이 읽는 파일로 뽑는다. 새로 그리지 않으므로 비율·옷·자세가 원본과 같다.
 
-  python3 tools/pixel/build.py                전부 (Pillow, numpy 필요)
+  python3 tools/pixel/build.py                전부 (Pillow, numpy, scipy 필요)
   python3 tools/pixel/build.py 이름 …         그 캐릭터만. pixel_sheets.gd 는 그대로 두고 meta/ 만 고친다
   python3 tools/pixel/build.py --cut [이름 …] 배경 지우기부터 다시 (맥 전용, cut.swift)
   python3 tools/pixel/build.py --table        meta/ 를 모아 pixel_sheets.gd 만 다시 쓴다

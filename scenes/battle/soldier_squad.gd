@@ -61,10 +61,13 @@ func _soldier(hero_id: String, index: int, at_slots := false) -> Node2D:
 	squad[index] = s
 	return s
 
-func fire(hero_id: String, index: int, aim: float, begin: Callable) -> void:
+# 이 발을 쏘기까지 걸리는 시간(초)을 돌려준다. 앞에 밀린 발이 있으면 길다.
+func fire(hero_id: String, index: int, aim: float, begin: Callable) -> float:
 	var s := _soldier(hero_id, index)
-	if s != null:
-		s.fire(begin.bind(s), aim, index * _STAGGER if _all_at_once(hero_id) else 0.0)
+	if s == null:
+		return 0.0
+	s.fire(begin.bind(s), aim, index * _STAGGER if _all_at_once(hero_id) else 0.0)
+	return s.busy_until - s.clock
 
 # 같은 프레임에 여럿이 쏘면 일제 사격 카드다.
 var _last_fire := {}

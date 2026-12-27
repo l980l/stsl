@@ -4799,11 +4799,12 @@ const _SHARED_TOKEN_GRID_AREA_IDX := 1  # SummonArea2 (중앙) 공유
 # 토큰 공격 피격 피드백 핸드오프 슬롯 — _on_token_attack_fired 가 dict 를 넣고
 # 직후 _on_enemy_damaged 가 데미지 정보를 채운 뒤 비운다. VFX 명중 콜백이 그 dict 를 읽는다.
 var _token_hit_slot = null
+var _token_hit_wait := _SHOT_TIMEOUT  # 그 발을 늦어도 언제까지 기다릴지 (앞에 밀린 발이 있으면 길다)
 
 # 적 번호 → 아직 맞지 않은 발들. 피해 계산은 쏘는 순간 끝나므로, 그 적의 체력 막대와 쓰러지는 연출은 마지막 발이 맞을 때까지 늦춘다.
 var _shots_flying: Dictionary = {}
 var _held_deaths: Dictionary = {}  # 적 번호 → 미뤄 둔 사망 연출
-const _SHOT_TIMEOUT := 6.0  # 병사가 사라지는 등으로 명중 신호가 오지 않을 때
+const _SHOT_TIMEOUT := 6.0  # 병사가 사라지는 등으로 명중 신호가 오지 않을 때, 쏠 차례가 지나고 기다리는 시간
 
 func _land_shot(info: Dictionary) -> void:
 	var index: int = info["index"]
@@ -4850,7 +4851,7 @@ func _on_token_attack_fired(hero_id: String, token_index: int, enemy_index: int)
 	var hit_info: Dictionary = {}
 	_token_hit_slot = hit_info
 	var aim_time: float = token_vfx.DRAW_TIME if "DRAW_TIME" in token_vfx else 0.0  # 포탄은 조준선 없이 바로 난다
-	_soldiers.fire(hero_id, token_index, aim_time, func(soldier: Node2D) -> void:
+	_token_hit_wait = _SHOT_TIMEOUT + _soldiers.fire(hero_id, token_index, aim_time, func(soldier: Node2D) -> void:
 		var muzzle: Vector2 = soldier.muzzle()
 		if token_vfx == _VFX_EXPLOSION_BLAST:
 			_soldiers.cannon_blast(muzzle)
@@ -4891,7 +4892,7 @@ func _on_enemy_damaged(index: int, amount: int, dtype: String = "", is_crit: boo
 		var info: Dictionary = _token_hit_slot
 		_token_hit_slot = null
 		_shots_flying.get_or_add(index, []).append(info)
-		get_tree().create_timer(_SHOT_TIMEOUT).timeout.connect(_land_shot.bind(info))
+		get_tree().create_timer(_token_hit_wait).timeout.connect(_land_shot.bind(info))
 		_update_enemy_ui(index)
 		return
 	_update_enemy_ui(index)
@@ -6044,7 +6045,7 @@ func _on_status_applied(target: String, status_type: String, _stacks: int) -> vo
 	var flash_color: Color = Color.WHITE
 	if _STATUS_POPUP_INFO.has(status_type):
 		flash_color = _STATUS_POPUP_INFO[status_type][1]
-	if _stacks > 0 and _STATUS_MOTION.has(status_type):
+	if _stacks > 0 and _STATUS_MOTION.has(status_type) and not BattleManager.status_dropping:
 		var body: Node2D = _hero_char_nodes.get(target)
 		if target.begins_with("enemy_"):
 			var at := target.substr(6).to_int()

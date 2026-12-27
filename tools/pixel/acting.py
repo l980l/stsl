@@ -114,16 +114,12 @@ class Actor:
             P(body=-14, squat=18, hipx=-18, x=-28, head=-4, arms=(add(16, -20), add(-24, -16)), wing=18, tail=12, spine=-28, cloth=8, limb=-10, jaw=14, face="pain", legs=(12, -12), ph=1),
             P(body=4, squat=16, hipx=-8, x=-14, head=12, arms=(add(4, -10), add(-8, -8)), wing=6, spine=-10, jaw=4, face="pain", legs=(4, -6), ph=2),
             P(body=1, squat=5, x=-4, head=4, arms=(add(0, -3), add(-2, 0)), spine=-3, ph=3)]
-        death = self.s.get("die", "fall")
         first = [
             P(body=-18, squat=12, hipx=-18, x=-20, head=-20, arms=(add(30, -36), add(-40, -20)), wing=30, tail=20, spine=-34, limb=-20, cloth=14, jaw=26, face="pain", legs=(12, -12), ph=0),
             P(body=12, squat=70, hipx=-6, x=-14, head=18, arms=((4, 12, .8), (12, 24, .8)), wing=-10, tail=-14, spine=10, limb=16, jaw=8, face="pain", legs=(6, -14), ph=1, live=.6),
             P(body=20, squat=120, hipx=0, x=-10, head=30, arms=((8, 2, .9), (20, 6, .9)), wing=-24, tail=-24, spine=30, limb=26, jaw=4, face="shut", legs=(8, -24), ph=2, live=.4)]
-        if death == "fall":
-            lie = [(-38, .5), (-72, .8), (-92, 1), (-88, .95), (-91, 1)]
-            rest = [P(tilt=a, limp=True, body=-6 * (1 - w), head=-12 + 8 * w, x=250 * w, arms=(add(26 - 14 * w, 8), add(-30 + 12 * w, -10)), wing=-20, tail=-10, limb=12, cloth=6, face="shut", live=0) for a, w in lie]
-        else:  # 주저앉아 무너진다
-            rest = [P(body=22 + 14 * w, squat=120 + 90 * w, x=-8, head=32 + 14 * w, arms=((10, 4), (24, 10)), wing=-24 - 18 * w, tail=-24, limb=26 + 20 * w, spine=40 + 60 * w, jaw=6, face="shut", live=0) for w in (.35, .7, 1, .94, 1)]
+        lie = [(-38, .5), (-72, .8), (-92, 1), (-88, .95), (-91, 1)]
+        rest = [P(tilt=a, limp=True, body=-6 * (1 - w), head=-12 + 8 * w, x=250 * w, arms=(add(26 - 14 * w, 8), add(-30 + 12 * w, -10)), wing=-20, tail=-10, limb=12, cloth=6, face="shut", live=0) for a, w in lie]
         buff = [
             P(body=8, squat=34, head=12, arms=(add(10, 14), add(-10, 14)), spine=-12, wing=-14, limb=10, face="shut", ph=0),
             P(body=-4, squat=0, y=10, head=-4, arms=((120, 165), (115, 160)), wing=22, spine=-10, cloth=8, limb=-10, face="shout", ph=1),

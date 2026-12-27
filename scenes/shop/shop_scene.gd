@@ -348,19 +348,22 @@ func _build_relic_section() -> void:
 			bound_lbl.text    = hero_only_text(relic.owner_hero_id)
 			bound_lbl.modulate = Color(hero_col.r, hero_col.g, hero_col.b, 0.85)
 			bound_lbl.add_theme_font_size_override("font_size", SacredTheme.FS_SMALL)
-			bound_lbl.position = Vector2(100, 44)
-			bound_lbl.size     = Vector2(288, 18)
+			bound_lbl.position = Vector2(100, 40)
+			bound_lbl.name     = "OwnerTag"
+			# 별칭이 긴 언어(독일어·프랑스어 등)에서는 두 줄로 놓고 설명을 그만큼 내린다. 먼저 줄바꿈을 켜야 칸이 글자 폭만큼 늘어나지 않는다
+			bound_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			bound_lbl.max_lines_visible = 2
 			panel.add_child(bound_lbl)
-			# 별칭이 긴 언어(독일어·프랑스어 등)에서는 두 줄로 놓고 설명을 그만큼 내린다
 			if hero_only_width(bound_lbl) > 288.0:
-				bound_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-				bound_lbl.max_lines_visible = 2
-				desc_top += 18.0
+				bound_lbl.position.y = 36.0
+				desc_top = bound_lbl.position.y + 2.0 * bound_lbl.get_line_height()
+			bound_lbl.size = Vector2(288, desc_top - bound_lbl.position.y)
 
 		# 설명
 		var desc_box := Control.new()
+		desc_box.name               = "Desc"
 		desc_box.position           = Vector2(100, desc_top)
-		desc_box.size               = Vector2(288, 134.0 - desc_top)
+		desc_box.size               = Vector2(288, 140.0 - desc_top)
 		desc_box.custom_minimum_size= desc_box.size
 		desc_box.clip_children      = Control.CLIP_CHILDREN_AND_DRAW
 		desc_box.mouse_filter       = Control.MOUSE_FILTER_IGNORE
