@@ -195,13 +195,13 @@ func _test_localized_rule() -> void:
 	for locale in ["ko", "en", "fr", "it", "es", "ja", "el", "zh", "zh_TW", "ru", "pt", "pl", "de"]:
 		TranslationServer.set_locale(locale)
 		var tooltip := tr("keyword.block.lifetime")
-		var tutorial := tr("tutorial.basics.s2_block")
+		var tutorial := tr("tutorial.first_battle.blocked")
 		_check(tooltip != "keyword.block.lifetime" and not tooltip.is_empty(), "block lifetime tooltip translated " + locale)
-		_check(tutorial != "tutorial.basics.s2_block" and not tutorial.is_empty(), "block tutorial translated " + locale)
+		_check(tutorial != "tutorial.first_battle.blocked" and not tutorial.is_empty(), "block tutorial translated " + locale)
 		if locale == "ko":
-			_check(tooltip.contains("사라집니다") and tutorial.contains("연타") and not tutorial.contains("누적·유지"), "Korean imported text describes new expiry")
+			_check(tooltip.contains("사라집니다") and tutorial.contains("공격을 받은 뒤 사라") and not tutorial.contains("누적·유지"), "Korean imported text describes new expiry")
 		elif locale == "en":
-			_check(tooltip.contains("expires") and tutorial.contains("all hits") and not tutorial.contains("until consumed"), "English imported text describes new expiry")
+			_check(tooltip.contains("expires") and tutorial.contains("fades after the attack") and not tutorial.contains("until consumed"), "English imported text describes new expiry")
 	TranslationServer.set_locale(original)
 
 func _write_report() -> void:

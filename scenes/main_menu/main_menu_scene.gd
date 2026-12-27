@@ -7,6 +7,7 @@ const PixelSprite := preload("res://characters/pixel_sprite.gd")
 const PixelBackdrop := preload("res://scenes/components/pixel_backdrop.gd")
 const CreditsOverlay := preload("res://scenes/ui/credits_overlay.gd")
 const CodexOverlayScene := preload("res://scenes/ui/codex_scene.tscn")
+const Lessons := preload("res://scenes/tutorial/lessons.gd")
 const ConfirmPopup := preload("res://scenes/ui/confirm_popup.gd")
 # 그리스어에서는 SacredTheme이 그리스어 고정폭 글꼴로 바꿔 준다(라틴 글꼴은 π만 가져 섞인다).
 var _mono_font: Font = SacredTheme.font_for_file("SpaceMono-Regular.ttf")
@@ -273,7 +274,7 @@ func _offer_tutorial() -> void:
 	if ProgressManager.run_count == 0 and ProgressManager.tutorial_completed.is_empty():
 		ConfirmPopup.open(self, tr("ui.main_menu.tutorial_offer.message"),
 			[tr("ui.main_menu.tutorial_offer.skip"), _go_chapter_select],
-			[tr("tutorial.menu.entry"), _on_tutorial])
+			[tr("tutorial.menu.entry"), GameManager.start_tutorial.bind(Lessons.ORDER[0])])
 	else:
 		_go_chapter_select()
 

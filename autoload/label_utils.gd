@@ -3,6 +3,24 @@
 class_name LabelUtils
 extends RefCounted
 
+# 한국어는 낱말 가운데에서도 줄이 바뀐다. 띄어쓰기에서만 바뀌도록 미리 줄을 나눠 준다.
+# 다른 언어는 그대로 돌려준다. *강조 표시*는 폭에 넣지 않는다.
+static func keep_words(text: String, font: Font, px: int, width: float) -> String:
+	if TranslationServer.get_locale() != "ko":
+		return text
+	var out: PackedStringArray = []
+	for para in text.split("\n"):
+		var line := ""
+		for word in para.split(" "):
+			var longer := word if line == "" else line + " " + word
+			if line != "" and font.get_string_size(longer.replace("*", ""), HORIZONTAL_ALIGNMENT_LEFT, -1, px).x > width:
+				out.append(line)
+				line = word
+			else:
+				line = longer
+		out.append(line)
+	return "\n".join(out)
+
 # Control 의 폰트를 영역에 맞게 자동 축소.
 # - Label + autowrap 있음 → 세로 초과 시 축소 (줄바꿈 발생, width 고정)
 # - Label autowrap 없음 / Button / 기타 Control → 가로 초과 시 축소 (1줄 유지)
