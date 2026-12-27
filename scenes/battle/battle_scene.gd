@@ -1265,12 +1265,31 @@ func _show_center_toast(text: String, color: Color, icon_tex: Texture2D, icon_gr
 	sig_lbl.set_meta("dot_color", Color.WHITE)
 	BattleDots.attach_text(sig_lbl)
 	_ui_add(toast)  # 화면 가운데 알림 — 영웅 확대 때 밀리지 않게 UI 층에
+	_stack_toast(toast)
 	var tw := create_tween()
 	tw.tween_property(toast, "modulate:a", 1.0, 0.225)
 	tw.tween_interval(1.5)
 	tw.tween_property(toast, "modulate:a", 0.0, 0.525)
 	tw.tween_callback(toast.queue_free)
 	return toast
+
+# 가운데 알림끼리 겹치지 않게, 떠 있는 알림을 피해 가장 위의 빈자리에 놓는다. head = 알림 위로 튀어나온 그림의 높이.
+func _stack_toast(toast: Control, head: float = 0.0) -> void:
+	toast.size.y = maxf(toast.size.y, toast.get_combined_minimum_size().y)  # 줄이 늘어난 글은 놓기 전에 높이를 맞춘다
+	var y: float = TOAST_Y
+	var moved := true
+	while moved:
+		moved = false
+		for other: Control in get_tree().get_nodes_in_group("center_toast"):
+			if other.is_queued_for_deletion():
+				continue
+			var bottom: float = other.position.y + other.size.y
+			if y - head < bottom and y + toast.size.y > other.position.y - float(other.get_meta("toast_head")):
+				y = bottom + head
+				moved = true
+	toast.position.y = y
+	toast.set_meta("toast_head", head)
+	toast.add_to_group("center_toast")
 
 # ── 몬스터 장치 표시 (형식: resources/enemies/mechanics/README.md) ──
 
@@ -1284,10 +1303,7 @@ func _on_mech_changed(target: String) -> void:
 
 func _on_mech_toast(_enemy_index: int, text_key: String, args: Array, icon: String) -> void:
 	var color := Color(1.0, 0.85, 0.3)
-	var toast := _show_center_toast(_trf(text_key, args), color, _mech_icon(icon), [color.lightened(0.22), color.darkened(0.45)])
-	# 같은 순간에 여러 장치가 알리면 겹치지 않게 아래로 쌓는다.
-	toast.position.y += 52.0 * get_tree().get_nodes_in_group("mech_toast").size()
-	toast.add_to_group("mech_toast")
+	_show_center_toast(_trf(text_key, args), color, _mech_icon(icon), [color.lightened(0.22), color.darkened(0.45)]).add_to_group("mech_toast")
 
 # "status:vulnerable" / "intent:warning" / "signature:hubris" / "ui:clock" → 기존 아이콘. 빈 글자면 null.
 func _mech_icon(spec: String) -> Texture2D:
@@ -1376,6 +1392,7 @@ func _on_cards_exhausted_by_enemy(card_names: Array) -> void:
 		toast.add_child(mark)
 	BattleDots.attach_text(toast)
 	_ui_add(toast)  # 화면 가운데 알림 — 영웅 확대 때 밀리지 않게 UI 층에
+	_stack_toast(toast, 30.0 if PixelSprite.enabled else 0.0)
 	var tw := create_tween()
 	tw.tween_property(toast, "modulate:a", 1.0, 0.225)
 	tw.tween_interval(3.0)
@@ -3557,6 +3574,7 @@ func _on_hero_turn_skipped(hero_id: String) -> void:
 	toast.size = Vector2(500, 50)
 	BattleDots.attach_text(toast)
 	_ui_add(toast)  # 화면 가운데 알림 — 영웅 확대 때 밀리지 않게 UI 층에
+	_stack_toast(toast)
 	var tw := create_tween()
 	tw.tween_property(toast, "modulate:a", 1.0, 0.225)
 	tw.tween_interval(1.2)
@@ -5106,6 +5124,9 @@ func _apply_enemy_sidebar_to_entry(entry: Dictionary, slot_idx: int) -> void:
 		var sb_self: Vector2 = _screen_to_self(sb_screen)
 		node.position = base_pos.lerp(sb_self, t)
 		node.scale = scale_now
+		if key == "status_box":  # 목록으로 가지 않고 화면에 남은 적도 영웅 확대 때 긴 상태 줄이 오른쪽 밖으로 나간다
+			var edge: float = _screen_to_self(Vector2(WINDOW_W - SIDEBAR_EDGE_PAD, 0.0)).x
+			node.position.x = minf(node.position.x, edge - node.get_combined_minimum_size().x * scale_now.x)
 
 func _start_enemy_sidebar_transition(target_t_global: float) -> void:
 	if _enemy_sidebar_tween != null:

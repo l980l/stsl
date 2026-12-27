@@ -33,7 +33,7 @@ static func enemy_turn_start(bm: Object, me: int, _ev: Dictionary) -> void:
 	while state["phase_seen"] < bm._enemy_phase[me]:
 		state["phase_seen"] += 1
 		for _i in range(params["n_heads"]):
-			var head: Resource = load(HEADS).call("hydra_head", null)
+			var head: Resource = load(HEADS).call("hydra_head", bm.get_enemy(me).character_scene)
 			EliteCounters.fit_summon(bm.get_enemy(me), head)
 			if bm.mech_spawn(head) >= 0:
 				bm.mech_toast.emit(me, "mech.hydra_regrow.toast_head", [], "intent:summon")

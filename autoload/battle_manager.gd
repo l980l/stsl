@@ -3996,7 +3996,7 @@ func _execute_intent_effects(enemy_index: int, intent: Resource, action_block: D
 					for _i in range(max(1, intent.value)):
 						if _enemies.size() >= MECH_MAX_ENEMIES:
 							break  # 화면 자리가 없다(mech_spawn 과 같은 기준). 남은 마리는 부르지 않는다.
-						var spawned: Resource = module.call(factory_name, null)
+						var spawned: Resource = module.call(factory_name, src.character_scene)  # 장면이 없으면 화면에 회색 상자로 나온다
 						if spawned != null:
 							# 인원 보정을 받은 엘리트의 부하는 같은 비율로 줄여서 들인다.
 							EliteCounters.fit_summon(src, spawned)

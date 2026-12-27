@@ -1,0 +1,24 @@
+extends SceneTree
+var d: RefCounted
+func _initialize() -> void: _run.call_deferred()
+func _run() -> void:
+	d = load("res://tools/video/director.gd").new(self)
+	if not d.start(13): return
+	d.party({"napoleon": ["정찰", "스트라이크", "스트라이크", "디펜드", "디펜드", "경기병 돌격", "일기당천", "카운터"], "cleopatra": ["독침", "독의 향연", "유혹", "디펜드", "스트라이크"]})
+	d.gm._awakening_shown_run = true
+	d.gm._realm_intro_act = 1
+
+	var t := "카드 강화"
+	await d.go("res://scenes/card_upgrade/card_upgrade_scene.tscn")
+	await d.cap("보스를 이기거나, 휴식하거나, 상점에 들러 카드를 *강화*합니다. 마우스를 올리면 강화 전과 후를 비교해 보여 줍니다.", t, Vector2(1070, 730), 720)
+	var nodes: Array = d.scene().find_children("*", "", true, false).filter(func(c: Node) -> bool: return c is Control and c.has_signal("card_clicked") and c.is_visible_in_tree())
+	for c in nodes.slice(0, 5):
+		await d.hover(c)
+		await d.wait(1.5)
+	await d.read()
+	d.cap_off()
+	await d.press(nodes[4])
+	await d.wait_for(d.in_scene.bind("map_scene.tscn"), "지도")
+	await d.wait(0.8)
+	await d.wait(0.6)
+	d.finish()
