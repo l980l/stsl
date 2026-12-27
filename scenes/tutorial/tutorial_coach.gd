@@ -371,7 +371,8 @@ func _enemy_body() -> Rect2:
 	if not is_instance_valid(node) or node.get("pixel") == null:
 		return _rect(battle._enemy_nodes[0]["panel"])
 	var box: Rect2 = node.pixel.box()
-	return (node.get_viewport_transform() * Transform2D(0.0, node.global_position)) * box
+	# get_viewport_transform() 은 창 확대 비율까지 곱해 1920×1080 이 아닌 창에서 어긋난다.
+	return (node.get_canvas_transform() * Transform2D(0.0, node.global_position)) * box
 
 func _drag_path() -> Array:
 	if mode() != "play" or not _shown:
