@@ -51,6 +51,9 @@ func _run() -> void:
 	_test_heal_ally()
 	await _test_chip_width()
 	_test_number_particles()
+	await _test_zoomed_status_row()
+	await _test_toasts()
+	await _test_summon_art()
 	await _test_enemy_list()
 	await create_timer(0.3).timeout
 	print("Monster H: %d passed, %d failed" % [passed, failed])
@@ -96,6 +99,101 @@ func _test_number_particles() -> void:
 	locales.set_locale("en")
 	_same(scene._trf("mech.ferry_toll.lost_tip", [15]), tr("mech.ferry_toll.lost_tip") % [15], "영어는 채우기만 한다")
 	locales.set_locale(before)
+
+# 아래 셋도 _test_chip_width 가 열어 둔 전투 화면(무사시 × 옥황상제)을 그대로 쓴다.
+
+# 영웅을 확대해도 화면에 남는 적의 긴 상태 줄은 화면 오른쪽 밖으로 나가지 않고, 짧은 줄은 제자리다.
+func _test_zoomed_status_row() -> void:
+	var scene: Node = current_scene
+	var entry: Dictionary = scene._enemy_nodes[0]
+	var row: Control = entry["status_box"]
+	var cam: Camera2D = scene._camera
+	var kept := [cam.position, cam.zoom, entry.get("transition_t", 0.0)]
+	scene.set_process(false)
+	entry["transition_t"] = 0.0
+	cam.zoom = scene.CAM_ZOOM_HERO
+	var chips_w: float = row.get_combined_minimum_size().x
+	var base_x: float = entry["base_positions"]["status_box"].x
+	# 줄의 오른쪽 끝이 화면 끝보다 40 밖에 놓이는 카메라 자리
+	cam.position.x = base_x + chips_w - (scene.WINDOW_W * 0.5 + 40.0) / cam.zoom.x
+	scene._apply_enemy_sidebar_to_entry(entry, 0)
+	var right: float = (row.position.x + chips_w * row.scale.x - cam.position.x) * cam.zoom.x + scene.WINDOW_W * 0.5
+	_check(chips_w > 0.0 and right <= scene.WINDOW_W and right > scene.WINDOW_W - scene.SIDEBAR_EDGE_PAD - 1.0, "확대 화면에 남은 적의 상태 줄 오른쪽 끝 %.0f ≤ %d" % [right, scene.WINDOW_W])
+	cam.position.x += 200.0
+	scene._apply_enemy_sidebar_to_entry(entry, 0)
+	_check(absf(row.position.x - base_x) < 0.5, "넘치지 않는 상태 줄은 제자리")
+	cam.position = kept[0]
+	cam.zoom = kept[1]
+	entry["transition_t"] = kept[2]
+	scene.set_process(true)
+
+# 신화 규칙·장치·기절·카드 소멸 알림이 한꺼번에 떠도, 먼저 뜬 것이 사라진 뒤에 떠도 서로 겹치지 않는다.
+func _test_toasts() -> void:
+	var scene: Node = current_scene
+	scene._signatures_shown_this_turn.clear()
+	scene._on_signature_fired(0, "yin_yang")
+	scene._on_mech_toast(0, "mech.paired.toast", [], "status:strength")
+	scene._on_hero_turn_skipped("musashi")
+	scene._on_cards_exhausted_by_enemy(["A", "B"])
+	var toasts := _toasts(scene)
+	_same([toasts.size(), _toast_overlaps(toasts)], [4, 0], "알림 넷이 겹치지 않는다")
+	if toasts.is_empty():
+		return
+	_same(toasts[0].position.y, scene.TOAST_Y, "첫 알림은 원래 자리")
+	toasts[0].free()
+	scene._on_mech_toast(0, "mech.paired.toast", [], "status:strength")
+	toasts = _toasts(scene)
+	_same([toasts.size(), _toast_overlaps(toasts)], [4, 0], "빈자리에 새 알림이 떠도 겹치지 않는다")
+	for toast: Control in toasts:
+		toast.free()
+	# 이름이 길어 줄이 늘어난 소멸 알림도 다음 알림을 덮지 않는다.
+	scene._on_cards_exhausted_by_enemy(["오스테를리츠의 태양이 떠오른다", "오스테를리츠의 태양이 떠오른다", "오스테를리츠의 태양이 떠오른다", "오스테를리츠의 태양이 떠오른다"])
+	scene._on_mech_toast(0, "mech.paired.toast", [], "status:strength")
+	await process_frame
+	toasts = _toasts(scene)
+	_check(toasts.size() == 2 and _toast_overlaps(toasts) == 0 and toasts[0].size.y > 80.0, "긴 소멸 알림(높이 %.0f)과 다음 알림이 겹치지 않는다" % (toasts[0].size.y if not toasts.is_empty() else 0.0))
+	for toast: Control in toasts:
+		toast.queue_free()
+	await process_frame
+
+# 화면 가운데 알림: TOAST_Y 아래에 놓인 z 2000 의 것들 (예전 코드에서도 찾을 수 있게 모양으로 고른다)
+func _toasts(scene: Node) -> Array:
+	return scene.find_children("*", "Control", true, false).filter(func(c: Control) -> bool:
+		return c.z_index == 2000 and c.position.y >= scene.TOAST_Y and c.size.x >= 400.0 and c.size.y < 200.0 and not c.is_queued_for_deletion())
+
+func _toast_overlaps(toasts: Array) -> int:
+	var hits := 0
+	for a in range(toasts.size()):
+		for b in range(a + 1, toasts.size()):
+			if Rect2(toasts[a].position, toasts[a].size).intersects(Rect2(toasts[b].position, toasts[b].size)):
+				hits += 1
+	return hits
+
+# 전투 중 불려 나온 부하도 처음부터 있던 적처럼 그림으로 선다(회색 상자가 아니다).
+func _test_summon_art() -> void:
+	var bm := root.get_node("BattleManager")
+	var scene: Node = current_scene
+	var body: PackedScene = load("res://characters/enemies/enemy_placeholder.tscn")
+	var summoner := _enemy([_intent(A.SUMMON, 1)])
+	summoner.character_scene = body
+	var at: int = bm.mech_spawn(summoner)
+	summoner = bm.get_enemy(at)  # 전투는 수치를 바꾼 사본을 쓴다
+	for pair: Array in [["buddhist", "pishacha"], ["norse", "frost_wight"], ["daoist", "celestial_lion"]]:
+		summoner.mythology = pair[0]
+		summoner.intent_pattern[0].status_type = pair[1]
+		var count: int = bm._enemies.size()
+		bm._run_one_enemy_turn(at, true)
+		await _wait(func() -> bool: return bm._enemies.size() > count)  # 소환은 마법진 이펙트가 끝난 뒤에 일어난다
+		await process_frame
+		var node: Node = scene._enemy_char_nodes[count] if scene._enemy_char_nodes.size() > count else null
+		_check(node != null and node.has_method("set_enemy_id") and node.get("pixel") != null, "불려 나온 %s 에 그림이 있다" % pair[1])
+	# 히드라가 페이즈를 넘기며 내미는 머리
+	var hydra: Resource = GreekAct1.hydra(body)
+	var bare = _battle([hydra])
+	bare._enemy_phase[0] = 1
+	load("res://resources/enemies/mechanics/hydra_regrow.gd").enemy_turn_start(bare, 0, {})
+	_check(bare._enemies.size() > 1 and bare.get_enemy(1).character_scene == body, "히드라의 새 머리에 그림이 있다")
+	_free(bare)
 
 # ─── 준비물 ───
 
