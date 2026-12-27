@@ -62,9 +62,9 @@ func refresh_art() -> void:
 	if _illust_sprite != null:
 		_illust_sprite.visible = pixel == null
 
-func play_pixel(anim: String) -> void:
+func play_pixel(anim: String, hit_at := -1.0, strong := false) -> void:
 	if pixel != null:
-		pixel.play(anim)
+		pixel.play(anim, hit_at, strong)
 
 # 영웅 일러스트 — assets/art/heroes/{id}.png
 func _load_illustration(hero_id: String) -> void:

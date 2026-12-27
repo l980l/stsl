@@ -400,6 +400,32 @@ func _effect_stage_delay(card: Resource, effect: Resource, target_enemy_index: i
 
 # 한 카드에 연출이 여럿이면 화면은 0.25초 간격으로 차례로 띄운다. 이 효과의 연출이 뜨기까지의 시간.
 const VFX_STEP_DELAY := 0.25
+# 무기가 닿는 순간에 맞추려고 화면이 이펙트를 늦춘 시간(초). battle_scene 이 *_vfx_charge_start 를 받는 즉시 적는다.
+var motion_wait := 0.0
+
+func card_impact_delay(card: Resource, target_enemy_index: int = -1) -> float:
+	for e in card.effects:
+		if _effect_vfx_group(e) != "none":
+			return _effect_stage_delay(card, e, target_enemy_index)
+	return 0.0
+
+func intent_impact_delay(intent: Resource) -> float:
+	return _intent_vfx_impact_delay(intent)
+
+# 그 적의 공격 가운데 가장 센 것 (공격이 둘 이상이고 차이가 뚜렷할 때) — 큰 동작과 잔상을 쓴다
+func is_heavy_intent(enemy_index: int, intent: Resource) -> bool:
+	var er: Resource = get_enemy(enemy_index)
+	if er == null:
+		return false
+	var low := 99999
+	var high := 0
+	for list in [er.intent_pattern] + er.phase_patterns:
+		for it in list:
+			if it.action_type == IntentRes.ActionType.ATTACK:
+				low = mini(low, it.value)
+				high = maxi(high, it.value)
+	return intent.value >= high and high >= low * 1.4
+
 func _effect_stage_start(card: Resource, effect: Resource) -> float:
 	var groups := _shown_vfx_groups(card)
 	var mine := _effect_vfx_group(effect)
@@ -2395,7 +2421,9 @@ func _apply_card_effects(card: Resource, target_enemy_index: int, target_hero_id
 	# 기동의 권능: 이 카드를 내기 전에 이미 올라와 있던 권능만 발동한다 (권능 카드 자신은 세지 않는다).
 	var ping_power: Dictionary = _active_powers.get("power.card_play_ping:" + card.owner_id, {})
 	# VFX 차지 시작 — battle_scene 이 받아 owner→target VFX 재생
+	motion_wait = 0.0
 	card_vfx_charge_start.emit(card, target_enemy_index, target_hero_id)
+	var _wait := motion_wait
 	# 차지 중 카드의 예측 데미지 즉시 누적 — 다음 카드 입력 시 사망 예정 적 차단/UI 갱신
 	var _pending_estimate := _estimate_card_damage(card, target_enemy_index)
 	for _ei in _pending_estimate:
@@ -2412,8 +2440,13 @@ func _apply_card_effects(card: Resource, target_enemy_index: int, target_hero_id
 	for _oi in range(card.effects.size()):
 		var _sd: float = _effect_stage_delay(card, card.effects[_oi], target_enemy_index)
 		if _sd > 0.0:
-			_sd = _sd / _mul + _effect_stage_start(card, card.effects[_oi])
-		_ordered.append([_sd, _oi, card.effects[_oi]])
+			_sd = _sd / _mul + _effect_stage_start(card, card.effects[_oi]) + _wait
+			_ordered.append([_sd, _oi, card.effects[_oi], true])
+			continue
+		# 베기처럼 이펙트가 따로 없는 공격은 무기가 닿는 순간까지만 기다린다
+		if _wait > 0.0 and _effect_vfx_group(card.effects[_oi]) != "none":
+			_sd = _wait
+		_ordered.append([_sd, _oi, card.effects[_oi], false])
 	# Effects resolve in authored order; VFX timing must not reorder sacrifice/payoff.
 	_kills_this_card = 0
 	_enthralls_this_card = 0
@@ -2448,7 +2481,10 @@ func _apply_card_effects(card: Resource, target_enemy_index: int, target_hero_id
 			var _left: float = _stage_d - (60.0 - _clock.time_left)
 			if _left > 0.0:
 				# 연출이 여럿이면 제 차례보다 이른 신호는 다른 연출의 것이다.
-				await _await_vfx_impact(_left + 0.5, _left - 0.1 if _several else 0.0)
+				if _op[3]:
+					await _await_vfx_impact(_left + 0.5, _left - 0.1 if _several else 0.0)
+				else:
+					await get_tree().create_timer(_left).timeout
 			_stage_elapsed = _stage_d
 			if not is_battle_active:
 				if not _pending_cleared:
@@ -3854,11 +3890,16 @@ func _execute_intent_effects(enemy_index: int, intent: Resource, action_block: D
 			IntentRes.ActionType.MIMIC:
 				pre_target_id = _pick_hero_target(intent.target, enemy_index, IntentRes.ActionType.MIMIC)
 	# VFX 차지 시작 — battle_scene 이 받아 caster→target VFX 재생
+	motion_wait = 0.0
 	intent_vfx_charge_start.emit(enemy_index, intent, pre_target_id)
+	var _wait := motion_wait
 	var _delay := _intent_vfx_impact_delay(intent)
-	if _delay > 0.0:
+	if _delay > 0.0 or _wait > 0.0:
 		# popup·SFX 동기화: fx.screen_effect 시점까지 대기 (fallback timer = _delay + 0.5s)
-		await _await_vfx_impact(_delay + 0.5)
+		if _delay > 0.0:
+			await _await_vfx_impact(_delay + _wait + 0.5)
+		else:
+			await get_tree().create_timer(_wait).timeout
 		# 차지 중 전투 종료 / 적 사망 시 데미지 적용 스킵
 		if not is_battle_active:
 			return

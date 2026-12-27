@@ -30,6 +30,7 @@ func _run() -> void:
 	_check_sheets()
 	_check_icons()
 	_check_motion_rules()
+	await _check_motions()
 	_check_saved_run()
 	await _check_illustrations()
 	await _check_small_text()
@@ -55,11 +56,18 @@ func _check_sheets() -> void:
 		var img := Image.load_from_file(ProjectSettings.globalize_path("res://assets/pixel/characters/%s.png" % id))
 		var cell := Rect2i(0, 0, m["w"], m["h"])
 		var empty: Array = []
+		var moves: Image = null
 		for anim: String in m["anims"]:
 			var a: Dictionary = m["anims"][anim]
 			for i in a["holds"].size():
-				var at := Rect2i(i * cell.size.x, a["row"] * cell.size.y, cell.size.x, cell.size.y)
-				if not Rect2i(Vector2i.ZERO, img.get_size()).encloses(at) or img.get_region(at).is_invisible():
+				var at := Rect2i(i * cell.size.x, a.get("row", 0) * cell.size.y, cell.size.x, cell.size.y)
+				var from := img
+				if a.has("frames"):  # 따로 짠 동작
+					if moves == null:
+						moves = Image.load_from_file(ProjectSettings.globalize_path("res://assets/pixel/moves/%s.png" % id))
+					from = moves
+					at = Rect2i(a["frames"][i][0], a["frames"][i][1], a["frames"][i][2], a["frames"][i][3])
+				if not Rect2i(Vector2i.ZERO, from.get_size()).encloses(at) or from.get_region(at).is_invisible():
 					empty.append("%s:%d" % [anim, i])
 		_check(empty.is_empty(), "%s — 모든 프레임이 시트 안에 있고 비어 있지 않다 (got %s)" % [id, str(empty)])
 		if id.begins_with("soldier_"):
@@ -343,6 +351,51 @@ func _check_battle() -> void:
 	_check(node.pixel._anim == "death", "적이 죽으면 쓰러지는 동작이 나온다")
 	for i in 3:
 		await process_frame
+
+# 카드·적 행동에 맞는 동작을 고르고, 무기가 닿는 순간과 이펙트가 닿는 순간이 같은가
+func _check_motions() -> void:
+	print("[PixelArt] 무기와 스킬에 맞춘 동작")
+	var pick := load("res://characters/motion_pick.gd")
+	var ids: Array = PixelSprite.SHEETS.keys().filter(func(id: String) -> bool: return PixelSprite.SHEETS[id]["anims"].values().any(func(a: Dictionary) -> bool: return a.has("frames")))
+	for id: String in ids:
+		var anims: Dictionary = PixelSprite.SHEETS[id]["anims"]
+		var late := ""
+		for anim: String in anims:
+			var strike: bool = not anim in ["cast", "guard", "power", "hex", "command", "buff", "debuff"]
+			if not anims[anim].has("frames"):
+				continue
+			var t := PixelSprite.hit_time(id, anim)
+			var most := 1.0 if anim.ends_with("strong") else 0.7
+			if (strike and (t <= 0.0 or t > most)) or anims[anim]["frames"].size() != anims[anim]["holds"].size():
+				late += " %s(%.2f초)" % [anim, t]
+		_check(late == "", "%s — 공격마다 닿는 순간이 제때 있다%s" % [id, late])
+	var cards: Array = load("res://resources/card_catalog.gd").get_all_cards()
+	var missing := ""
+	for card: Resource in cards:
+		if PixelSprite.SHEETS.has(card.owner_id) and not PixelSprite.SHEETS[card.owner_id]["anims"].has(pick.for_card(card.owner_id, card)):
+			missing += " " + card.card_name
+	_check(missing == "", "카드마다 동작이 있다%s" % missing)
+	var hit := PixelSprite.hit_time("musashi", "slash_strong")
+	var slash: Dictionary = pick.sync("musashi", "slash_strong", "slash", 0.0, 1.0)
+	_check(is_equal_approx(slash["wait"], hit) and is_equal_approx(slash["hit"], hit), "베기는 칼이 닿을 때까지 이펙트를 늦춘다")
+	var blunt: Dictionary = pick.sync("musashi", "slash", "blunt", 0.6, 1.0)
+	_check(blunt["wait"] == 0.0 and is_equal_approx(blunt["hit"], 0.6), "이펙트가 더 늦게 닿으면 동작을 늦춘다")
+	var holder := Node2D.new()
+	root.add_child(holder)
+	var px: Sprite2D = PixelSprite.new()
+	holder.add_child(px)
+	px.setup("musashi")
+	for strong: bool in [false, true]:
+		px.play("slash_strong", 0.5, strong)
+		var at := 0.0
+		while px._before_hit():
+			px._process(0.01)
+			at += 0.01
+		_check(absf(at - 0.5) < 0.03, "정한 시각에 칼이 닿는다 (%.2f초)" % at)
+		var ghosts := holder.get_children().filter(func(n: Node) -> bool: return n != px).size()
+		_check((ghosts > 0) == strong, "잔상은 강한 공격에만 남는다 (%d장)" % ghosts)
+		px.play("idle")
+	holder.free()
 
 # 상점 크기(0.714배) 카드: 설명이 길면 그림을 접어서라도 도트 글꼴로 넣는다.
 func _check_small_text() -> void:

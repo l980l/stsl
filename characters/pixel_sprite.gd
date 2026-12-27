@@ -5,6 +5,8 @@ extends Sprite2D
 
 const SHEETS: Dictionary = preload("res://assets/pixel/pixel_sheets.gd").SHEETS
 const _DIR := "res://assets/pixel/characters/"
+const _MOVES := "res://assets/pixel/moves/"  # 무기와 스킬마다 따로 짠 동작 (표의 frames)
+const _GHOST := Color(0.45, 0.7, 1.0, 0.55)
 const DOT := 2.0  # 그림의 점 하나 = 화면 2픽셀 (1920×1080, 카메라 1배)
 const _FOOT_Y := 102.0  # 캐릭터 노드 위치에서 발끝까지 (battle_scene 의 발 그림자 높이)
 
@@ -15,6 +17,10 @@ var _anim := ""
 var _frame := 0
 var _left := 0.0  # 이 프레임에 남은 시간(초)
 var _speed := 1.0
+var _lead := 1.0  # 닿는 순간까지의 빠르기 (이펙트에 맞춘다)
+var _strong := false  # 강한 공격: 닿을 때까지 잔상을 남긴다
+var _sheet: Texture2D = null
+var _moves: Texture2D = null
 var _next := ""  # 하던 동작을 마친 뒤 이어서 할 버프·디버프 동작
 
 static func has(id: String) -> bool:
@@ -22,6 +28,19 @@ static func has(id: String) -> bool:
 
 static func path(id: String) -> String:
 	return _DIR + id + ".png"
+
+static func moves_path(id: String) -> String:
+	return _MOVES + id + ".png"
+
+# 동작을 시작하고 마지막으로 닿는 순간까지의 시간(초). 닿는 순간이 없으면 0
+static func hit_time(id: String, anim: String) -> float:
+	var a: Dictionary = SHEETS[id]["anims"].get(anim, {}) if SHEETS.has(id) else {}
+	if a.get("hits", []).is_empty():
+		return 0.0
+	var beats := 0.0
+	for i: int in int(a["hits"][-1]):
+		beats += a["holds"][i]
+	return beats / float(a["fps"])
 
 # 전투 밖(도감·영웅 선택)에 세우는 대기 자세 한 장
 static func still(id: String) -> AtlasTexture:
@@ -52,22 +71,24 @@ func _ready() -> void:
 
 func setup(id: String) -> void:
 	_meta = SHEETS[id]
-	texture = load(path(id))
-	offset = -Vector2(_meta["root"][0], _meta["root"][1])
+	_sheet = load(path(id))
+	_moves = load(moves_path(id)) if _meta["anims"].values().any(func(a: Dictionary) -> bool: return a.has("frames")) else null
 	_anim = ""
 	play("idle")
 
-# attack / cast / hurt / buff / debuff / death / phase / idle. 시트에 없는 동작은 무시한다.
-func play(anim: String) -> void:
+# hurt / buff / debuff / death / phase / idle 과 공격·시전 동작(characters/motion_pick.gd). 시트에 없는 동작은 무시한다.
+# hit_at 이 있으면 그 시각(초)에 닿도록 앞부분의 빠르기를 맞춘다.
+func play(anim: String, hit_at := -1.0, strong := false) -> void:
 	if not _meta["anims"].has(anim):
 		return
 	if _anim == "death" and anim != "idle":
 		return  # 쓰러진 뒤에는 되살아날 때만 움직인다
-	if anim == "hurt" and _anim in ["attack", "cast", "phase"]:
+	var acting := not _anim in ["", "idle", "hurt", "buff", "debuff", "death"]
+	if anim == "hurt" and acting:
 		return  # 맞아도 하던 동작은 마친다 (번쩍임과 흔들림은 따로 나온다)
 	if anim == "cast" and _anim == "cast":
 		return  # 병사 일제 사격처럼 잇따라 불려도 팔을 다시 들지 않는다
-	if anim in ["buff", "debuff"] and _anim in ["attack", "cast", "phase", "hurt", "buff", "debuff"]:
+	if anim in ["buff", "debuff"] and (acting or _anim in ["hurt", "buff", "debuff"]):
 		if anim != _anim:
 			_next = anim  # 스스로 거는 버프는 시전이 끝난 뒤에 이어진다
 		return
@@ -77,6 +98,14 @@ func play(anim: String) -> void:
 	_left = 0.0
 	var gs := get_node_or_null("/root/GameSettings") if is_inside_tree() else null
 	_speed = gs.anim_speed_multiplier if gs != null and anim != "idle" else 1.0
+	_strong = strong
+	_lead = _speed
+	if hit_at > 0.0:
+		for i: int in _meta["anims"][anim].get("hits", []).slice(-1):
+			var beats := 0.0
+			for j in i:
+				beats += _meta["anims"][anim]["holds"][j]
+			_lead = beats / float(_meta["anims"][anim]["fps"]) / hit_at
 	# 같은 적이 여럿일 때 숨을 똑같이 쉬지 않도록 대기 동작은 아무 프레임에서나 시작한다
 	_show_frame(randi() % _meta["anims"][anim]["holds"].size() if anim == "idle" else 0)
 	set_process(true)
@@ -90,7 +119,7 @@ func lie_dead() -> void:
 	set_process(false)
 
 func _process(delta: float) -> void:
-	_left -= delta * _speed
+	_left -= delta * (_lead if _before_hit() else _speed)
 	while _left <= 0.0:
 		var a: Dictionary = _meta["anims"][_anim]
 		if _frame + 1 < a["holds"].size():
@@ -107,9 +136,41 @@ func _process(delta: float) -> void:
 
 func _show_frame(i: int) -> void:
 	var a: Dictionary = _meta["anims"][_anim]
+	if _strong and i > 0 and _before_hit() and is_inside_tree():
+		_leave_ghost()
 	_frame = i
 	_left += a["holds"][i] / float(a["fps"])
-	region_rect = Rect2(i * _meta["w"], a["row"] * _meta["h"], _meta["w"], _meta["h"])
+	if a.has("frames"):
+		var f: Array = a["frames"][i]
+		texture = _moves
+		region_rect = Rect2(f[0], f[1], f[2], f[3])
+		offset = Vector2(f[4], f[5])
+	else:
+		texture = _sheet
+		region_rect = Rect2(i * _meta["w"], a["row"] * _meta["h"], _meta["w"], _meta["h"])
+		offset = -Vector2(_meta["root"][0], _meta["root"][1])
+
+func _before_hit() -> bool:
+	var hits: Array = _meta["anims"][_anim].get("hits", []) if _anim != "" else []
+	return not hits.is_empty() and _frame < int(hits[-1])
+
+# 지금 자세를 옅은 푸른빛으로 남긴다 (강한 공격만)
+func _leave_ghost() -> void:
+	var g := Sprite2D.new()
+	g.texture = texture
+	g.region_enabled = true
+	g.region_rect = region_rect
+	g.centered = false
+	g.offset = offset
+	g.position = position
+	g.scale = scale
+	g.texture_filter = texture_filter
+	g.modulate = _GHOST
+	get_parent().add_child(g)
+	get_parent().move_child(g, get_index())
+	var tw := g.create_tween()
+	tw.tween_property(g, "modulate:a", 0.0, 0.22 / maxf(_speed, 0.01))
+	tw.tween_callback(g.queue_free)
 
 # 대기 자세가 차지하는 화면 칸 (캐릭터 노드 위치 기준, 카메라 1배)
 func box() -> Rect2:

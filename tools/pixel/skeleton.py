@@ -76,6 +76,8 @@ def rejoin(lab, on, bones, trunk, aura):
             core = np.bincount(parts[(seg_dist(lab.shape, b["a"], b["b"]) < b["r"] * .7) & (parts > 0)], minlength=n + 1)
             for h in b.get("hold", []):
                 core += np.bincount(parts[(seg_dist(lab.shape, h[0], h[1]) < h[2]) & (parts > 0)], minlength=n + 1)
+            for poly in b.get("cut", []) if b.get("role") in ("tool", "ground") else []:  # 손에 가려 끊긴 자루도 무기다
+                core += np.bincount(parts[inside(lab.shape, poly) & (parts > 0)], minlength=n + 1)
             for j in range(1, n + 1):
                 if core[j]:
                     continue
@@ -115,6 +117,14 @@ def cut_pieces(im, s):
                 m |= (seg_dist(lab.shape, c["a"], c["a"]) < c["r"] * .95) & (lab == order[c["name"]])
         a = src.copy()
         a[~m] = 0
+        for poly in b.get("mend", []):  # 무기를 떼어 낸 자리를 둘레 색으로 메운다
+            patch(a, inside(lab.shape, poly) & (a[..., 3] < 200), a[..., 3] > 250)
+        for poly, (dx, dy) in b.get("clone", []):  # 손에 가렸던 자루: 보이는 자루 조각을 옮겨 잇는다
+            c = np.zeros_like(a)
+            my, mx = np.where(inside(lab.shape, poly))
+            c[my + dy, mx + dx] = src[my, mx]
+            gap = a[..., 3] < 128
+            a[gap] = c[gap]
         out[b["name"]] = a
     # 몸통: 팔·무기에 가려진 자리를 메운다
     behind = {i + 1 for i, b in enumerate(bones) if b["z"] < 0}

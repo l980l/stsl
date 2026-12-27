@@ -31,7 +31,13 @@ func test_pixel_battle_skips_illustrations() -> void:
 	enemy.character_scene = ENEMY_SCENE
 	enemy.phase_thresholds = [0.6, 0.3]
 	var paths := CACHE.battle_paths([hero], [enemy])
-	_assert(paths == ["cleopatra", "greek_hydra", "greek_hydra_p1", "greek_hydra_p2"].map(PixelSprite.path), "픽셀 전투는 시트만 준비하고 큰 일러스트는 불러오지 않는다 (got %s)" % str(paths))
+	var sheets := paths.filter(func(p: String) -> bool: return not p.contains("/moves/"))
+	_assert(sheets == ["cleopatra", "greek_hydra", "greek_hydra_p1", "greek_hydra_p2"].map(PixelSprite.path), "픽셀 전투는 시트만 준비하고 큰 일러스트는 불러오지 않는다 (got %s)" % str(paths))
+	enemy.enemy_name = "enemy.none"
+	hero.character_scene = load("res://characters/heroes/musashi/musashi.tscn")
+	if hero.character_scene != null:
+		paths = CACHE.battle_paths([hero], [])
+		_assert(paths == [PixelSprite.path("musashi"), PixelSprite.moves_path("musashi")], "따로 짠 동작 그림도 전투 전에 준비한다 (got %s)" % str(paths))
 
 func test_battle_selection_only() -> void:
 	var hero := preload("res://resources/hero_resource.gd").new()

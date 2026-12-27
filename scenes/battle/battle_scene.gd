@@ -8,6 +8,7 @@ const SoldierSquad := preload("res://scenes/battle/soldier_squad.gd")
 const CARD_SCENE := preload("res://scenes/card/card_scene_v2.tscn")
 const CardReadout := preload("res://scenes/battle/battle_card_readout.gd")
 const PixelSprite := preload("res://characters/pixel_sprite.gd")
+const MotionPick := preload("res://characters/motion_pick.gd")
 const SignatureSys := preload("res://autoload/enemy_signature_system.gd")
 const BattleDots := preload("res://scenes/battle/battle_dots.gd")
 const _PixelFx := preload("res://scenes/vfx/pixel_fx.gd")
@@ -2817,9 +2818,8 @@ func _on_card_played(card: Resource) -> void:
 	if card != null and (card.get("is_exhaust") == true or card.get("card_type") == 2):
 		_spawn_card_exhaust_for(card)
 	# VFX (DAMAGE/BLOCK/HEAL/APPLY_STATUS) 는 BattleManager.card_vfx_charge_start → _on_card_vfx_start 가 처리.
-	# 여기서는 영웅 attack 애니메이션만 (anim_speed_multiplier 적용).
+	# 픽셀 동작도 거기서 이펙트와 시각을 맞춰 함께 시작한다.
 	var owner_id: String = card.get("owner_id") if card.get("owner_id") != null else ""
-	_play_pixel(_hero_char_nodes.get(owner_id), "attack" if card.get("card_type") == 0 else "cast")
 	var anim_name: String = card.get("play_animation") if card.get("play_animation") != null else ""
 	if anim_name == "":
 		return
@@ -2836,6 +2836,16 @@ func _on_card_played(card: Resource) -> void:
 func _play_pixel(node, anim: String) -> void:
 	if is_instance_valid(node) and node.has_method("play_pixel"):
 		node.play_pixel(anim)
+
+# 카드·적 행동의 동작을 시작하고, 무기가 닿는 순간에 맞춰 이펙트를 늦출 시간(초)을 돌려준다.
+func _play_motion(node: Node2D, id: String, anim: String, dtype: String, impact: float, strong: bool) -> float:
+	var vfx_speed: float = GameSettings.vfx_speed_multiplier
+	if not is_instance_valid(node) or node.get("pixel") == null or vfx_speed <= 0.0:
+		_play_pixel(node, anim)
+		return 0.0
+	var at := MotionPick.sync(id, anim, dtype, impact / vfx_speed, GameSettings.anim_speed_multiplier)
+	node.play_pixel(anim, at["hit"], strong)
+	return at["wait"]
 
 # 픽셀 캐릭터는 액자 없이 서고 키가 제각각이다. 이름·HP 묶음을 머리 위로 올리고 클릭 칸을 몸 크기까지 넓힌다.
 # 일러스트로 바꾸면 lift 가 0 이 되어 제자리로 돌아온다.
@@ -3606,7 +3616,14 @@ func _on_intent_vfx_start(enemy_index: int, intent: Resource, target_hero_id: St
 	var caster_pos: Vector2 = caster_node.global_position
 	var caster_foot: Vector2 = _foot_pos(caster_node)
 	var ir = BattleManager.IntentRes
-	_play_pixel(caster_node, "attack" if intent.action_type == ir.ActionType.ATTACK else "cast")
+	var sheet: String = caster_node.sheet_id() if caster_node.has_method("sheet_id") else ""
+	var strong: bool = intent.action_type == ir.ActionType.ATTACK and BattleManager.is_heavy_intent(enemy_index, intent)
+	var wait := _play_motion(caster_node, sheet, MotionPick.for_intent(sheet, intent, strong), intent.damage_type, BattleManager.intent_impact_delay(intent), strong)
+	if wait > 0.0:
+		BattleManager.motion_wait = wait
+		await get_tree().create_timer(wait).timeout
+		if not is_instance_valid(caster_node) or not BattleManager.is_enemy_alive(enemy_index):
+			return
 	match intent.action_type:
 		ir.ActionType.ATTACK:
 			var dtype: String = intent.damage_type
@@ -3770,6 +3787,11 @@ func _on_card_vfx_start(card: Resource, target_enemy_index: int, target_hero_id:
 		return
 	var caster_pos: Vector2 = owner_node.global_position
 	var caster_foot: Vector2 = _foot_pos(owner_node)
+	var dtype := MotionPick.card_damage_type(card)
+	var wait := _play_motion(owner_node, owner_id, MotionPick.for_card(owner_id, card), dtype, BattleManager.card_impact_delay(card, target_enemy_index), MotionPick.is_strong(card))
+	if wait > 0.0:
+		BattleManager.motion_wait = wait
+		await get_tree().create_timer(wait).timeout
 	# 카드의 모든 effect 에 대해 적절한 VFX 시작 — 단, 같은 효과군은 한 번만 표시.
 	# damage_type 이 명시된 effect 는 모두 ATTACK 처리 (CONDITIONAL_DMG, DAMAGE_PER_*, SACRIFICE_PAYOFF 등)
 	# 효과 적용/폰트 동기화는 battle_manager._apply_card_effects 가 VFX 그룹별 impact 시점에 맞춰 처리.
@@ -3789,7 +3811,7 @@ func _on_card_vfx_start(card: Resource, target_enemy_index: int, target_hero_id:
 			# ATTACK 이 발동되면 같은 카드의 status 빔(weak/vulnerable 등)은 중복으로 안 띄움
 			did_debuff = true
 			spawned_this = true
-			var dtype: String = effect.damage_type
+			dtype = effect.damage_type
 			if effect.target == "ALL":
 				for i in range(_enemy_char_nodes.size()):
 					if BattleManager.is_enemy_alive(i) and _enemy_char_nodes[i]:
