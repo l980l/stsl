@@ -229,12 +229,14 @@ func title(number: String, name: String, line: String, seconds: float = 2.6) -> 
 		l.position = Vector2(0, row[3])
 		l.size = Vector2(1920, 100)
 		_card.add_child(l)
-		if row[1] == 84:  # 굵은 글꼴은 "통"이 "동"으로 읽힌다. 획이 가는 글꼴을 한 점 밀어 겹쳐 굵게 한다
-			l.add_theme_font_override("font", load("res://assets/pixel/fonts/Galmuri14.woff"))
-			l.add_theme_font_size_override("font_size", 90)
-			var again := l.duplicate()
-			again.position.x += 6.0
-			_card.add_child(again)
+		if row[1] == 84:
+			# 굵은 글꼴은 "통"이 "동"으로 읽힌다. 획이 가는 글꼴을 한 점(6px) 밀어 겹쳐 굵게 한다.
+			# 라벨의 글꼴은 SacredTheme 이 도트 글꼴로 다시 입히므로 직접 그린다.
+			l.text = ""
+			var face: Font = load("res://assets/pixel/fonts/Galmuri14.woff")
+			l.draw.connect(func() -> void:
+				for x in [-3.0, 3.0]:
+					l.draw_string(face, Vector2(x, 92), row[0], HORIZONTAL_ALIGNMENT_CENTER, 1920, 90, row[2]))
 	for x in [660.0, 1000.0]:
 		var rule := ColorRect.new()
 		rule.color = SacredPalette.BRASS_500
@@ -427,7 +429,7 @@ func _stack(heroes: Dictionary) -> void:
 	start_hp = {}
 
 func _before_phase(i: int, phase: int) -> int:
-	return ceili(bm.get_enemy(i).max_hp * bm.get_enemy(i).phase_thresholds[phase]) + 2
+	return ceili(bm.get_enemy(i).max_hp * bm.get_enemy(i).phase_thresholds[phase]) + 1
 
 ## 다음에 뽑을 카드를 정한다
 func stack(id: String, names: Array) -> void:
@@ -643,6 +645,7 @@ func boss(id: String, act: int, chapter: int, text: String, phases: int = 1, pla
 			problem("보스를 칠 카드가 없다: " + me)
 			return
 		await play(hit, 0, 1.2)
+		if bm._enemy_phase[0] <= p: problem("모습이 바뀌지 않았다: " + id)
 		if p + 1 < mini(phases, limits.size()):
 			hp(0, _before_phase(0, p + 1))  # 모습이 바뀌는 빛에 가려진 동안
 		await wait(2.8)
