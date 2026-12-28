@@ -32,7 +32,7 @@ func _run() -> void:
 	d.gm.practice_run = false
 	root.get_node("SaveManager").save()
 	await d.go("res://scenes/main_menu/main_menu_scene.tscn")
-	await d.cap("진행 상황은 알아서 저장돼요. 나갔다 와도 *이어하기*를 누르면 돼요.", t, Vector2(130, 640), 760)
+	await d.cap("진행 상황은 알아서 저장돼요. 나갔다 와도 *이어하기*를 누르면 돼요.", t, "bottom")
 	await d.hover(d.button("이어하기"))
 	await d.read()
 	d.cap_off()
