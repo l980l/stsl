@@ -41,7 +41,9 @@ static func apply(card: Resource) -> Resource:
 		"card.cleopatra.asp_fang.name": _configure_card(card, 1, [_status("poison", 30, 40)])
 		"card.cleopatra.poison_throne.name": _configure_card(card, 2, [_rule_damage("damage_per_debuff_type", 60, 100, 70, -1, {"cap": 3, "statuses": ["weak", "vulnerable", "poison", "charm"]})])
 		"card.cleopatra.cursed_gaze.name": _configure_card(card, 1, [_status("weak", 1, -1, "ALL"), _status("vulnerable", 1), _block(0, 30)])
-		"card.cleopatra.temptation.name": _configure_card(card, 1, [_damage(30, 50), _charm(40)])
+		"card.cleopatra.temptation.name":
+			_configure_card(card, 1, [_damage(30, 50), _charm(40)])
+			card.effects[0].look = "charm"  # 피해도 손에서 날아가는 하트로 보인다
 		"card.cleopatra.charm_execution.name": _configure_card(card, 2, [_rule_damage("consume_charm_damage", 80, 120, 4, -1, {"consume_cap": 60})])
 		"card.cleopatra.isis_judgment.name": _configure_card(card, 1, [_rule("poison_existing_all_bonus", {"amount": 20}, {"amount": 30}), _rule("extend_enemy_debuffs", {"statuses": ["weak", "vulnerable"], "turns": 1})], true)
 

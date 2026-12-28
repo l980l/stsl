@@ -62,6 +62,10 @@ enum EffectType {
 @export var hit_count: int = 1              # DAMAGE 히트 횟수 (이도류, 징기스의 분노)
 @export var condition: String = ""  # 빈 문자열=무조건 발동. "hand_size_0"등 조건 키 설정 시 조건 불충족이면 이 효과 스킵
 @export var damage_type: String = ""  # DAMAGE 계열 시각 타입. "" → slash fallback. slash/blunt/projectile/bullet/explosive/poison/curse/holy_strike/holy_slash/holy_bolt/holy_blunt/holy_fire
+@export var look: String = ""  # 겉모습만 다른 종류로 보일 때. 피해 계산(약점 등)은 damage_type 그대로다
+
+func vfx_type() -> String:
+	return look if look != "" else damage_type
 
 # v3 카드 개편의 명시 강화와 자원 정산 계약.
 # upgrade_* 가 -1이면 해당 필드는 강화해도 유지한다.

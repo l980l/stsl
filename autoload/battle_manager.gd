@@ -282,6 +282,7 @@ func _vfx_impact_delay_for_damage_type(dtype: String) -> float:
 		"holy_fire":   base = _VFX_HOLY_FIRE.IMPACT_DELAY
 		"holy_blunt":  base = _VFX_HOLY_BLUNT.IMPACT_DELAY
 		"curse":       base = _VFX_DEBUFF_HEX.IMPACT_DELAY  # curse 공격 = debuff hex 빔
+		"charm":       base = _VFX_CHARM_KISS.IMPACT_DELAY
 		_:             base = 0.0  # slash 등 impact-only — 즉발
 	return base * _vfx_speed_mul()
 
@@ -346,7 +347,7 @@ func _intent_vfx_impact_delay(intent: Resource) -> float:
 # 단일 effect 의 VFX impact delay (해당 VFX screen_effect 시점 근사). 0 = 전용 VFX 없음.
 func _effect_vfx_impact_delay(effect: Resource, target_enemy_index: int = -1) -> float:
 	if effect.damage_type != "":
-		return _vfx_impact_delay_for_damage_type(effect.damage_type)
+		return _vfx_impact_delay_for_damage_type(effect.vfx_type())
 	match effect.effect_type:
 		EffectRes.EffectType.APPLY_STATUS:
 			return _vfx_impact_delay_for_status(effect.status_type)
@@ -391,7 +392,7 @@ func _effect_stage_delay(card: Resource, effect: Resource, target_enemy_index: i
 	if _card_has_damage(card) and (g == "attack" or g == "debuff"):
 		for e in card.effects:
 			if e.damage_type != "":
-				return _vfx_impact_delay_for_damage_type(e.damage_type)
+				return _vfx_impact_delay_for_damage_type(e.vfx_type())
 		return 0.0
 	for e in card.effects:
 		if _effect_vfx_group(e) == g:

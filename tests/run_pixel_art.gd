@@ -354,10 +354,71 @@ func _check_battle() -> void:
 		var foe: Vector2 = sc._enemy_char_nodes[i].global_position
 		_check(hero.pixel._rush.x > hero.pixel._meta["anims"]["attack"]["go"].max() and is_equal_approx(hero.global_position.y + hero.pixel.rushed().y, foe.y), "카드를 내면 고른 적(%d번) 앞까지 달려간다" % i)
 	await create_timer(2.0).timeout
+	await _check_hands(sc)
 	sc._on_enemy_died(0)
 	_check(node.pixel._anim == "death", "적이 죽으면 쓰러지는 동작이 나온다")
 	for i in 3:
 		await process_frame
+
+# 투사체와 주문은 손(활은 화살촉)에서, 내쏘는 자세로 바뀌는 순간에 나간다. 화면 흔들림은 봐준다.
+func _check_hands(sc: Node) -> void:
+	var home: Node2D = sc._hero_char_nodes["napoleon"]
+	for id: String in ["napoleon", "cleopatra", "joan_of_arc", "genghis_khan"]:
+		var node: Node2D = home
+		node.pixel.setup(id)
+		sc._hero_char_nodes[id] = node
+		var seen := {}
+		for card: Resource in load("res://resources/card_catalog.gd").get_all_cards():
+			var key: String = load("res://characters/motion_pick.gd").flight_key(card)
+			if card.owner_id != id or seen.has(key) or not key in ["explosive", "bullet", "poison", "curse", "holy_bolt", "holy_fire", "projectile", "charm", "vulnerable", "weak"]:
+				continue
+			seen[key] = true
+			var before := sc.get_children()
+			sc._on_card_vfx_start(card, 0, "")
+			var fx: Node = null
+			var off := 0.0
+			var gap := -1.0
+			var release := -1.0
+			var left := -1.0
+			var t := 0.0
+			while t < 1.6 and (release < 0.0 or left < 0.0):
+				await process_frame
+				t += root.get_process_delta_time()
+				if fx == null:
+					for c in sc.get_children():
+						if not c in before and "_caster" in c:
+							fx = c
+				if fx != null and node.pixel._before_hit() and node.pixel.hand().is_finite():
+					off = maxf(off, fx._caster.distance_to(node.pixel.hand()))
+				if release < 0.0 and node.pixel._anim != "" and not node.pixel._before_hit():
+					release = t
+				if fx != null and left < 0.0:
+					for k: String in ["_proj_t", "_arrow_t", "_bullet_t", "_bomb_t", "_spike_prog"]:
+						if k in fx and fx.get(k) >= 0.0:
+							left = t
+			gap = absf(left - release)
+			_check(fx != null and off < 10.0, "%s %s — 손에서 나간다 (벗어남 %.0fpx)" % [id, key, off])
+			if left >= 0.0:
+				_check(gap < 0.07, "%s %s — 내쏘는 순간에 떠난다 (차이 %.2f초)" % [id, key, gap])
+			await create_timer(1.2).timeout
+		if id != "napoleon":
+			sc._hero_char_nodes.erase(id)
+	# 다음 동작이 시작되면 앞 카드의 이펙트를 놓는다
+	home.pixel.setup("genghis_khan")
+	home.pixel.play("projectile")
+	var old := Node2D.new()
+	old.set_script(load("res://scenes/vfx/arrow_shot.gd"))
+	home.pixel.carry(old)
+	var before: int = home.pixel.take
+	home.pixel.play("projectile")
+	home.pixel.release(old)
+	_check(home.pixel._before_hit() and sc._still_acting(home, before) == null, "앞 카드의 화살이 다음 카드의 동작을 넘기지 않는다")
+	old.free()
+	for card: Resource in load("res://resources/card_catalog.gd").get_all_cards():
+		if card.owner_id == "cleopatra":
+			for e: Resource in card.effects:
+				_check(not e.look in ["charm", "curse"] or e.damage_type == "slash", "%s — 겉모습만 바뀌고 피해 종류는 그대로" % card.card_name)
+	home.pixel.setup("napoleon")
 
 # 카드·적 행동에 맞는 동작을 고르고, 무기가 닿는 순간과 이펙트가 닿는 순간이 같은가
 func _check_motions() -> void:

@@ -2844,6 +2844,8 @@ func _play_motion(node: Node2D, id: String, anim: String, dtype: String, impact:
 		_play_pixel(node, anim)
 		return 0.0
 	var at := MotionPick.sync(id, anim, dtype, impact / vfx_speed, GameSettings.anim_speed_multiplier)
+	if dtype == "projectile" and PixelSprite.SHEETS.get(id, {"anims": {}})["anims"].get(anim, {}).has("hand"):
+		at["hit"] += 0.05  # 놓는 자세는 화살이 떠날 때 release() 가 넘긴다. 먼저 놓지 않게 조금 늦춰 둔다
 	if target.is_finite():
 		node.play_pixel(anim, at["hit"], strong, target)
 	else:
@@ -3816,8 +3818,9 @@ func _on_card_vfx_start(card: Resource, target_enemy_index: int, target_hero_id:
 	var caster_pos: Vector2 = owner_node.global_position
 	var caster_foot: Vector2 = _foot_pos(owner_node)
 	var dtype := MotionPick.card_damage_type(card)
-	var wait := _play_motion(owner_node, owner_id, MotionPick.for_card(owner_id, card), dtype, BattleManager.card_impact_delay(card, target_enemy_index), MotionPick.is_strong(card), _rush_target(card, target_enemy_index))
+	var wait := _play_motion(owner_node, owner_id, MotionPick.for_card(owner_id, card), MotionPick.flight_key(card), BattleManager.card_impact_delay(card, target_enemy_index), MotionPick.is_strong(card), _rush_target(card, target_enemy_index))
 	var origin := _attack_origin(owner_node, INF)  # 적은 늘 오른쪽에 선다
+	var take: int = owner_node.pixel.take if owner_node.get("pixel") != null else 0
 	if wait > 0.0:
 		BattleManager.motion_wait = wait
 		_card_motions += 1
@@ -3842,13 +3845,13 @@ func _on_card_vfx_start(card: Resource, target_enemy_index: int, target_hero_id:
 			# ATTACK 이 발동되면 같은 카드의 status 빔(weak/vulnerable 등)은 중복으로 안 띄움
 			did_debuff = true
 			spawned_this = true
-			dtype = effect.damage_type
+			dtype = effect.vfx_type()
 			if effect.target == "ALL":
 				for i in range(_enemy_char_nodes.size()):
 					if BattleManager.is_enemy_alive(i) and _enemy_char_nodes[i]:
-						_spawn_attack_beam_simple(dtype, origin, _enemy_char_nodes[i].global_position + _impact_jitter(), _foot_pos(_enemy_char_nodes[i]))
+						_spawn_attack_beam_simple(dtype, origin, _enemy_char_nodes[i].global_position + _impact_jitter(), _foot_pos(_enemy_char_nodes[i]), _still_acting(owner_node, take))
 			elif target_enemy_index >= 0 and target_enemy_index < _enemy_char_nodes.size() and BattleManager.is_enemy_alive(target_enemy_index):
-				_spawn_attack_beam_simple(dtype, origin, _enemy_char_nodes[target_enemy_index].global_position + _impact_jitter(), _foot_pos(_enemy_char_nodes[target_enemy_index]))
+				_spawn_attack_beam_simple(dtype, origin, _enemy_char_nodes[target_enemy_index].global_position + _impact_jitter(), _foot_pos(_enemy_char_nodes[target_enemy_index]), _still_acting(owner_node, take))
 		else:
 			var et = effect.effect_type
 			if et == EffectResource.EffectType.APPLY_STATUS:
@@ -3889,14 +3892,14 @@ func _on_card_vfx_start(card: Resource, target_enemy_index: int, target_hero_id:
 							if effect.target == "ALL":
 								for i in range(_enemy_char_nodes.size()):
 									if BattleManager.is_enemy_alive(i) and _enemy_char_nodes[i]:
-										_spawn_debuff_beam_simple(fx_script, caster_pos, _enemy_char_nodes[i].global_position, effect.status_type, _foot_pos(_enemy_char_nodes[i]))
+										_spawn_debuff_beam_simple(fx_script, caster_pos, _enemy_char_nodes[i].global_position, effect.status_type, _foot_pos(_enemy_char_nodes[i]), _still_acting(owner_node, take))
 							elif target_enemy_index >= 0 and target_enemy_index < _enemy_char_nodes.size() and BattleManager.is_enemy_alive(target_enemy_index):
-								_spawn_debuff_beam_simple(fx_script, caster_pos, _enemy_char_nodes[target_enemy_index].global_position, effect.status_type, _foot_pos(_enemy_char_nodes[target_enemy_index]))
+								_spawn_debuff_beam_simple(fx_script, caster_pos, _enemy_char_nodes[target_enemy_index].global_position, effect.status_type, _foot_pos(_enemy_char_nodes[target_enemy_index]), _still_acting(owner_node, take))
 			elif et == EffectResource.EffectType.MARK_ENEMY:
 				# 마킹 — 시전 영웅(caster) → 적(target) 방향 target_marking VFX 재활용
 				if target_enemy_index >= 0 and target_enemy_index < _enemy_char_nodes.size() and BattleManager.is_enemy_alive(target_enemy_index):
 					var _me_pos: Vector2 = _enemy_char_nodes[target_enemy_index].global_position
-					_spawn_target_marking(caster_pos, _me_pos, _me_pos + Vector2(0.0, _CHAR_FOOT_Y_OFFSET))
+					_spawn_target_marking(caster_pos, _me_pos, _me_pos + Vector2(0.0, _CHAR_FOOT_Y_OFFSET), _still_acting(owner_node, take))
 					spawned_this = true
 			elif et == EffectResource.EffectType.CHARM:
 				if not did_debuff:
@@ -3906,9 +3909,9 @@ func _on_card_vfx_start(card: Resource, target_enemy_index: int, target_hero_id:
 					if effect.target == "ALL":
 						for i in range(_enemy_char_nodes.size()):
 							if BattleManager.is_enemy_alive(i) and _enemy_char_nodes[i]:
-								_spawn_charm_or_infatuation(caster_pos, _enemy_char_nodes[i].global_position, i, charm_stacks, _foot_pos(_enemy_char_nodes[i]))
+								_spawn_charm_or_infatuation(caster_pos, _enemy_char_nodes[i].global_position, i, charm_stacks, _foot_pos(_enemy_char_nodes[i]), _still_acting(owner_node, take))
 					elif target_enemy_index >= 0 and target_enemy_index < _enemy_char_nodes.size() and BattleManager.is_enemy_alive(target_enemy_index):
-						_spawn_charm_or_infatuation(caster_pos, _enemy_char_nodes[target_enemy_index].global_position, target_enemy_index, charm_stacks, _foot_pos(_enemy_char_nodes[target_enemy_index]))
+						_spawn_charm_or_infatuation(caster_pos, _enemy_char_nodes[target_enemy_index].global_position, target_enemy_index, charm_stacks, _foot_pos(_enemy_char_nodes[target_enemy_index]), _still_acting(owner_node, take))
 			elif et == EffectResource.EffectType.HEAL or et == EffectResource.EffectType.HEAL_ALL:
 				if not did_self_aoe:
 					_spawn_heal_blessing(caster_pos, caster_foot)
@@ -4050,6 +4053,7 @@ func _sfx_for_dtype(dtype: String) -> String:
 		"slash":       return "impact_slash"
 		"holy_slash":  return "impact_slash"
 		"curse":       return "impact_curse"
+		"charm":       return "charm_kiss"
 		_:             return "impact_default"
 
 # status_type → SFX 키. 디버프/매혹 전용 SFX 가 없으면 curse/divine 재활용.
@@ -4081,7 +4085,7 @@ func _foot_pos(char_node: Node2D) -> Vector2:
 		return Vector2.ZERO
 	return char_node.global_position + Vector2(0.0, _CHAR_FOOT_Y_OFFSET)
 
-func _spawn_attack_beam_simple(dtype: String, caster_pos: Vector2, target_pos: Vector2, target_foot: Vector2 = Vector2.ZERO) -> void:
+func _spawn_attack_beam_simple(dtype: String, caster_pos: Vector2, target_pos: Vector2, target_foot: Vector2 = Vector2.ZERO, shooter: Node2D = null) -> void:
 	var beam_script := _caster_beam_script(dtype)
 	if beam_script == null:
 		return
@@ -4094,7 +4098,12 @@ func _spawn_attack_beam_simple(dtype: String, caster_pos: Vector2, target_pos: V
 		fx.set_ground_anchor(target_foot)
 	# SFX 는 VFX 에 귀속 — SFX_LAUNCH(발사 시)·SFX_IMPACT(명중 시) 상수, 없으면 dtype 폴백.
 	if "SFX_LAUNCH" in beam_script and beam_script.SFX_LAUNCH != "":
-		AudioManager.play_sfx(beam_script.SFX_LAUNCH)
+		if fx.has_signal("launched"):  # 시위 소리는 조준이 끝나고 화살이 떠날 때
+			fx.connect("launched", AudioManager.play_sfx.bind(beam_script.SFX_LAUNCH))
+		else:
+			AudioManager.play_sfx(beam_script.SFX_LAUNCH)
+	if dtype == "projectile" and shooter != null and shooter.get("pixel") != null:
+		fx.connect("launched", shooter.pixel.release.bind(fx))  # 놓는 자세도 그 순간에
 	var sfx_key: String = beam_script.SFX_IMPACT if "SFX_IMPACT" in beam_script else _sfx_for_dtype(dtype)
 	fx.screen_effect.connect(func() -> void: BattleManager.vfx_impact_resolved.emit(), CONNECT_ONE_SHOT)
 	fx.screen_effect.connect(func() -> void:
@@ -4103,13 +4112,23 @@ func _spawn_attack_beam_simple(dtype: String, caster_pos: Vector2, target_pos: V
 		AudioManager.play_sfx(sfx_key)
 	)
 	fx.play(caster_pos, target_pos)
+	_carry_fx(fx, shooter)
+
+# 투사체와 주문은 영웅의 손(활은 화살촉)에서 나간다.
+# 기다리는 사이 다음 카드의 동작이 시작됐으면 그 손에는 쥐여 주지 않는다.
+func _still_acting(node: Node2D, take: int) -> Node2D:
+	return node if is_instance_valid(node) and node.get("pixel") != null and node.pixel.take == take else null
+
+func _carry_fx(fx: Node2D, shooter: Node2D) -> void:
+	if shooter != null and shooter.get("pixel") != null:
+		shooter.pixel.carry(fx)
 
 # 매혹 카드용 — 이 적이 charm 누적으로 enthrall 발동할지 판정 후 charm_kiss / infatuation 분기
-func _spawn_charm_or_infatuation(caster_pos: Vector2, target_pos: Vector2, enemy_index: int, charm_stacks: int, target_foot: Vector2 = Vector2.ZERO) -> void:
+func _spawn_charm_or_infatuation(caster_pos: Vector2, target_pos: Vector2, enemy_index: int, charm_stacks: int, target_foot: Vector2 = Vector2.ZERO, shooter: Node2D = null) -> void:
 	if BattleManager.will_enthrall_enemy(enemy_index, charm_stacks):
-		_spawn_debuff_beam_simple(_VFX_INFATUATION, caster_pos, target_pos, "enthrall", target_foot)
+		_spawn_debuff_beam_simple(_VFX_INFATUATION, caster_pos, target_pos, "enthrall", target_foot, shooter)
 	else:
-		_spawn_debuff_beam_simple(_VFX_CHARM_KISS, caster_pos, target_pos, "charm", target_foot)
+		_spawn_debuff_beam_simple(_VFX_CHARM_KISS, caster_pos, target_pos, "charm", target_foot, shooter)
 
 # 시너지 반격 VFX — 시전자→적 빔. 카드/인텐트 차지와 무관 → vfx_impact_resolved 는 emit 안 함.
 # 임팩트(screen_effect) 시점에 on_impact 콜백으로 상태이상 적용 → status_applied → 폰트 동기.
@@ -4130,7 +4149,7 @@ func _spawn_synergy_beam(beam_script: GDScript, caster_pos: Vector2, target_pos:
 	fx.play(caster_pos, target_pos)
 
 # 단순 디버프 spawn — screen_effect 시점에 SFX
-func _spawn_debuff_beam_simple(beam_script: GDScript, caster_pos: Vector2, target_pos: Vector2, stype: String, target_foot: Vector2 = Vector2.ZERO) -> void:
+func _spawn_debuff_beam_simple(beam_script: GDScript, caster_pos: Vector2, target_pos: Vector2, stype: String, target_foot: Vector2 = Vector2.ZERO, shooter: Node2D = null) -> void:
 	var fx: Node2D = beam_script.new()
 	add_child(fx)
 	fx.z_index = _Z_VFX
@@ -4144,6 +4163,7 @@ func _spawn_debuff_beam_simple(beam_script: GDScript, caster_pos: Vector2, targe
 		AudioManager.play_sfx(sfx_key)
 	)
 	fx.play(caster_pos, target_pos)
+	_carry_fx(fx, shooter)
 
 # lightning/ice 등 시전자→타겟 빔 VFX 공통 생성기 (구버전 — beam 동적 사망 지연용으로 일부 코드에서 유지).
 # 빔이 명중을 알리는 screen_effect 시점에 화면 효과·SFX·피격 피드백을 동기화한다.
@@ -4207,6 +4227,8 @@ func _caster_beam_script(dtype: String) -> GDScript:
 			return _VFX_HOLY_FIRE
 		"holy_blunt":
 			return _VFX_HOLY_BLUNT
+		"charm":
+			return _VFX_CHARM_KISS
 		"curse":
 			return _VFX_DEBUFF_HEX  # curse 공격 = debuff hex 빔 (시각만 통일, 실제 데미지는 그대로)
 		_:
@@ -4588,7 +4610,7 @@ func _spawn_mimic(caster_pos: Vector2, target_pos: Vector2, target_foot: Vector2
 	fx.play(caster_pos, target_pos)
 
 # 적 MARK_TARGET — 시전자→영웅 tracer + reticle travel + corner brackets + 머리 위 mark glyph
-func _spawn_target_marking(caster_pos: Vector2, target_pos: Vector2, target_foot: Vector2 = Vector2.ZERO) -> void:
+func _spawn_target_marking(caster_pos: Vector2, target_pos: Vector2, target_foot: Vector2 = Vector2.ZERO, shooter: Node2D = null) -> void:
 	var fx: Node2D = _VFX_TARGET_MARKING.new()
 	add_child(fx)
 	fx.z_index = _Z_VFX
@@ -4601,6 +4623,7 @@ func _spawn_target_marking(caster_pos: Vector2, target_pos: Vector2, target_foot
 		AudioManager.play_sfx("impact_curse")
 	)
 	fx.play(caster_pos, target_pos)
+	_carry_fx(fx, shooter)
 
 # 적 WARD (1턴 무적) — defense_buff 재사용 + 청록 modulate (BUFF.block 파랑과 구분)
 func _spawn_ward_dome(pos: Vector2, foot_pos: Vector2 = Vector2.ZERO) -> void:

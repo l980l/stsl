@@ -41,6 +41,7 @@ const PSPEED       := 60.0  # HTML(dt*0.06) → Godot(delta*60) 환산 계수
 signal screen_effect
 
 var _caster := Vector2.ZERO
+var _halo_at := Vector2.ZERO  # 후광은 손을 따라다니지 않고 등 뒤에 머문다
 var _target := Vector2.ZERO
 var _smoke_layer: Node2D  # 일반 블렌드 — 안개·깃털
 var _glow_layer: Node2D   # 가산 블렌드 — 후광·트레이서·빛입자·머즐·화살머리·조준선·빛상처·십자
@@ -71,6 +72,7 @@ func _ready() -> void:
 # caster_pos / target_pos 는 global 좌표 (노드가 (0,0)에 있다는 전제)
 func play(caster_pos: Vector2, target_pos: Vector2) -> void:
 	_caster = caster_pos + Vector2(0.0, -20.0)
+	_halo_at = _caster
 	_target = target_pos
 	_run()
 
@@ -289,7 +291,7 @@ func _draw_halo(canvas: CanvasItem) -> void:
 	var a: float = ap * fade * 0.7
 	if a <= 0.0:
 		return
-	var hc := _caster + Vector2(-30.0, -30.0)
+	var hc := _halo_at + Vector2(-30.0, -30.0)
 	canvas.draw_arc(hc, HALO_RADIUS, 0.0, TAU, 40, Color(COL_MID, 0.85 * a), 2.0, true)
 	canvas.draw_arc(hc, HALO_RADIUS * 0.78, 0.0, TAU, 32, Color(COL_GOLD, 0.55 * a), 1.0, true)
 
