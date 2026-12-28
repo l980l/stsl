@@ -131,6 +131,14 @@ def split(s, line, z=-1):
                    {**k, "name": "skirtF", "leg": "F", "z": z + .1, "cut": [[*line, (line[-1][0], 900), *hi, (line[0][0], line[0][1] - 40)]]}]
 
 
+def angle(v):
+    return v[0] if isinstance(v, tuple) else v
+
+
+def turned(v, off):
+    return (v[0] + off, *v[1:]) if isinstance(v, tuple) else v + off
+
+
 def ready(rig, table, hang=(), wrist=()):
     """rig 을 부른 뒤 동작표를 마무리한다. 자세에 그 이름의 값을 적으면 적은 값을 쓴다.
     hang = [(천 뼈, 팔 또는 무기 각도)] (셋째에 True 를 적으면 위팔; 자세의 '이름_' 값은 늘어진 데서 더 흔드는 각도): 그것이 돌아간 만큼 되돌려 아래로 늘어뜨린다. both=f 를 적은 자세에서는 팔 A 도 B 의 무기 자루를 쥔다. wrist = [(무기 각도, 팔)]: 따로 떼어 낸 손·물건이 아래팔을 따라 돈다"""
@@ -201,15 +209,23 @@ def ready(rig, table, hang=(), wrist=()):
             at = next((i for i, k in enumerate(keys) if k.get("hit")), None)
             if at is not None:  # 맞는 순간이 0.3초보다 이르면 읽히지 않는다: 첫 준비 자세를 늘린다
                 keys[0]["tick"] += max(0, 9 - sum(k["tick"] + max(0, k.get("hold", 0)) for k in keys[:at]) - keys[at]["tick"])
+            turns = [*arms, *(b["key"] for b in by.values() if b["role"] == "tool")]
+            carry, most = dict.fromkeys(turns, 0), 185 if keys is table.get("debuff") else 255
             for k in keys:
-                if k.pop("rest", False):
-                    k.update({a: v for a, v in home.items() if a not in k and a != "bow"})
+                if k.pop("rest", False):  # 돌아올 때도 가까운 쪽으로
+                    k.update({a: turned(v, 360 * round((angle(now[a]) - angle(v)) / 360) - carry[a]) if a in turns else v for a, v in home.items() if a not in k and a != "bow"})
                 k.update({d: k[b] for d, b in twins if b in k})
+                for n in turns:  # 먼 쪽으로 풍차 돌듯 돌지 않게 한 바퀴씩 옮긴다. 첫 자세로 갈 때는 늘 가까운 쪽
+                    if n in k:
+                        d = angle(k[n]) + carry[n] - angle(now[n])
+                        if abs(d) > (180 if k is keys[0] else most):
+                            carry[n] -= 360 * round(d / 360)
+                        k[n] = turned(k[n], carry[n])
                 now.update(k)
                 if "both" in k:
                     now["A"] = k["A"] = grasp(now, k.pop("both"))
                 # 굽힌 채 그려진 팔은 처음 자리에서만 그 굽이를 지키고, 움직이면 팔꿈치가 뒤·아래로 온다 (bow 를 적으면 그쪽)
-                now["bow"] = k["bow"] = tuple(b * f if c in home and now[c] != home[c] else 1 for b, f, c in zip(k.get("bow", (1, 1)), flip, "AB"))
+                now["bow"] = k["bow"] = tuple(b * f if c in home and turned(now[c], -360 * round((angle(now[c]) - angle(home[c])) / 360)) != home[c] else 1 for b, f, c in zip(k.get("bow", (1, 1)), flip, "AB"))
                 for n, side, *upper in hang:
                     if n not in k:
                         r = swing(side, now, upper) if side in arms else home[side] - now[side]
