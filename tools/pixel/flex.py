@@ -297,7 +297,7 @@ class Flex:
             m = (p + q) / 2
             m = m + (self.hand[g["hand"]] - m) * v.get("pull", 0)
             line = Image.new("L", size)
-            ImageDraw.Draw(line).line([tuple((o - self.foot) * k + at) for o in (p, m, q)], fill=255, width=DOT, joint="curve")
+            ImageDraw.Draw(line).line([tuple((o - self.foot) * k + at) for o in (p, m, q)], fill=255, width=DOT + 1, joint="curve")
             al = np.asarray(line)[..., None] / 255
             out[..., :3] = np.array(g.get("color", (214, 204, 180))) * al + out[..., :3] * (1 - al)
             out[..., 3:] = al + out[..., 3:] * (1 - al)
