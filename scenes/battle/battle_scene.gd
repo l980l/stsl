@@ -2847,6 +2847,15 @@ func _play_motion(node: Node2D, id: String, anim: String, dtype: String, impact:
 	node.play_pixel(anim, at["hit"], strong)
 	return at["wait"]
 
+# 공격 이펙트가 나오는 자리 — 몸이 앞으로 나가면 내민 손과 무기 쪽으로 옮긴다.
+const _HAND_SHARE := 0.6  # 무기 끝까지 거리에서 손이 있는 곳
+func _attack_origin(node: Node2D, target_x: float) -> Vector2:
+	var px: Sprite2D = node.get("pixel")
+	if px == null:
+		return node.global_position
+	var toward := signf(target_x - node.global_position.x)
+	return node.global_position + Vector2(toward * px.reach(toward) * _HAND_SHARE, 0.0)
+
 # 픽셀 캐릭터는 액자 없이 서고 키가 제각각이다. 이름·HP 묶음을 머리 위로 올리고 클릭 칸을 몸 크기까지 넓힌다.
 # 일러스트로 바꾸면 lift 가 0 이 되어 제자리로 돌아온다.
 func _fit_slot_to_art(entry: Dictionary, char_node: Node2D) -> void:
@@ -3619,6 +3628,7 @@ func _on_intent_vfx_start(enemy_index: int, intent: Resource, target_hero_id: St
 	var sheet: String = caster_node.sheet_id() if caster_node.has_method("sheet_id") else ""
 	var strong: bool = intent.action_type == ir.ActionType.ATTACK and BattleManager.is_heavy_intent(enemy_index, intent)
 	var wait := _play_motion(caster_node, sheet, MotionPick.for_intent(sheet, intent, strong), intent.damage_type, BattleManager.intent_impact_delay(intent), strong)
+	var origin := _attack_origin(caster_node, -INF)
 	if wait > 0.0:
 		BattleManager.motion_wait = wait
 		await get_tree().create_timer(wait).timeout
@@ -3629,11 +3639,11 @@ func _on_intent_vfx_start(enemy_index: int, intent: Resource, target_hero_id: St
 			var dtype: String = intent.damage_type
 			if intent.target == ir.TargetType.ALL:
 				for hpos in _all_living_hero_positions():
-					_spawn_attack_beam_simple(dtype, caster_pos, hpos + _impact_jitter(), hpos + Vector2(0.0, _CHAR_FOOT_Y_OFFSET))
+					_spawn_attack_beam_simple(dtype, origin, hpos + _impact_jitter(), hpos + Vector2(0.0, _CHAR_FOOT_Y_OFFSET))
 			else:
 				var hpos: Vector2 = _hero_pos_or_first(target_hero_id)
 				if hpos != Vector2.ZERO:
-					_spawn_attack_beam_simple(dtype, caster_pos, hpos + _impact_jitter(), hpos + Vector2(0.0, _CHAR_FOOT_Y_OFFSET))
+					_spawn_attack_beam_simple(dtype, origin, hpos + _impact_jitter(), hpos + Vector2(0.0, _CHAR_FOOT_Y_OFFSET))
 		ir.ActionType.BUFF:
 			if intent.status_type == "block":
 				_spawn_defense_buff(caster_pos, caster_foot)
@@ -3789,6 +3799,7 @@ func _on_card_vfx_start(card: Resource, target_enemy_index: int, target_hero_id:
 	var caster_foot: Vector2 = _foot_pos(owner_node)
 	var dtype := MotionPick.card_damage_type(card)
 	var wait := _play_motion(owner_node, owner_id, MotionPick.for_card(owner_id, card), dtype, BattleManager.card_impact_delay(card, target_enemy_index), MotionPick.is_strong(card))
+	var origin := _attack_origin(owner_node, INF)  # 적은 늘 오른쪽에 선다
 	if wait > 0.0:
 		BattleManager.motion_wait = wait
 		await get_tree().create_timer(wait).timeout
@@ -3815,9 +3826,9 @@ func _on_card_vfx_start(card: Resource, target_enemy_index: int, target_hero_id:
 			if effect.target == "ALL":
 				for i in range(_enemy_char_nodes.size()):
 					if BattleManager.is_enemy_alive(i) and _enemy_char_nodes[i]:
-						_spawn_attack_beam_simple(dtype, caster_pos, _enemy_char_nodes[i].global_position + _impact_jitter(), _foot_pos(_enemy_char_nodes[i]))
+						_spawn_attack_beam_simple(dtype, origin, _enemy_char_nodes[i].global_position + _impact_jitter(), _foot_pos(_enemy_char_nodes[i]))
 			elif target_enemy_index >= 0 and target_enemy_index < _enemy_char_nodes.size() and BattleManager.is_enemy_alive(target_enemy_index):
-				_spawn_attack_beam_simple(dtype, caster_pos, _enemy_char_nodes[target_enemy_index].global_position + _impact_jitter(), _foot_pos(_enemy_char_nodes[target_enemy_index]))
+				_spawn_attack_beam_simple(dtype, origin, _enemy_char_nodes[target_enemy_index].global_position + _impact_jitter(), _foot_pos(_enemy_char_nodes[target_enemy_index]))
 		else:
 			var et = effect.effect_type
 			if et == EffectResource.EffectType.APPLY_STATUS:

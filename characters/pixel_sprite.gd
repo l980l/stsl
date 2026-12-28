@@ -172,6 +172,15 @@ func _leave_ghost() -> void:
 	tw.tween_property(g, "modulate:a", 0.0, 0.22 / maxf(_speed, 0.01))
 	tw.tween_callback(g.queue_free)
 
+# 지금 동작이 닿는 순간 손이나 무기가 나가 있는 거리(화면 픽셀). toward: 상대가 있는 쪽(1 오른쪽, -1 왼쪽)
+func reach(toward: float) -> float:
+	var a: Dictionary = _meta["anims"].get(_anim, {})
+	if not a.has("frames") or a.get("hits", []).is_empty():
+		return 0.0
+	var f: Array = a["frames"][int(a["hits"][-1])]
+	var side: float = toward * signf((get_parent() as Node2D).scale.x)
+	return maxf(0.0, (f[4] + f[2] if side > 0.0 else -f[4]) * DOT)
+
 # 대기 자세가 차지하는 화면 칸 (캐릭터 노드 위치 기준, 카메라 1배)
 func box() -> Rect2:
 	var b: Array = _meta["box"]
