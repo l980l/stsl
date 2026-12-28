@@ -1,5 +1,7 @@
 """그리스 신화의 적. 앞쪽은 뼈를 고치는 도구와 여럿이 나눠 쓰는 자세, 뒤쪽은 적마다 한 묶음(rig 과 동작)이다."""
+import io
 import math
+from PIL import Image, ImageChops, ImageDraw
 from choreo import key
 from skeleton import ang
 
@@ -1095,7 +1097,13 @@ doom = airy([key(4, "io", x=-14, squat=40, K=(-30, 0, 0), body=16, curl=14, head
 gale = airy([key(4, "io", squat=60, body=20, curl=18, head=20, wing=-54, A=(20, .6), B=(20, .7), cloth=14),
         key(4, "out", hit=True, squat=-90, F=(10, 80, 10), K=(-20, 110, 20), pelvis=-4, body=-12, curl=-14, head=-16, wing=34, A=(-80, .95), B=(90, .95), cloth=-30, face="shout"),
         key(3, "io", wing=-10, squat=-80), key(3, "io", wing=30, squat=-94), key(4, "io", squat=-10, F=(0, 10, 0), K=(0, 16, 0), body=2, curl=0, head=0, wing=-10, cloth=10, face=""), rest(4)])
-ERI = dict(curse=doom, hex=doom, cast=gale,
+# 떠올라 손을 머리 위로 치켜들었다가 날개를 접고 내려앉으며 죄를 내리누른다
+press = airy([key(4, "io", x=-10, squat=-70, F=(10, 70, 10), K=(-20, 90, 20), pelvis=-4, body=-14, curl=-12, head=-10, twist=20, wing=30, A=(200, .95), z={"armA": 2.5}, B=(-60, .8), cloth=-20),
+        key(3, "io", squat=-84, body=-18, A=(212, .98), wing=36),
+        key(3, "in", hit=True, x=24, squat=66, F=(50, 0, 0), K=(-40, 0, 24), pelvis=12, body=34, curl=18, head=2, twist=-10, wing=-50, A=(58, .97), z={"armA": 5}, B=(-76, .9), cloth=36, face="shout"),
+        key(4, "out", squat=78, body=38, wing=-40, A=(50, .92), cloth=10), key(3, "io", squat=70, wing=-52, A=(58, .97), cloth=20),
+        key(4, "io", x=6, squat=6, F=(10, 10, 0), K=(0, 16, 0), pelvis=0, body=4, curl=2, head=2, twist=0, wing=0, A=(6, .92), B=(8, .92), cloth=0, face=""), rest(3)])
+ERI = dict(curse=doom, hex=press, cast=gale,
            buff=airy(swell(dict(wing=-50, A=(20, .6), B=(20, .7), cloth=14), dict(squat=-50, F=(6, 50, 6), K=(-10, 66, 14), wing=32, A=(-110, .95), B=(110, .95), cloth=-30, face="shout"), wing=0, squat=-20, F=(0, 20, 0), K=(0, 26, 0))),
            debuff=airy(sink(dict(wing=16, A=(-30, .9), B=(40, .9), cloth=20), dict(wing=-40, A=(120, .45), B=(10, .95), z={"armA": 5}, cloth=-10))))
 give("erinyes", rig, attack=crack, **ERI)
@@ -1250,6 +1258,29 @@ give("hades_p1", rig, attack=stride, curse=seize, hex=shock, cast="hex",
      debuff=sink(dict(A=(-70, .7), T=196, B=(20, .9), cloth=20), dict(K=(0, 0, 20), A=(-40, .55), T=174, B=(140, .5), cloth=-14)))
 
 
+class Borrow:
+    """같은 인물의 다른 그림에서 오려 온 조각. flex 는 image 를 `무기 폴더 / 이름` 으로 여는데, 이 값은 그 자리에서 바로 그림을 건넨다"""
+    def __init__(self, src, size, at, poly, over=(), tone=(1, 1, 1)):
+        self.args = src, size, at, poly, over, tone
+
+    def __rtruediv__(self, folder):
+        src, size, (dx, dy), poly, over, tone = self.args
+        im = Image.open(folder.parent / src).convert("RGBA")
+        for piece, by_ in over:  # 가슴에 드리운 머리카락은 곁의 옷자락을 옮겨 덮는다
+            m = Image.new("L", im.size)
+            ImageDraw.Draw(m).polygon([(x + by_[0], y + by_[1]) for x, y in piece], fill=255)
+            im.paste(ImageChops.offset(im, *by_), (0, 0), m)
+        im = Image.merge("RGBA", [c.point(lambda v, g=g: min(255, round(v * g))) for c, g in zip(im.split(), (*tone, 1))])  # 옮겨 갈 그림의 밝기에 맞춘다
+        m = Image.new("L", im.size)
+        ImageDraw.Draw(m).polygon(poly, fill=255)
+        out = Image.new("RGBA", size)
+        out.paste(im, (dx, dy), ImageChops.multiply(m, im.getchannel("A")))
+        f = io.BytesIO()
+        out.save(f, "PNG")
+        f.seek(0)
+        return f
+
+
 # 마지막 모습: 한 손에 영혼의 구체. 내밀고, 치켜들고, 창으로 두 번 찌른다
 def rig(s):
     pole(s, "A", Rod((27, 6), (28, 50), (31, 92), (34, 150), (37, 207), (42, 280), (46, 330), (52, 400), (58, 470), (63, 530)), (37, 207), 8, 21,
@@ -1261,6 +1292,11 @@ def rig(s):
         by(s)[n].update(cut=[p], r=8 if n[:3] == "arm" else 15)
     chip(s, [(62, 60), (262, 60), (262, 306), (62, 312)])
     s["bones"].insert(0, s["bones"].pop())  # 구체의 빛이 묻은 옷은 버리고 둘레의 어두운 천으로 메운다
+    # 구체에 가려 그림에 없는 가슴: 앞 모습의 같은 자리(목과 허리가 겹친다)에서 갑옷과 허리띠를 옮겨 온다
+    chest = Borrow("greek_hades_p1.webp", (330, 593), (-29, -28),
+                   [(128, 176), (150, 172), (212, 172), (236, 182), (240, 215), (240, 250), (240, 262), (240, 350), (122, 350), (124, 325), (124, 235), (122, 200)],
+                   [([(171, 186), (195, 186), (195, 206), (171, 206)], (-24, 0)), ([(138, 206), (152, 206), (152, 230), (138, 230)], (13, 0)), ([(219, 172), (245, 172), (245, 224), (219, 224)], (-26, 0))], (1.2, 1.32, 1.4))
+    s["bones"].append(dict(bone("chest", "head", (0, 0), (0, 9), 1, .05, "body"), image=chest, face=False))
     f = by(s)["foreB"]
     f["cut"] += [[(144, 272), (158, 266), (172, 262), (168, 246), (178, 240), (194, 256), (202, 250), (204, 232), (214, 232), (226, 262), (226, 290), (204, 304), (170, 302), (148, 290)]]
     thing(s, "orb", "U", "B", (190, 288), (160, 225), oval(162, 226, 66, 70), z=4.3)
