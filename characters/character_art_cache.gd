@@ -1,7 +1,7 @@
 class_name CharacterArtCache
 extends RefCounted
 
-const MAX_ENTRIES := 24
+const MAX_ENTRIES := 40
 const PixelSprite := preload("res://characters/pixel_sprite.gd")
 
 static var _textures: Dictionary = {}
@@ -34,6 +34,9 @@ static func _art(kind: String, id: String) -> String:
 static func _append_existing(paths: Array[String], path: String) -> void:
 	if path not in paths and ResourceLoader.exists(path):
 		paths.append(path)
+		var moves := path.replace("/characters/", "/moves/")  # 픽셀 시트에 딸린 동작 그림
+		if moves != path and ResourceLoader.exists(moves):
+			paths.append(moves)
 
 static func get_texture(path: String) -> Texture2D:
 	if path.is_empty() or not ResourceLoader.exists(path):

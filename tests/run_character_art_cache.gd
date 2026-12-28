@@ -25,8 +25,9 @@ func _run() -> void:
 	game.pending_enemies = [enemy]
 	transition._overlay.modulate.a = 1.0
 	await transition._prepare_battle_art()
-	for condition in [transition.last_art_preparation.cold_count == 2,
-		cache.size() == 2, not transition._loading_bar.visible]:
+	var wanted: int = cache.battle_paths([hero], [enemy]).size()  # 시트와 동작 그림
+	for condition in [wanted >= 3, transition.last_art_preparation.cold_count == wanted,
+		cache.size() == wanted, not transition._loading_bar.visible]:
 		if condition:
 			result.passed += 1
 		else:

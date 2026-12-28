@@ -77,7 +77,7 @@ func _run() -> void:
 				var from: float = clock[0]
 				var finished := [-1.0]
 				_apply(bm, card, id, func() -> void: finished[0] = clock[0])
-				while clock[0] - from < 4.0 and (finished[0] < 0.0 or clock[0] - from < 1.6):
+				while clock[0] - from < 4.0 and (finished[0] < 0.0 or clock[0] - from < 1.6 or clock[0] - finished[0] < 0.6):  # 늦게 끝난 카드의 남은 연출이 다음 카드에 섞이지 않게
 					await process_frame
 				var label := "%s (속도 %.1f)" % [tr(card.card_name), speed]
 				if hit[0] >= 0.0 and landed[0] >= 0.0:

@@ -72,9 +72,14 @@ func refresh_art() -> void:
 	if _illust_sprite != null:
 		_illust_sprite.visible = pixel == null
 
-func play_pixel(anim: String) -> void:
+# 지금 보이는 픽셀 시트의 이름 (단계가 바뀐 보스는 _p1, _p2)
+func sheet_id() -> String:
+	var id := _enemy_id if _phase <= 0 else "%s_p%d" % [_enemy_id, _phase]
+	return id if pixel != null else ""
+
+func play_pixel(anim: String, hit_at := -1.0, strong := false) -> void:
 	if pixel != null:
-		pixel.play(anim)
+		pixel.play(anim, hit_at, strong)
 
 # battle_scene._on_boss_phase_changed 가 호출. _p{phase}.png 없으면 직전 sprite 유지.
 func swap_to_phase(phase: int) -> void:
