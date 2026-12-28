@@ -42,6 +42,7 @@ func _run() -> void:
 		await _test_card_source()
 		_test_card_source_now()
 		await _test_overlapping_cards()
+		await _test_death_trigger()
 		await _test_petrify_overlap()
 		_test_petrify_others()
 		_test_kill_count()
@@ -227,6 +228,32 @@ func _test_overlapping_cards() -> void:
 	await _until(func() -> bool: return not bm.mech_damage_total(0).is_empty())
 	_same(bm.mech_damage_total(0), {"musashi": 5}, "제 연출이 끝나면 들어간다")
 	_free(bm)
+
+# 단말마는 연출을 기다린 뒤에도 들어간다. 그 밖의 행동은 기다리는 사이에 죽으면 취소된다.
+func _test_death_trigger() -> void:
+	var weaken := _intent(A.DEBUFF, 2, "weak")
+	weaken.target = Intent.TargetType.ALL
+	var dying := _dummy()
+	dying.death_trigger = weaken
+	var cheer := _dummy()
+	cheer.death_trigger = _intent(A.BUFF_ALLY, 30, "strength")
+	var bm = await _live([dying, cheer, _dummy()])
+	bm._deal_damage_to_enemy(0, 9999)
+	bm._deal_damage_to_enemy(1, 9999)
+	await create_timer(2.5).timeout
+	_same([bm._hero_status.get("musashi", {}).get("weak", 0), bm._enemy_status[2].get("strength", 0)], [2, 3], "죽은 적의 단말마")
+	bm._execute_intent(2, _intent(A.DEBUFF, 1, "vulnerable"))
+	bm._enemy_alive[2] = false
+	await create_timer(2.5).timeout
+	_same(bm._hero_status.get("musashi", {}).get("vulnerable", 0), 0, "기다리는 사이에 죽은 적의 보통 행동")
+	_free(bm)
+
+func _intent(action: int, value: int, status: String) -> Resource:
+	var intent := Intent.new()
+	intent.action_type = action
+	intent.value = value
+	intent.status_type = status
+	return intent
 
 # 화면 대신 무기가 0.3초 뒤에 닿는다고 알려 주는 전투
 func _swinging(enemies: Array) -> Object:

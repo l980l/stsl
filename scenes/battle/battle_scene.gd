@@ -3627,7 +3627,9 @@ func _on_intent_vfx_start(enemy_index: int, intent: Resource, target_hero_id: St
 	var ir = BattleManager.IntentRes
 	var sheet: String = caster_node.sheet_id() if caster_node.has_method("sheet_id") else ""
 	var strong: bool = intent.action_type == ir.ActionType.ATTACK and BattleManager.is_heavy_intent(enemy_index, intent)
-	var wait := _play_motion(caster_node, sheet, MotionPick.for_intent(sheet, intent, strong), intent.damage_type, BattleManager.intent_impact_delay(intent), strong)
+	var wait := 0.0  # 죽으면서 쓰는 행동은 쓰러지는 동작과 함께 이펙트만 나온다
+	if BattleManager.is_enemy_alive(enemy_index):
+		wait = _play_motion(caster_node, sheet, MotionPick.for_intent(sheet, intent, strong), intent.damage_type, BattleManager.intent_impact_delay(intent), strong)
 	var origin := _attack_origin(caster_node, -INF)
 	if wait > 0.0:
 		BattleManager.motion_wait = wait

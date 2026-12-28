@@ -3855,13 +3855,13 @@ func _run_one_enemy_turn(i: int, legacy: bool = false) -> void:
 		turn_ended.emit(_current_actor_id)
 		_current_actor_id = ""
 
-func _execute_intent(enemy_index: int, intent: Resource) -> void:
+func _execute_intent(enemy_index: int, intent: Resource, dying: bool = false) -> void:
 	# One action includes every CHARGE_UP payoff hit, but not double_action's
 	# separate next intent. Local state also keeps overlapping death triggers
 	# from clearing another action's targets.
 	var action_block: Dictionary = {}
 	_begin_enemy_action()
-	await _execute_intent_effects(enemy_index, intent, action_block)
+	await _execute_intent_effects(enemy_index, intent, action_block, dying)
 	_expire_action_block(action_block)
 
 # 적 행동 하나가 시작될 때 행동당 1회짜리 효과를 되돌린다 (시뮬레이션용 전투 관리자도 이 함수를 쓴다).
@@ -3878,7 +3878,8 @@ func _expire_action_block(action_block: Dictionary) -> int:
 		expired += _spend_block(hero_id, leftover - int(leftover * keep_pct / 100.0))
 	return expired
 
-func _execute_intent_effects(enemy_index: int, intent: Resource, action_block: Dictionary) -> void:
+# dying: 죽으면서 쓰는 마지막 행동. 이미 죽었어도 취소하지 않는다.
+func _execute_intent_effects(enemy_index: int, intent: Resource, action_block: Dictionary, dying: bool = false) -> void:
 	if _mech_is_gone(enemy_index):
 		return  # 장치가 이미 내보낸 적 — 남은 충전 행동을 이어 가지 않는다
 	if _mech_hooks.has(&"before_intent"):
@@ -3913,7 +3914,7 @@ func _execute_intent_effects(enemy_index: int, intent: Resource, action_block: D
 		# 차지 중 전투 종료 / 적 사망 시 데미지 적용 스킵
 		if not is_battle_active:
 			return
-		if enemy_index >= 0 and enemy_index < _enemy_alive.size() and not _enemy_alive[enemy_index]:
+		if not dying and enemy_index >= 0 and enemy_index < _enemy_alive.size() and not _enemy_alive[enemy_index]:
 			return
 	match intent.action_type:
 		IntentRes.ActionType.ATTACK:
@@ -4191,7 +4192,7 @@ func _fire_death_trigger(enemy_index: int) -> void:
 	var enemy: Resource = _enemies[enemy_index]
 	if enemy.get("death_trigger") == null:
 		return
-	_execute_intent(enemy_index, enemy.death_trigger)
+	_execute_intent(enemy_index, enemy.death_trigger, true)
 
 # SPECIAL 액션 분기 — status_type 으로 변종 식별.
 # 하위 호환: IntentResource.status_type 기본값 "weak"는 DEBUFF용으로, SPECIAL에선 미설정과 동일 취급 → remove_card.
