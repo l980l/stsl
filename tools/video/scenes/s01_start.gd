@@ -8,7 +8,7 @@ func _run() -> void:
 	await d.go("res://scenes/main_menu/main_menu_scene.tscn")
 	await d.title("게임 설명 영상", "Of Myth and Memory", "영웅을 모아 신화에 맞서는 덱빌딩 로그라이크", 3.5)
 	await d.title_off()
-	await d.say("*새 게임*을 누르면 시작이에요. 하던 게임이 있으면 맨 위에 *이어하기*가 보여요.", "시작하기", Vector2(130, 640), 760)
+	await d.say("*새 게임*을 누르면 시작이에요. 하던 게임이 있으면 맨 위에 *이어하기*가 보여요.", "시작하기", "bottom")
 	d.cap_off()
 	await d.press(d.button("새 게임"))
 	await d.wait_for(d.in_scene.bind("chapter_select_scene.tscn"), "챕터 선택")
