@@ -251,7 +251,7 @@ TORTOISE = {
         # 발을 구르며 머리를 망치처럼 떨군다
         key(3, "in", hit=True, hold=3, x=64, squat=24, F=(40, 0, 0), K=(40, 0, 0), B=(40, 0, 0), A=(100, 0, 0), body=11, neck1=36, neck2=26, skull=16, fang=26),
         key(5, "out", x=66, squat=30, body=12, neck1=39, neck2=30, skull=20, fang=10),
-        key(7, "io", x=22, squat=8, F=(14, 0, 0), K=(14, 0, 0), B=(14, 0, 0), A=(30, 14, 0), body=2, neck1=8, neck2=6, skull=8, fang=-6),
+        key(6, "io", x=22, squat=8, F=(14, 0, 0), K=(14, 0, 0), B=(14, 0, 0), A=(30, 14, 0), body=2, neck1=8, neck2=6, skull=8, fang=-6),
         key(5, "io", rest=True)],
     "guard": [
         key(6, "io", body=-4, neck1=-8, neck2=-10, skull=-6, squat=-4, fang=-10),
@@ -1002,7 +1002,7 @@ IRONGUARD = {
         # 온몸으로 방패를 들이받는다
         key(3, "in", hit=True, hold=4, x=96, squat=60, F=(146, 0, 0), K=(-20, 0, 30), pelvis=12, body=26, curl=10, head=-4, twist=-26, B=(72, .97), U=-10, A=(-66, .84), T=78, cloth=20),
         key(5, "out", x=102, squat=66, body=28, U=-14, cloth=4),
-        key(7, "io", x=38, squat=20, F=(54, 12, 0), K=(0, 0, 0), pelvis=2, body=6, curl=2, head=0, twist=0, B=(44, .9), U=0, A=(-20, .9), T=56, cloth=-8),
+        key(6, "io", x=38, squat=20, F=(54, 12, 0), K=(0, 0, 0), pelvis=2, body=6, curl=2, head=0, twist=0, B=(44, .9), U=0, A=(-20, .9), T=56, cloth=-8),
         key(5, "io", rest=True)],
     "guard": [
         key(6, "out", squat=-4, body=-6, curl=-4, head=-4, B=(80, .8), U=0, A=(-40, .84), T=70),
@@ -1040,7 +1040,7 @@ PUPPET = {
         key(1, "lin", x=20, squat=40, F=(60, 30, 0), body=2, curl=0, A=(122, .7), T=160),
         key(2, "out", hit=True, hold=4, x=84, squat=84, F=(136, 0, 0), K=(-24, 0, 0), pelvis=12, body=32, curl=14, head=-8, twist=30, A=(58, .97), T=56, B=(-40, .9)),
         key(4, "out", x=88, squat=92, body=35, T=46),
-        key(4, "io", x=50, squat=50, body=18, curl=6, twist=12, A=(24, .92), T=40), key(2, "lin"),
+        key(3, "io", x=50, squat=50, body=18, curl=6, twist=12, A=(24, .92), T=40), key(2, "lin"),
         key(5, "io", rest=True)],
     "hex": [
         key(4, "out", squat=16, body=6, curl=6, head=22, A=(-10, .9), T=20, B=(60, .56)), key(2, "lin"),
@@ -1600,7 +1600,7 @@ TWINS = {
         key(6, "io", x=30, squat=16, F=(42, 12, 0), K=(0, 0, 0), pelvis=2, body=6, curl=2, head=0, twist=2, A=(50, .7), T=190, B=(20, .9), C=(28, 8, 0), W=183, paltop=0, fan=0, cloth=-6),
         key(5, "io", rest=True)],
     "command": [
-        key(6, "out", squat=6, body=-6, curl=-6, head=-6, twist=16, B=(150, .8), C=(-10, 0, 0), W=186, paltop=-6, fan=-20),
+        key(6, "out", squat=6, body=-6, curl=-6, head=-6, twist=16, B=(116, .9), C=(-10, 0, 0), W=186, paltop=-6, fan=-20),
         # 형이 가리키면 아우가 부채를 편다
         key(3, "snap", hit=True, x=16, squat=18, F=(36, 0, 0), pelvis=4, body=10, curl=2, head=-6, twist=-18, B=(92, .92), C=(34, 0, 0), W=178, paltop=8, fan=30),
         key(9, "io", x=18, squat=22, body=12, fan=24),
@@ -1636,7 +1636,9 @@ def windsprite(s):
     bone(s, "thighF")["clone"] = [(skin, d) for d in ((0, -30), (0, -62), (-2, -90))]
     sleeve(s, "A", [(188, 222), (207, 233), (207, 270), (192, 300), (180, 335), (168, 350), (163, 376), (147, 382), (143, 360), (158, 335), (168, 300), (178, 262)], (198, 238), (182, 304), (156, 366), z=5)
     eg.forearm(s, "B", "V", [(254, 222), (267, 245), (276, 262), (285, 270), (285, 291), (266, 292), (253, 265)], [(266, 292), (269, 262), (284, 242), (290, 220), (294, 203), (312, 213), (304, 236), (292, 252), (288, 275), (281, 293)], (260, 238), (275, 280), (300, 220), 4, joint=8)
-    s["bones"] += [soft("hair", "cloth", (206, 168), (128, 152), [(202, 138), (190, 128), (182, 100), (150, 98), (128, 108), (148, 148), (113, 158), (140, 202), (185, 207), (206, 217), (214, 192), (208, 170)], z=-.6, up="head"), *knobs("whip", "whip2", "gust", "train")]
+    side = under("side", (200, 290), *[([(205, 262), (228, 262), (224, 330), (200, 335)], d) for d in ((-16, 4), (-30, 22), (-34, 60))])
+    side["z"] = -.1
+    s["bones"] += [side, soft("hair", "cloth", (206, 168), (128, 152), [(202, 138), (190, 128), (182, 100), (150, 98), (128, 108), (148, 148), (113, 158), (140, 202), (185, 207), (206, 217), (214, 192), (208, 170)], z=-.6, up="head"), *knobs("whip", "whip2", "gust", "train")]
 
 
 WINDSPRITE = {
@@ -1723,12 +1725,12 @@ def whitetiger(s):
 WHITETIGER = {
     "bite_attack": [
         # 바위 위에서 몸을 낮춰 뒷발에 힘을 모으고
-        key(7, "io", x=-34, squat=46, F=(0, 0, 0), K=(0, 0, 0), pelvis=-3, body=5, curl=6, head=10, twist=-12, A=(0, 0, 0), B=(20, .7), tail=20),
+        key(6, "io", x=-34, squat=46, F=(0, 0, 0), K=(0, 0, 0), pelvis=-3, body=5, curl=6, head=10, twist=-12, A=(0, 0, 0), B=(20, .7), tail=20),
         # 앞발을 치켜들며 바위를 박찬다
         key(3, "out", x=60, squat=-50, F=(40, 40, 30), K=(40, 40, 30), pelvis=-6, body=-14, curl=-4, head=-14, A=(80, 110, 0), B=(130, .9), tail=-24),
         # 온몸으로 덮쳐 문다
         key(3, "in", hit=True, hold=4, x=150, squat=30, F=(110, 0, 24), K=(110, 0, 24), pelvis=8, body=24, curl=14, head=16, twist=8, A=(176, 0, 0), B=(60, .95), tail=-34),
-        key(5, "out", x=154, squat=36, body=27, head=26, tail=-10),
+        key(4, "out", x=154, squat=36, body=27, head=26, tail=-10),
         key(6, "io", x=50, squat=-14, F=(40, 26, 0), K=(40, 26, 0), pelvis=0, body=0, curl=0, head=0, twist=0, A=(50, 40, 0), B=(30, .84), tail=12),
         key(5, "io", rest=True)],
     "hex": [
@@ -1787,8 +1789,9 @@ XUANWU = {
     "holy_slash": [
         # 방패를 앞에 둔 채 칼을 등 뒤로 크게 넘긴다
         key(8, "io", x=-26, squat=34, K=(-40, 0, 0), F=(-2, 0, 0), pelvis=-4, body=-9, curl=-8, head=8, twist=-26, A=(214, .84), T=250, B=(70, .8), U=180, C=(0, 0, 0), W=183, viper=10),
+        key(1, "lin", x=0, squat=60, F=(60, 34, 0), body=4, curl=0, A=(150, .5), T=170),
         # 한 발 디디며 찍어 내린다
-        key(3, "in", hit=True, hold=4, x=80, squat=70, F=(140, 0, 0), K=(-24, 0, 0), pelvis=10, body=28, curl=14, head=-4, twist=30, A=(74, .98), T=66, B=(-40, .84), U=170, viper=-4),
+        key(2, "in", hit=True, hold=4, x=80, squat=70, F=(140, 0, 0), K=(-24, 0, 0), pelvis=10, body=28, curl=14, head=-4, twist=30, A=(74, .98), T=66, B=(-40, .84), U=170, viper=-4),
         key(5, "out", x=86, squat=76, body=31, A=(58, .96), T=52),
         key(6, "io", x=34, squat=26, F=(52, 14, 0), K=(0, 0, 0), pelvis=2, body=7, curl=3, head=0, twist=2, A=(24, .84), T=40, B=(30, .84), U=178),
         key(5, "io", rest=True)],
@@ -1803,10 +1806,12 @@ XUANWU = {
         key(7, "io", x=-10, squat=84, K=(-40, 0, 0), F=(24, 0, 0), pelvis=6, body=16, curl=16, head=20, A=(-40, .84), T=-20, B=(50, .84), U=180, viper=-4, puff=.96),
         key(3, "io", squat=92, head=24),
         # 솟구치며 칼을 치켜들었다가
-        key(5, "out", x=30, squat=-46, F=(40, 60, 0), K=(20, 50, 20), pelvis=-6, body=-14, curl=-10, head=-6, twist=-22, A=(206, .86), T=244, B=(90, .9), U=176, viper=30, puff=1.04),
+        key(2, "in", squat=40, body=4, curl=4, A=(110, .5), T=130),
+        key(3, "out", x=30, squat=-26, F=(40, 44, 0), K=(20, 36, 20), pelvis=-6, body=-14, curl=-10, head=-6, twist=-22, A=(212, .84), T=252, B=(90, .9), U=176, viper=30, puff=1.04),
+        key(1, "lin", x=0, squat=60, F=(60, 34, 0), body=4, curl=0, A=(150, .5), T=170),
         # 온몸의 무게로 내리찍는다
         key(3, "in", hit=True, hold=5, x=112, squat=92, F=(160, 0, 0), K=(20, 0, 34), pelvis=14, body=36, curl=18, head=-4, twist=28, A=(58, .98), T=58, B=(-50, .86), U=160, viper=14, puff=1),
-        key(5, "io", x=114, squat=96, body=38), key(6, "io", x=44, squat=34, F=(64, 14, 0), K=(0, 0, 0), pelvis=2, body=8, curl=4, head=0, twist=2, A=(24, .84), T=40, B=(30, .84), U=178, viper=0),
+        key(4, "io", x=114, squat=96, body=38), key(5, "io", x=44, squat=34, F=(64, 14, 0), K=(0, 0, 0), pelvis=2, body=8, curl=4, head=0, twist=2, A=(24, .84), T=40, B=(30, .84), U=178, viper=0),
         key(5, "io", rest=True)],
     "cast": [
         key(6, "out", squat=-4, body=-6, curl=-5, head=-6, A=(80, .7), T=20, B=(40, .84), U=180, viper=10),
@@ -1849,8 +1854,9 @@ XUANWU1 = {
     "holy_slash": [
         # 칼에 뱀의 기운을 감아 어깨 뒤로 비튼다
         key(7, "io", x=-40, squat=44, K=(-52, 0, 0), F=(-6, 0, 0), pelvis=-6, body=-12, curl=-10, head=10, twist=-34, A=(222, .88), T=262, B=(80, .84), U=180, viper=24, W=179),
+        key(1, "lin", x=0, squat=60, F=(60, 34, 0), body=4, curl=0, A=(150, .5), T=170),
         # 가로로 후려친다
-        key(3, "in", hit=True, hold=3, x=104, squat=82, F=(170, 0, 0), K=(-30, 0, 30), pelvis=12, body=30, curl=14, head=-8, twist=36, A=(82, .99), T=80, B=(-60, .9), U=160, viper=-4, W=183),
+        key(2, "in", hit=True, hold=3, x=104, squat=82, F=(170, 0, 0), K=(-30, 0, 30), pelvis=12, body=30, curl=14, head=-8, twist=36, A=(82, .99), T=80, B=(-60, .9), U=160, viper=-4, W=183),
         # 되돌려 한 번 더 올려 긋는다
         key(3, "io", x=108, squat=88, body=34, twist=10, A=(30, .9), T=10), key(3, "in", x=112, squat=66, body=16, curl=4, twist=30, A=(112, .98), T=122, viper=20),
         key(6, "io", x=44, squat=26, F=(66, 14, 0), K=(0, 0, 0), pelvis=2, body=6, curl=2, head=0, twist=2, A=(30, .84), T=50, B=(30, .84), U=178, viper=0),
@@ -1862,7 +1868,7 @@ XUANWU1 = {
         key(3, "io", viper=40, puff=1.04), key(3, "io", viper=58, puff=1.07), key(4, "io", squat=0, viper=42, puff=1.03),
         key(6, "io", rest=True)],
     "guard": [
-        key(4, "out", x=-10, squat=4, body=-8, curl=-5, B=(90, .95), U=180, A=(-60, .86), T=-40, viper=20),
+        key(5, "out", x=-10, squat=4, body=-8, curl=-5, B=(90, .95), U=180, A=(-60, .86), T=-40, viper=20),
         # 방패로 땅을 찍고, 뱀이 앞을 막아 곧추선다
         key(3, "in", hit=True, hold=2, x=12, squat=100, F=(56, 0, 0), K=(-58, 0, 0), pelvis=9, body=17, curl=18, head=22, twist=-18, B=(72, .92), U=183, A=(-60, .8), T=-100, C=(60, 0, 0), W=185, viper=60, puff=1.04),
         key(4, "io", squat=104, viper=46), key(5, "io", viper=62, head=26),
@@ -1899,16 +1905,17 @@ XUANWU2 = {
     "holy_slash": [
         # 세 갈래로 당긴다: 칼은 등 뒤로, 두 뱀은 목을 접고
         key(7, "io", x=-46, squat=48, K=(-56, 0, 0), F=(-6, 0, 0), pelvis=-6, body=-14, curl=-11, head=10, twist=-36, A=(226, .9), T=268, B=(90, .86), U=180, snL=-26, snR=20, viper=26),
+        key(1, "lin", x=0, squat=60, F=(60, 34, 0), body=4, curl=0, A=(150, .5), T=170),
         # 칼과 두 뱀이 한꺼번에 덮친다
-        key(3, "in", hit=True, hold=4, x=116, squat=88, F=(180, 0, 0), K=(-24, 0, 34), pelvis=13, body=32, curl=15, head=-10, twist=34, A=(78, .99), T=74, B=(-60, .9), U=158, snL=50, snR=34, viper=-4),
+        key(2, "in", hit=True, hold=4, x=116, squat=88, F=(180, 0, 0), K=(-24, 0, 34), pelvis=13, body=32, curl=15, head=-10, twist=34, A=(78, .99), T=74, B=(-60, .9), U=158, snL=50, snR=34, viper=-4),
         key(5, "out", x=122, squat=94, body=36, A=(52, .97), T=48, snL=30, snR=16),
         key(6, "io", x=46, squat=26, F=(66, 16, 0), K=(0, 0, 0), pelvis=2, body=6, curl=2, head=0, twist=2, A=(26, .84), T=44, B=(30, .84), U=178, snL=-6, snR=-4, viper=0),
         key(5, "io", rest=True)],
     "holy_fire": [
         key(6, "io", squat=64, K=(-30, 0, 0), F=(16, 0, 0), pelvis=5, body=17, curl=18, head=26, A=(-30, .84), T=-40, B=(36, .8), U=180, snL=26, snR=-24, viper=10, puff=.94),
         # 등딱지를 터뜨린다. 두 뱀이 좌우로 뻗는다
-        key(3, "snap", hit=True, x=16, squat=-16, F=(26, 0, 0), body=-12, curl=-16, head=-22, A=(-128, .95), T=-154, B=(116, .96), U=168, snL=-34, snR=30, viper=60, puff=1.1),
-        key(3, "io", snL=-20, snR=16, puff=1.05), key(3, "io", snL=-36, snR=32, puff=1.09), key(4, "io", squat=-8, snL=-24, snR=20, viper=44, puff=1.04),
+        key(3, "snap", hit=True, x=16, squat=0, F=(26, 0, 0), body=-12, curl=-16, head=-22, A=(-118, .93), T=-130, B=(116, .96), U=168, snL=-34, snR=30, viper=60, puff=1.1),
+        key(3, "io", snL=-20, snR=16, puff=1.05), key(3, "io", snL=-36, snR=32, puff=1.09), key(4, "io", squat=4, snL=-24, snR=20, viper=44, puff=1.04),
         key(6, "io", rest=True)],
     "holy_arrow": [
         key(6, "io", x=-30, squat=36, K=(-44, 0, 0), F=(0, 0, 0), pelvis=-4, body=-9, curl=-6, head=8, twist=-24, A=(-70, .86), T=-60, B=(70, .7), U=182, snL=-34, snR=26, viper=20),
@@ -1928,7 +1935,7 @@ XUANWU2 = {
         key(6, "io", rest=True)],
     "power": [
         key(6, "io", squat=70, K=(-26, 0, 0), F=(18, 0, 0), body=18, curl=21, head=30, A=(26, .76), T=60, B=(26, .8), U=180, snL=34, snR=-30, viper=-4, puff=.94),
-        key(4, "out", hit=True, squat=-30, F=(8, 26, 0), body=-13, curl=-17, head=-28, A=(-126, .95), T=-146, B=(130, .96), U=170, snL=-38, snR=34, viper=62, puff=1.1),
+        key(4, "out", hit=True, squat=-14, F=(8, 22, 0), body=-13, curl=-17, head=-28, A=(-118, .94), T=-126, B=(130, .96), U=170, snL=-38, snR=34, viper=62, puff=1.1),
         key(3, "in", squat=36, F=(8, 0, 0), body=6, curl=3, head=-8, snL=-10, snR=8, viper=30, puff=1.05), key(7, "io", squat=26, body=0, head=-16, snL=-32, snR=28, viper=52),
         key(6, "io", rest=True)],
     "buff": swell(((50, .74), (-104, .93)), ((60, .76), (116, .94)), low=52, lean=11, lift=-8, head=20, mid=dict(T=60, U=180, snL=26, snR=-22), top=dict(T=-124, U=172, snL=-34, snR=30, viper=56)),
