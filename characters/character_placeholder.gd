@@ -50,6 +50,8 @@ func refresh_art() -> void:
 	var hero_id: String = name.to_snake_case()
 	if pixel != null:
 		pixel.queue_free()
+		if has_meta("ground_shadow") and is_instance_valid(get_meta("ground_shadow")):
+			get_meta("ground_shadow").offset = Vector2.ZERO  # 달려가던 중이었으면 그림자를 되돌린다
 		pixel = null
 	if PixelSprite.has(hero_id):
 		pixel = PixelSprite.new()
@@ -62,9 +64,9 @@ func refresh_art() -> void:
 	if _illust_sprite != null:
 		_illust_sprite.visible = pixel == null
 
-func play_pixel(anim: String, hit_at := -1.0, strong := false) -> void:
+func play_pixel(anim: String, hit_at := -1.0, strong := false, target := Vector2.INF) -> void:
 	if pixel != null:
-		pixel.play(anim, hit_at, strong)
+		pixel.play(anim, hit_at, strong, target)
 
 # 영웅 일러스트 — assets/art/heroes/{id}.png
 func _load_illustration(hero_id: String) -> void:

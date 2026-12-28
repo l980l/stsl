@@ -347,6 +347,13 @@ func _check_battle() -> void:
 	_check(sc._is_enemy_label_under_sidebar(labels_at.call(Vector2(1560, 150)), home, 1), "확대했을 때 오른쪽 목록 밑에 깔리는 적 이름은 목록으로 보낸다")
 	_check(not sc._is_enemy_label_under_sidebar(labels_at.call(Vector2(1560, 200)), home, 1) and not sc._is_enemy_label_under_sidebar(labels_at.call(Vector2(900, 150)), home, 1), "목록과 떨어진 적 이름은 제자리에 둔다")
 	_check(sc._is_enemy_label_under_sidebar(labels_at.call(Vector2(900, 150)), home, 4), "목록이 왼쪽으로 길어지면 그 밑에 깔리는 이름도 보낸다")
+	var slash: Resource = load("res://resources/card_catalog.gd").get_all_cards().filter(func(c: Resource) -> bool: return c.owner_id == "napoleon" and load("res://characters/motion_pick.gd").for_card("napoleon", c) == "attack")[0]
+	var hero: Node2D = sc._hero_char_nodes["napoleon"]
+	for i in [0, 1]:
+		sc._on_card_vfx_start(slash, i, "")
+		var foe: Vector2 = sc._enemy_char_nodes[i].global_position
+		_check(hero.pixel._rush.x > hero.pixel._meta["anims"]["attack"]["go"].max() and is_equal_approx(hero.global_position.y + hero.pixel.rushed().y, foe.y), "카드를 내면 고른 적(%d번) 앞까지 달려간다" % i)
+	await create_timer(2.0).timeout
 	sc._on_enemy_died(0)
 	_check(node.pixel._anim == "death", "적이 죽으면 쓰러지는 동작이 나온다")
 	for i in 3:
@@ -361,7 +368,7 @@ func _check_motions() -> void:
 		var anims: Dictionary = PixelSprite.SHEETS[id]["anims"]
 		var late := ""
 		for anim: String in anims:
-			var strike: bool = not anim in ["cast", "guard", "power", "hex", "command", "buff", "debuff"]
+			var strike: bool = not anim in ["cast", "guard", "power", "hex", "command", "buff", "debuff", "hurt", "death"]
 			if not anims[anim].has("frames"):
 				continue
 			var t := PixelSprite.hit_time(id, anim)
@@ -375,10 +382,10 @@ func _check_motions() -> void:
 		if PixelSprite.SHEETS.has(card.owner_id) and not PixelSprite.SHEETS[card.owner_id]["anims"].has(pick.for_card(card.owner_id, card)):
 			missing += " " + card.card_name
 	_check(missing == "", "카드마다 동작이 있다%s" % missing)
-	var hit := PixelSprite.hit_time("musashi", "slash_strong")
-	var slash: Dictionary = pick.sync("musashi", "slash_strong", "slash", 0.0, 1.0)
+	var hit := PixelSprite.hit_time("musashi", "strong")
+	var slash: Dictionary = pick.sync("musashi", "strong", "slash", 0.0, 1.0)
 	_check(is_equal_approx(slash["wait"], hit) and is_equal_approx(slash["hit"], hit), "베기는 칼이 닿을 때까지 이펙트를 늦춘다")
-	var blunt: Dictionary = pick.sync("musashi", "slash", "blunt", 0.6, 1.0)
+	var blunt: Dictionary = pick.sync("musashi", "attack", "blunt", 0.6, 1.0)
 	_check(blunt["wait"] == 0.0 and is_equal_approx(blunt["hit"], 0.6), "이펙트가 더 늦게 닿으면 동작을 늦춘다")
 	var holder := Node2D.new()
 	root.add_child(holder)
@@ -386,7 +393,7 @@ func _check_motions() -> void:
 	holder.add_child(px)
 	px.setup("musashi")
 	for strong: bool in [false, true]:
-		px.play("slash_strong", 0.5, strong)
+		px.play("strong", 0.5, strong)
 		var at := 0.0
 		while px._before_hit():
 			px._process(0.01)
@@ -395,7 +402,47 @@ func _check_motions() -> void:
 		var ghosts := holder.get_children().filter(func(n: Node) -> bool: return n != px).size()
 		_check((ghosts > 0) == strong, "잔상은 강한 공격에만 남는다 (%d장)" % ghosts)
 		px.play("idle")
+	_check_rush(holder, px)
 	holder.free()
+
+# 달려드는 공격은 칼끝이 표적에 닿을 때까지 나가고, 끝나면 그림자까지 제자리로 돌아온다.
+func _check_rush(holder: Node2D, px: Sprite2D) -> void:
+	holder.scale = Vector2(1.44, 2.4)
+	px._ready()
+	var shadow := Polygon2D.new()
+	root.add_child(shadow)
+	holder.set_meta("ground_shadow", shadow)
+	var home := px.position
+	var foe := Vector2(700, -40)
+	var bad := ""
+	for id: String in ["napoleon", "yi_sun_sin", "joan_of_arc", "genghis_khan", "musashi"]:
+		px.setup(id)
+		for anim: String in ["attack", "strong"]:
+			px.play(anim, -1.0, false, foe)
+			while px._before_hit():
+				px._process(0.005)
+			var tip: float = (px.position.x * holder.scale.x) + (px.offset.x + px.region_rect.size.x) * PixelSprite.DOT
+			if absf(tip - foe.x) > 12.0 or absf(shadow.offset.y - foe.y) > 2.0 or px.z_as_relative:
+				bad += " %s %s(끝 %.0f, 그림자 %s)" % [id, anim, tip, shadow.offset]
+			while px._anim == anim:
+				px._process(0.02)
+			if not px.position.is_equal_approx(home) or shadow.offset != Vector2.ZERO or not px.z_as_relative:
+				bad += " %s %s(돌아오지 않음)" % [id, anim]
+	_check(bad == "", "달려드는 공격은 칼끝이 표적에 닿고 제자리로 돌아온다%s" % bad)
+	px.play("attack", -1.0, false, foe)
+	while px._before_hit():
+		px._process(0.005)
+	var far := px.position.x
+	px.play("strong")
+	_check(px.position.x > far * 0.9, "공격 중에 다음 카드를 내도 순간이동하지 않는다")
+	for i in 60:
+		px._process(0.005)
+	_check(px.position.is_equal_approx(home) and shadow.offset == Vector2.ZERO, "0.3초 안에 미끄러져 돌아온다 (%s)" % shadow.offset)
+	px.play("strong")
+	while px._before_hit():
+		px._process(0.005)
+	_check(px.position.is_equal_approx(home) and px.reach(1.0) > 0.0, "표적이 없으면 표에 적힌 만큼만 나간다")
+	shadow.free()
 
 # 상점 크기(0.714배) 카드: 설명이 길면 그림을 접어서라도 도트 글꼴로 넣는다.
 func _check_small_text() -> void:

@@ -1,7 +1,20 @@
 # 캐릭터 동작 짜는 법
 
+## 영웅: 자세 그림 바꿔 끼우기 (`tools/pixel/poses.py`)
+
+뼈로 휘는 방식은 종이 인형처럼 보여서 버렸다. 자세마다 새로 그린 그림을 바꿔 끼우고, 박자와 자리로 타격감을 낸다.
+
+1. 자세 그림을 분홍 배경(#FF00FF)으로 그려 `python3 -B tools/pixel/key.py <영웅>_<자세>.png` 로 넣는다. 원래 일러스트를 참고 그림으로 준다.
+2. `SIZE` 에 배율을 적는다. **머리 크기**를 대기 그림에 맞춘다.
+3. `TABLE` 에 동작을 적고 `build.py <영웅>` 다음 `build.py --table` 을 돌린다.
+4. 달려드는 동작(`dash`)은 전투에서 표적 바로 앞까지 간다(`characters/pixel_sprite.gd` 의 `_rush_to`). 주문·활·포격은 제자리(`loose`)다.
+
+대기와 쓰러진 모습은 아직 아래의 뼈 방식으로 만든다.
+
+## 적: 뼈
+
 그림은 `tools/pixel/cut/` 의 오려 둔 일러스트다. 새로 그리지 않고 뼈를 따라 휘어서 움직인다.
-본보기는 `moves/musashi.py` (사용자가 승인한 동작)다. 값의 뜻은 `choreo.py` 맨 위 설명에 있다.
+값의 뜻은 `choreo.py` 맨 위 설명에 있다.
 
 ## 순서
 
@@ -11,7 +24,7 @@
 4. `python3 -B tools/pixel/show.py <폴더> <이름> <동작>` 으로 `_key.png`(여섯 장 크게)와 `_all.png`(모든 프레임)를 **직접 열어 보고** 고친다.
    빨리 보려면 동작 하나씩. 여러 개는 `xargs -P 3` 까지.
 
-영웅은 `moves/<이름>.py` 에 `rig(s)` 와 `MOVES`, 적은 `moves/<신화>.py` 에 `SET = {"이름": (rig 또는 None, MOVES)}`.
+적은 `moves/<신화>.py` 에 `SET = {"이름": (rig 또는 None, MOVES)}`.
 
 ## 동작 이름과 시간 (한 칸 = 1/24초)
 
