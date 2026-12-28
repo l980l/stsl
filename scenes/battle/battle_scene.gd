@@ -3802,7 +3802,9 @@ func _on_card_vfx_start(card: Resource, target_enemy_index: int, target_hero_id:
 	var origin := _attack_origin(owner_node, INF)  # 적은 늘 오른쪽에 선다
 	if wait > 0.0:
 		BattleManager.motion_wait = wait
+		_card_motions += 1
 		await get_tree().create_timer(wait).timeout
+		_card_motions -= 1
 	# 카드의 모든 effect 에 대해 적절한 VFX 시작 — 단, 같은 효과군은 한 번만 표시.
 	# damage_type 이 명시된 effect 는 모두 ATTACK 처리 (CONDITIONAL_DMG, DAMAGE_PER_*, SACRIFICE_PAYOFF 등)
 	# 효과 적용/폰트 동기화는 battle_manager._apply_card_effects 가 VFX 그룹별 impact 시점에 맞춰 처리.
@@ -4982,6 +4984,7 @@ const CAM_TWEEN_TIME := 0.3
 const CAM_VFX_TIMEOUT := 3.0  # VFX 카운터 fallback (모든 VFX 가 가장 오래 가도 3s 안에 끝남)
 var _cam_tween: Tween = null
 var _active_vfx_count: int = 0
+var _card_motions: int = 0       # 무기가 닿기를 기다리는 카드 수
 
 func _is_vfx_node(node: Node) -> bool:
 	var script = node.get_script()
@@ -5124,8 +5127,8 @@ func _cam_try_return_to_hero() -> void:
 	# DRAGGING 으로 전환됐으면 skip — 새 드래그 우선
 	if _cam_state != CamState.VFX_PLAYING:
 		return
-	# 병사가 아직 쏘지 않았으면 조금 뒤 다시 본다 (걸어 나오는 동안과 심지에 불을 붙이는 동안은 이펙트가 없다)
-	if _soldiers.busy():
+	# 영웅의 무기가 아직 닿지 않았거나 병사가 아직 쏘지 않았으면 조금 뒤 다시 본다 (그동안은 이펙트가 없다)
+	if _card_motions > 0 or _soldiers.busy():
 		get_tree().create_timer(0.2).timeout.connect(_cam_check_vfx_complete, CONNECT_ONE_SHOT)
 		return
 	var hid: String = BattleManager.get_current_hero_id()

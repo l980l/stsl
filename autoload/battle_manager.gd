@@ -1227,14 +1227,11 @@ func _record_sacrifice(hero_id: String, amount: int) -> void:
 func _sacrifice_bonus(hero_id: String, params: Dictionary, upcoming: int = 0) -> int:
 	return mini((int(_sacrificed_battle.get(hero_id, 0)) + upcoming) * int(params.get("percent", 0)) / 100, int(params.get("cap", 0)))
 
-# 선풍참: 이번 차례에 이 카드보다 먼저 낸 공격 카드 수. 이 카드를 해결하는 중이면 자신은 뺀다
-# (그래서 내기 전 미리보기와 해결 중 계산이 같은 답을 낸다).
+# 선풍참: 이번 차례에 이 카드보다 먼저 낸 공격 카드 수. 이 카드를 해결하는 중이면 낼 때 적어 둔 수를 쓴다
+# (무기가 닿기를 기다리는 동안 다른 공격을 더 내도 늘지 않는다. 그래서 내기 전 미리보기와 해결 중 계산이 같은 답을 낸다).
 func _prior_attack_cards(card: Resource) -> int:
 	var uses: Dictionary = _turn_effect_uses.get(card.owner_id, {})
-	var count: int = int(uses.get("attack_cards", 0))
-	if int(uses.get("attack_card_resolving", 0)) == card.get_instance_id():
-		count -= 1
-	return maxi(0, count)
+	return int(uses.get("attack_order", {}).get(card.get_instance_id(), uses.get("attack_cards", 0)))
 
 # 이 효과가 실제로 몇 번 치는가 (예상 피해와 실제 해결이 함께 쓴다).
 func _effect_hits(card: Resource, effect: Resource) -> int:
@@ -1564,9 +1561,7 @@ func _is_enemy_dead(enemy_index: int) -> bool:
 
 # play_card 를 동기로 유지하면서 _apply_card_effects 의 await 패턴을 흡수.
 func _start_card_effects(card: Resource, target_enemy_index: int, target_hero_id: String) -> void:
-	_thorns_attacker = card.owner_id if int(card.card_type) == CardRes.CardType.ATTACK else ""
 	await _apply_card_effects(card, target_enemy_index, target_hero_id)
-	_thorns_attacker = ""
 	tutorial_effect_pending = false
 	card_effects_resolved.emit(card)
 
@@ -2417,9 +2412,11 @@ func _apply_card_effects(card: Resource, target_enemy_index: int, target_hero_id
 			_turn_effect_uses[card.owner_id] = {}
 		if not _turn_effect_uses[card.owner_id].has("first_attack_card"):
 			_turn_effect_uses[card.owner_id]["first_attack_card"] = card.get_instance_id()
-		# 선풍참: 이번 차례에 낸 공격 카드 수 (이 카드 포함).
-		_turn_effect_uses[card.owner_id]["attack_cards"] = int(_turn_effect_uses[card.owner_id].get("attack_cards", 0)) + 1
-		_turn_effect_uses[card.owner_id]["attack_card_resolving"] = card.get_instance_id()
+		# 선풍참: 이번 차례에 낸 공격 카드 수. 이 카드보다 먼저 낸 수는 카드마다 적어 둔다.
+		var _uses: Dictionary = _turn_effect_uses[card.owner_id]
+		var _prior: int = int(_uses.get("attack_cards", 0))
+		_uses["attack_cards"] = _prior + 1
+		_uses.get_or_add("attack_order", {})[card.get_instance_id()] = _prior
 	# 기동의 권능: 이 카드를 내기 전에 이미 올라와 있던 권능만 발동한다 (권능 카드 자신은 세지 않는다).
 	var ping_power: Dictionary = _active_powers.get("power.card_play_ping:" + card.owner_id, {})
 	# VFX 차지 시작 — battle_scene 이 받아 owner→target VFX 재생
@@ -2471,6 +2468,10 @@ func _apply_card_effects(card: Resource, target_enemy_index: int, target_hero_id
 	var _prev_card: Resource = _mech_card_ctx
 	_mech_source_hint = card.owner_id
 	_mech_card_ctx = card
+	# 가시에 찔릴 영웅과 이 카드의 처치·반함 수도 같다. 기다리는 동안 다른 카드가 고쳐 쓰므로 보관했다가 되돌린다.
+	var _prev_thorns: String = _thorns_attacker
+	var _own_thorns: String = card.owner_id if card.card_type == CardRes.CardType.ATTACK else ""
+	_thorns_attacker = _own_thorns
 	for _op in _ordered:
 		if team_mgr and not team_mgr.is_alive(card.owner_id):
 			break
@@ -2480,11 +2481,14 @@ func _apply_card_effects(card: Resource, target_enemy_index: int, target_hero_id
 			# 이 효과 VFX 그룹의 impact 까지 대기 (다음 vfx_impact_resolved 신호 = 이 그룹 빔).
 			_mech_source_hint = _prev_hint
 			_mech_card_ctx = _prev_card
+			_thorns_attacker = _prev_thorns
+			var _own_kills: int = _kills_this_card
+			var _own_enthralls: int = _enthralls_this_card
 			var _left: float = _stage_d - (60.0 - _clock.time_left)
 			if _left > 0.0:
-				# 연출이 여럿이면 제 차례보다 이른 신호는 다른 연출의 것이다.
+				# 연출이 여럿이면 제 차례보다 이른 신호는 다른 연출의 것이다. 무기가 아직 닿지 않았을 때의 신호도 그렇다.
 				if _op[3]:
-					await _await_vfx_impact(_left + 0.5, _left - 0.1 if _several else 0.0)
+					await _await_vfx_impact(_left + 0.5, _left - 0.1 if _several else _wait - (60.0 - _clock.time_left) - 0.05)
 				else:
 					await get_tree().create_timer(_left).timeout
 			_stage_elapsed = _stage_d
@@ -2502,6 +2506,10 @@ func _apply_card_effects(card: Resource, target_enemy_index: int, target_hero_id
 			_prev_card = _mech_card_ctx
 			_mech_source_hint = card.owner_id
 			_mech_card_ctx = card
+			_prev_thorns = _thorns_attacker
+			_thorns_attacker = _own_thorns
+			_kills_this_card = _own_kills
+			_enthralls_this_card = _own_enthralls
 		# 첫 실제 적용 직전 1회 pending(예측 데미지) 차감 → 실제 데미지 시그널이 hp 갱신
 		if not _pending_cleared:
 			for _ei in _pending_estimate:
@@ -3198,10 +3206,10 @@ func _apply_card_effects(card: Resource, target_enemy_index: int, target_hero_id
 	# 검사의 결의: 첫 공격 카드의 해결이 끝났다. 같은 카드를 이번 차례에 다시 내도 보너스는 없다.
 	if int(_turn_effect_uses.get(card.owner_id, {}).get("first_attack_card", 0)) == card.get_instance_id():
 		_turn_effect_uses[card.owner_id]["first_attack_card"] = 0
-	if int(_turn_effect_uses.get(card.owner_id, {}).get("attack_card_resolving", 0)) == card.get_instance_id():
-		_turn_effect_uses[card.owner_id]["attack_card_resolving"] = 0
+	_turn_effect_uses.get(card.owner_id, {}).get("attack_order", {}).erase(card.get_instance_id())
 	_card_play_ping(card.owner_id, ping_power)
 	_apply_synergy_bonus(card, target_enemy_index)
+	_thorns_attacker = _prev_thorns
 
 ## dnd 플래그 존재 여부 확인 후 소진 — ×2는 적용하지 않음.
 ## _deal_damage_to_enemy 전용: compute_damage ctx.dnd_mult 에서 ×2를 담당하므로
@@ -3899,7 +3907,7 @@ func _execute_intent_effects(enemy_index: int, intent: Resource, action_block: D
 	if _delay > 0.0 or _wait > 0.0:
 		# popup·SFX 동기화: fx.screen_effect 시점까지 대기 (fallback timer = _delay + 0.5s)
 		if _delay > 0.0:
-			await _await_vfx_impact(_delay + _wait + 0.5)
+			await _await_vfx_impact(_delay + _wait + 0.5, _wait - 0.05)
 		else:
 			await get_tree().create_timer(_wait).timeout
 		# 차지 중 전투 종료 / 적 사망 시 데미지 적용 스킵

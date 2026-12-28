@@ -41,6 +41,7 @@ func _run() -> void:
 	if CombatScale.enabled():
 		await _test_card_source()
 		_test_card_source_now()
+		await _test_overlapping_cards()
 		await _test_petrify_overlap()
 		_test_petrify_others()
 		_test_kill_count()
@@ -181,6 +182,57 @@ func _test_card_source() -> void:
 	await _until(func() -> bool: return bm._enemy_hp[0] < 1000)
 	_same(bm.mech_damage_total(0), {"cleopatra": 20}, "적 차례에 들어간 카드 피해")
 	_free(bm)
+
+# 무기가 닿기를 기다리는 동안 다른 카드를 내도 타수·가시·처치 수·명중 신호가 섞이지 않는다.
+func _test_overlapping_cards() -> void:
+	# 선풍참: 나중에 낸 공격은 세지 않는다.
+	var bm = await _swinging([_dummy()])
+	var chain := _attack("slash", 3)
+	chain.effects[0].rule_id = "attack_chain_hits"
+	chain.effects[0].rule_params = {"max_hits": 4}
+	chain.effects[0].hit_count = 2
+	_play(bm, chain)
+	_play(bm, _attack())
+	_same(bm._enemy_hp[0], bm._enemies[0].max_hp, "무기가 닿기 전에는 피해가 없다")
+	await create_timer(0.6).timeout
+	_same(bm.mech_damage_total(0), {"musashi": 11}, "선풍참 두 번과 베기 한 번")
+	_play(bm, chain)
+	await create_timer(0.6).timeout
+	_same(bm.mech_damage_total(0), {"musashi": 23}, "먼저 낸 공격 둘은 선풍참의 타수를 늘린다")
+	_free(bm)
+	# 가시: 기다리는 동안 스킬을 내도 찔린다. 스킬 차례에는 찔리지 않는다.
+	bm = await _swinging([_dummy()])
+	bm._enemy_status[0]["thorns"] = 20
+	_play(bm, _attack())
+	_play(bm, _skill())
+	await create_timer(0.6).timeout
+	_same([_hp(bm), bm._thorns_attacker], [980, ""], "기다리던 공격도 가시에 찔린다")
+	_free(bm)
+	# 처치 수: 앞 카드의 처치는 뒤 카드의 것이 아니다.
+	bm = await _swinging([_dummy(), _dummy()])
+	bm._enemy_hp[0] = 5
+	_play(bm, _attack("slash", 50))
+	await create_timer(0.1).timeout
+	_play(bm, _attack(), 1)
+	await create_timer(0.6).timeout
+	_same([bm.is_enemy_alive(0), bm._kills_this_card], [false, 0], "뒤 카드의 처치 수")
+	_free(bm)
+	# 명중 신호: 무기가 닿기 전에 온 신호는 다른 카드의 것이다.
+	bm = await _swinging([_dummy()])
+	_play(bm, _attack("fire"))
+	await create_timer(0.1).timeout
+	bm.vfx_impact_resolved.emit()
+	await create_timer(0.1).timeout
+	_same(bm.mech_damage_total(0), {}, "다른 카드의 명중 신호")
+	await _until(func() -> bool: return not bm.mech_damage_total(0).is_empty())
+	_same(bm.mech_damage_total(0), {"musashi": 5}, "제 연출이 끝나면 들어간다")
+	_free(bm)
+
+# 화면 대신 무기가 0.3초 뒤에 닿는다고 알려 주는 전투
+func _swinging(enemies: Array) -> Object:
+	var bm = await _live(enemies)
+	bm.card_vfx_charge_start.connect(func(_c: Resource, _t: int, _h: String) -> void: bm.motion_wait = 0.3)
+	return bm
 
 func _test_card_source_now() -> void:
 	var bm = _battle([_dummy()], ["genghis_khan", "cleopatra"])
