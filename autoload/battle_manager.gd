@@ -193,6 +193,7 @@ signal turn_ended(actor_id: String)
 @warning_ignore("unused_signal")
 signal turn_queue_changed(preview: Array)  # 다음 N차례 미리보기 (UI 갱신)
 signal enemy_died(enemy_index: int)
+var hit_look := ""  # 지금 들어가는 피해가 다른 종류로 보일 때 (EffectResource.look)
 # is_crit: 치명타 여부 (UI popup 차별 표시용). 기본 false — 기존 호출처 호환.
 signal enemy_damaged(enemy_index: int, amount: int, damage_type: String, is_crit: bool)
 signal hero_damaged(hero_id: String, amount: int, damage_type: String, is_crit: bool)
@@ -282,6 +283,7 @@ func _vfx_impact_delay_for_damage_type(dtype: String) -> float:
 		"holy_fire":   base = _VFX_HOLY_FIRE.IMPACT_DELAY
 		"holy_blunt":  base = _VFX_HOLY_BLUNT.IMPACT_DELAY
 		"curse":       base = _VFX_DEBUFF_HEX.IMPACT_DELAY  # curse 공격 = debuff hex 빔
+		"charm":       base = _VFX_CHARM_KISS.IMPACT_DELAY
 		_:             base = 0.0  # slash 등 impact-only — 즉발
 	return base * _vfx_speed_mul()
 
@@ -346,7 +348,7 @@ func _intent_vfx_impact_delay(intent: Resource) -> float:
 # 단일 effect 의 VFX impact delay (해당 VFX screen_effect 시점 근사). 0 = 전용 VFX 없음.
 func _effect_vfx_impact_delay(effect: Resource, target_enemy_index: int = -1) -> float:
 	if effect.damage_type != "":
-		return _vfx_impact_delay_for_damage_type(effect.damage_type)
+		return _vfx_impact_delay_for_damage_type(effect.vfx_type())
 	match effect.effect_type:
 		EffectRes.EffectType.APPLY_STATUS:
 			return _vfx_impact_delay_for_status(effect.status_type)
@@ -391,7 +393,7 @@ func _effect_stage_delay(card: Resource, effect: Resource, target_enemy_index: i
 	if _card_has_damage(card) and (g == "attack" or g == "debuff"):
 		for e in card.effects:
 			if e.damage_type != "":
-				return _vfx_impact_delay_for_damage_type(e.damage_type)
+				return _vfx_impact_delay_for_damage_type(e.vfx_type())
 		return 0.0
 	for e in card.effects:
 		if _effect_vfx_group(e) == g:
@@ -403,11 +405,12 @@ const VFX_STEP_DELAY := 0.25
 # 무기가 닿는 순간에 맞추려고 화면이 이펙트를 늦춘 시간(초). battle_scene 이 *_vfx_charge_start 를 받는 즉시 적는다.
 var motion_wait := 0.0
 
-# 카드를 낸 뒤 동작이 맞출 이펙트가 닿기까지의 시간. 공격이 있으면 공격, 없으면 처음 뜨는 이펙트.
+# 카드를 낸 뒤 동작이 맞출 이펙트가 닿기까지의 시간. 공격이 있으면 공격, 다음은 날아가는 저주, 없으면 처음 뜨는 이펙트.
 func card_impact_delay(card: Resource, target_enemy_index: int = -1) -> float:
 	var shown: Array = card.effects.filter(func(e: Resource) -> bool: return _effect_vfx_group(e) != "none")
 	var hits: Array = shown.filter(func(e: Resource) -> bool: return e.damage_type != "")
-	for e in hits + shown:
+	var thrown: Array = shown.filter(func(e: Resource) -> bool: return e.thrown() != "")
+	for e in hits + thrown + shown:
 		return _effect_stage_delay(card, e, target_enemy_index) + _effect_stage_start(card, e) * _vfx_speed_mul()
 	return 0.0
 
@@ -2563,9 +2566,11 @@ func _apply_card_effects(card: Resource, target_enemy_index: int, target_hero_id
 							_sgl_ctx.out_pct = _sgl_out_pct
 							_sgl_ctx.crit_mult = _cr["crit_mult"]
 							var _sgl_dmg: float = _outgoing_damage(_sgl_ctx)
+							hit_look = effect.look
 							_deal_damage_to_enemy(target_enemy_index, _sgl_dmg, effect.damage_type, _cr["is_crit"], card.owner_id)
 							if _bph > 0:
 								_deal_damage_to_enemy(target_enemy_index, _bph, effect.damage_type)
+							hit_look = ""
 							_last_attacker[target_enemy_index] = card.owner_id
 				# power.every_nth_attack_bonus: N번째 DAMAGE 효과마다 추가 피해
 				first_damage_effect = false

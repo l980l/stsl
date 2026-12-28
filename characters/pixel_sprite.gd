@@ -26,6 +26,8 @@ var _moves: Texture2D = null
 var _rush := Vector2.ZERO  # 표적 앞까지 달려갈 거리(점). 0 이면 표에 적힌 만큼만 나간다
 var _spot := Vector2.ZERO  # 지금 제자리에서 나가 있는 거리(점)
 var _slide := Vector2.ZERO  # 달려간 채 다음 동작을 시작하면 그 거리를 이만큼 남겨 두고 미끄러져 돌아온다
+var _held: Array = []  # 손에 쥔 이펙트
+var take := 0  # 몇 번째 동작인지
 var _next := ""  # 하던 동작을 마친 뒤 이어서 할 버프·디버프 동작
 
 static func has(id: String) -> bool:
@@ -101,6 +103,8 @@ func play(anim: String, hit_at := -1.0, strong := false, target := Vector2.INF) 
 	if anim != "hurt":
 		_next = ""
 	_anim = anim
+	take += 1
+	_held.clear()
 	_left = 0.0
 	var gs := get_node_or_null("/root/GameSettings") if is_inside_tree() else null
 	_speed = gs.anim_speed_multiplier if gs != null and anim != "idle" else 1.0
@@ -167,6 +171,8 @@ func _show_frame(i: int) -> void:
 		region_rect = Rect2(i * _meta["w"], a["row"] * _meta["h"], _meta["w"], _meta["h"])
 		offset = -Vector2(_meta["root"][0], _meta["root"][1])
 	_place()
+	if not _held.is_empty():
+		_move_held()
 
 # 표적까지 나아간 만큼 그림과 발 그림자를 옮긴다. 오래 머무는 프레임은 마지막 두 박자에만 다음 자리로 옮겨 간다.
 func _place() -> void:
@@ -237,6 +243,44 @@ func reach(toward: float) -> float:
 	var ran: float = a["go"][i] if _rush != Vector2.ZERO else 0.0  # 달려간 거리는 rushed() 로 따로 센다
 	var side: float = toward * signf((get_parent() as Node2D).scale.x)
 	return maxf(0.0, (f[4] + f[2] - ran if side > 0.0 else -f[4]) * DOT)
+
+# 투사체가 나가는 손(활은 화살촉)의 전역 자리. 내쏘는 동작이 아니면 INF
+func hand() -> Vector2:
+	var hands: Array = _meta["anims"].get(_anim, {}).get("hand", [])
+	if hands.is_empty():
+		return Vector2.INF
+	var h: Array = hands[_frame]
+	var body: Node2D = get_parent()
+	return body.global_position + Vector2(h[0] * signf(body.scale.x) * DOT, _FOOT_Y + h[1] * DOT)
+
+# 주문과 투사체를 손에 쥔다. 내쏘는 순간까지 손을 따라다니다가 그 자리에서 날아간다.
+func carry(fx: Node2D) -> void:
+	if hand().is_finite() and "_caster" in fx:
+		_held.append(fx)
+		_move_held()
+
+func _move_held() -> void:
+	var at := hand()
+	_held = _held.filter(is_instance_valid)
+	if not at.is_finite():
+		_held.clear()
+	for fx: Node2D in _held:
+		fx._caster = at
+		if "_hand" in fx:  # 약화
+			fx._hand = at
+		if fx.get("_charge_orb") != null:
+			fx._charge_orb.position = at
+		if fx.get("_gpu_channel") != null:
+			fx._gpu_channel.position = at
+	if not _before_hit():
+		_held.clear()
+
+# 그 화살이 떠나는 순간 — 아직 겨누고 있으면 바로 놓는 자세로 넘긴다.
+func release(fx: Node2D) -> void:
+	if _held.has(fx) and _before_hit():
+		_held.clear()
+		_left = 0.0
+		_show_frame(int(_meta["anims"][_anim]["hits"][-1]))
 
 # 표적에게 달려가 닿는 순간 발이 옮겨 간 거리(화면 픽셀)
 func rushed() -> Vector2:

@@ -19,11 +19,20 @@ SIZE = {
 }
 # 활시위는 한 점보다 가늘어 사라진다. 그 그림에서의 자리로 굵게 다시 긋는다.
 STRING = {"bow": [(440, 8), (292, 196), (452, 424)], "shot": [(498, 8), (499, 412)]}
+# 그 그림에서 투사체가 나가는 자리: 내민 손, 활은 화살촉
+HAND = {
+    "napoleon": dict(wind=(428, 215), slash=(650, 145)),
+    "cleopatra": dict(wind=(310, 245), slash=(495, 75)),
+    "yi_sun_sin": dict(wind=(400, 150), slash=(400, 285)),
+    "joan_of_arc": dict(wind=(485, 95), slash=(535, 160)),
+    "genghis_khan": dict(wind=(590, 385), slash=(715, 135), bow=(598, 197), shot=(597, 194)),
+    "musashi": dict(wind=(400, 285), slash=(765, 150)),
+}
 
 # 한 칸 = (자세, 머무는 박자(1/24초), 앞으로 나간 점[, 떠오른 점[, 닿는 순간]])
 HIT = True
 back = lambda x: [("idle", 2, round(x * .62), 4), ("idle", 2, round(x * .24), 5), ("idle", 2, round(x * .06), 1), ("idle", 1, 0)]
-gather = lambda n, p="wind": [(p, 1, -3), (p, 1, -6), *[(p, 1, -8 - i % 2) for i in range(n)]]  # 떨며 힘을 모은다
+gather = lambda n: [("wind", 1, -3), ("wind", 1, -6), *[("wind", 1, -8 - i % 2) for i in range(n)]]  # 떨며 힘을 모은다
 
 
 def dash(x, n=5, stay=8, up=3):
@@ -32,9 +41,14 @@ def dash(x, n=5, stay=8, up=3):
             ("slash", 2, x, 0, HIT), ("slash", 1, x + 2), ("slash", stay, x + 4), *back(x)]
 
 
-def loose(n, stay=9, x=8, a="wind", b="slash"):
-    """제자리에서 내쏜다: 주문, 활, 포격 명령"""
-    return [*gather(n, a), (a, 1, -3), (b, 1, x + 3, 0, HIT), (b, 1, x + 1), (b, stay, x), ("idle", 2, x // 2, 2), ("idle", 1, 0)]
+def loose(n, stay=9, x=8):
+    """제자리에서 내쏜다: 주문, 포격 명령"""
+    return [*gather(n), ("wind", 1, -3), ("slash", 1, x + 3, 0, HIT), ("slash", 1, x + 1), ("slash", stay, x), ("idle", 2, x // 2, 2), ("idle", 1, 0)]
+
+
+def shoot(n, stay=9):
+    """활을 겨누고 버티다가 놓는다. 겨누는 동안 화살촉이 흔들리지 않게 가만히 선다."""
+    return [("bow", 1, 2), ("bow", 1, -2), *[("bow", 1, -4)] * n, ("shot", 1, -7, 0, HIT), ("shot", 1, -6), ("shot", stay, -4), ("idle", 2, -2, 2), ("idle", 1, 0)]
 
 
 def hold(p, n=12, x=0):
@@ -52,7 +66,7 @@ COMMON = {
 SWORD = {"attack": dash(60), "strong": dash(100, 14, 12, 14)}
 TABLE = {
     # 칼을 높이 들어 돌격을 외치고 달려든다. 포격은 칼끝으로 겨눠 명령한다.
-    "napoleon": {**COMMON, **SWORD, "explosive": loose(6), "explosive_strong": loose(12, 12)},
+    "napoleon": {**COMMON, **SWORD, "bullet": loose(6), "bullet_strong": loose(12, 12), "explosive": loose(6), "explosive_strong": loose(12, 12)},
     # 뱀처럼 손을 치켜들었다가 저주를 내뿜는다. 걸어 나가지 않는다.
     "cleopatra": {**COMMON, "attack": loose(6), "strong": loose(13, 12, 14), "guard": hold("hurt", 13)},
     # 긴 칼을 머리 위로 들어 한 번에 내려친다.
@@ -60,7 +74,7 @@ TABLE = {
     # 깃발 창을 당겼다가 찌른다. 깃발을 세워 막고, 성스러운 빛은 창끝에서 나간다.
     "joan_of_arc": {**COMMON, **SWORD, "guard": hold("hurt", 13), "holy_strike": loose(6), "holy_strike_strong": loose(12, 12), "holy_bolt": loose(6), "holy_fire": loose(6), "holy_fire_strong": loose(12, 12)},
     # 가까이는 휜 칼, 멀리는 활.
-    "genghis_khan": {**COMMON, **SWORD, "projectile": loose(6, 8, -4, "bow", "shot"), "projectile_strong": loose(13, 12, -6, "bow", "shot")},
+    "genghis_khan": {**COMMON, **SWORD, "projectile": shoot(8, 8), "projectile_strong": shoot(15, 12)},
     # 두 칼을 벌렸다가 길게 찔러 벤다.
     "musashi": {**COMMON, **SWORD},
 }
@@ -70,6 +84,32 @@ TABLE = {
 def going(name):
     """달려드는 동작에서 프레임마다 나아간 점 → {동작: [점]}"""
     return {a: [max(0, f[2]) for f in fs] for a, fs in TABLE[name].items() if any(len(f) > 4 and f[2] >= 40 for f in fs)}
+
+
+def hands(name, k, d):
+    """내쏘는 동작에서 프레임마다 손(활은 화살촉)의 자리 → {동작: [[발밑에서 옆, 위로 음수]]}. 투사체가 여기서 나간다"""
+    at, old = {}, d.k
+    for p, (x, y) in HAND[name].items():
+        im = Image.open(CUT / f"{name}_{p}.webp").convert("RGBA")
+        d.k = s = k * SIZE[name][p]
+        idx = d.frame(im)
+        at[p] = (round(x * s) - _foot(idx), round(y * s) - len(idx) + 1)
+    d.k = old
+    out = {}
+    for a, fs in TABLE[name].items():
+        if a in going(name) or not any(len(f) > 4 for f in fs) or fs[0][0] not in at:
+            continue
+        rows = []
+        for p, _, x, *up in fs:
+            h = at.get(p)
+            rows.append([h[0] + x, h[1] - (up[0] if up else 0)] if h else rows[-1])  # 대기 자세로 돌아가면 마지막 자리
+        out[a] = rows
+    return out
+
+
+def _foot(idx):
+    low = np.where((idx[-max(4, len(idx) // 10):] >= 0).any(0))[0]
+    return round((low.min() + low.max()) / 2)
 
 
 def fallen(meta, sheet):
@@ -88,7 +128,7 @@ def frames(name, idle, k, d):
     ims = {p: Image.open(CUT / f"{name}_{p}.webp").convert("RGBA") for p in SIZE[name]}
     for p, im in ims.items():
         if p in STRING:
-            ImageDraw.Draw(im).line(STRING[p], fill=(196, 178, 150, 255), width=round(1.1 / (k * SIZE[name][p])))
+            ImageDraw.Draw(im).line(STRING[p], fill=(150, 132, 108, 255), width=round(1.1 / (k * SIZE[name][p])))
     old = d.k
     for p, im in ims.items():
         d.k = k * SIZE[name][p]
@@ -97,8 +137,7 @@ def frames(name, idle, k, d):
     for p, im in ims.items():
         d.k = k * SIZE[name][p]
         idx = d.frame(im)
-        low = np.where((idx[-max(4, len(idx) // 10):] >= 0).any(0))[0]
-        art[p] = (idx, round((low.min() + low.max()) / 2))
+        art[p] = (idx, _foot(idx))
     d.k = old
     art["idle"] = idle
     px = {p: (d.image(idx), foot) for p, (idx, foot) in art.items()}  # 둘레에 한 점이 더 붙는다

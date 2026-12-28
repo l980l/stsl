@@ -7,7 +7,8 @@
 1. 자세 그림을 분홍 배경(#FF00FF)으로 그려 `python3 -B tools/pixel/key.py <영웅>_<자세>.png` 로 넣는다. 원래 일러스트를 참고 그림으로 준다.
 2. `SIZE` 에 배율을 적는다. **머리 크기**를 대기 그림에 맞춘다.
 3. `TABLE` 에 동작을 적고 `build.py <영웅>` 다음 `build.py --table` 을 돌린다.
-4. 달려드는 동작(`dash`)은 전투에서 표적 바로 앞까지 간다(`characters/pixel_sprite.gd` 의 `_rush_to`). 주문·활·포격은 제자리(`loose`)다.
+4. 내쏘는 동작이 있으면 `HAND` 에 손(활은 화살촉)의 좌표를 적는다. 투사체와 주문은 거기서 나간다.
+5. 달려드는 동작(`dash`)은 전투에서 표적 바로 앞까지 간다(`characters/pixel_sprite.gd` 의 `_rush_to`). 주문·활·포격은 제자리(`loose`)다.
 
 대기와 쓰러진 모습은 아직 아래의 뼈 방식으로 만든다.
 

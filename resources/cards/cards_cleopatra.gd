@@ -73,7 +73,7 @@ static func _strike() -> Resource:
 	var e := EffRes.new()
 	e.effect_type = EffRes.EffectType.DAMAGE
 	e.value = 100; e.base_value = 100; e.target = "SINGLE"
-	e.damage_type = "slash"
+	e.damage_type = "slash"; e.look = "curse"  # 무기 없이 손으로 거는 주문
 	c.effects = [e]; return c
 
 static func _defend() -> Resource:

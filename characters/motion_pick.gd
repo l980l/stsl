@@ -7,12 +7,22 @@ const EffectRes := preload("res://resources/effect_resource.gd")
 const IntentRes := preload("res://resources/intent_resource.gd")
 const STRONG_COST := 2  # 이만큼 비싼 공격 카드는 강한 공격이다 (큰 동작과 잔상)
 # 날아가는 공격은 손을 떠나는 순간을, 나머지는 닿는 순간을 동작에 맞춘다. 손을 떠나 닿기까지의 시간(초).
-const FLIGHT := {"projectile": 0.30, "bullet": 0.11, "fire": 0.45, "holy_fire": 0.45, "poison": 0.50, "ice": 0.32, "holy_bolt": 0.11, "holy_arrow": 0.11, "explosive": 0.55}
+const FLIGHT := {"projectile": 0.30, "bullet": 0.11, "fire": 0.45, "holy_fire": 0.45, "poison": 0.50, "ice": 0.32, "holy_bolt": 0.11, "holy_arrow": 0.11, "explosive": 0.55, "charm": 0.6, "vulnerable": 0.18, "mark": 0.3}
 
 static func card_damage_type(card: Resource) -> String:
 	for e: Resource in card.effects:
 		if e.damage_type != "":
-			return e.damage_type
+			return e.vfx_type()
+	return ""
+
+# FLIGHT 에서 찾을 이름: 피해 종류, 없으면 처음 날아가는 저주의 종류
+static func flight_key(card: Resource) -> String:
+	var dtype := card_damage_type(card)
+	if dtype != "":
+		return dtype
+	for e: Resource in card.effects:
+		if e.thrown() != "":
+			return e.thrown()
 	return ""
 
 static func is_strong(card: Resource) -> bool:
@@ -22,8 +32,9 @@ static func for_card(id: String, card: Resource) -> String:
 	var dtype := card_damage_type(card)
 	if dtype != "" or int(card.card_type) == 0:
 		return _attack(id, dtype, is_strong(card))
-	for e: Resource in card.effects:
-		var name := _support(e)
+	if flight_key(card) != "":  # 방어와 함께 저주를 던지는 카드도 손을 내민다
+		return _first(id, ["hex", "cast"])
+	for name: String in card.effects.map(_support):
 		if name != "":
 			return _first(id, [name, "cast"])
 	return "cast"

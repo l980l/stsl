@@ -454,6 +454,8 @@ def build_character(name, c):
         acts = choreograph(name, c)
     if acts:
         meta["anims"].update(pack(name, acts))
+        for a, at in (poses.hands(name, k, d) if name in poses.TABLE else {}).items():
+            meta["anims"][a]["hand"] = at
         for a, go in (poses.going(name) if name in poses.TABLE else {}).items():
             meta["anims"][a]["go"] = go
         print(f"{name}: 새 동작 {', '.join(f'{a} {len(f)}장' for a, f in acts.items())}")
@@ -520,7 +522,7 @@ def write_table():
     rows = [f"\t{json.dumps(f.stem)}: {f.read_text().strip()}," for f in sorted(META.glob("*.json")) if f.stem in CHARS]
     (OUT / "pixel_sheets.gd").write_text(
         "# assets/pixel/pixel_sheets.gd\n# 자동 생성: python3 tools/pixel/build.py — 직접 고치지 않는다.\n"
-        "# w·h 한 칸 크기, root 발밑 위치, face 얼굴 칸(발밑 기준 [왼쪽, 위, 한 변]), box 대기 동작이 차지하는 칸, holds 프레임마다 머무는 박자 (모두 점 단위)\n# frames 가 있는 동작은 moves/<이름>.png 에 있다: [시트 x, y, 너비, 높이, 발밑에서 왼쪽, 위]. hits 맞는 순간의 프레임, go 표적에게 달려드는 동작에서 프레임마다 나아간 점\n"
+        "# w·h 한 칸 크기, root 발밑 위치, face 얼굴 칸(발밑 기준 [왼쪽, 위, 한 변]), box 대기 동작이 차지하는 칸, holds 프레임마다 머무는 박자 (모두 점 단위)\n# frames 가 있는 동작은 moves/<이름>.png 에 있다: [시트 x, y, 너비, 높이, 발밑에서 왼쪽, 위]. hits 맞는 순간의 프레임, go 표적에게 달려드는 동작에서 프레임마다 나아간 점, hand 프레임마다 투사체가 나가는 손이나 화살촉의 자리(발밑에서 [옆, 위])\n"
         "extends RefCounted\n\nconst SHEETS := {\n" + "\n".join(rows) + "\n}\n")
     print(f"표에 {len(rows)}명")
 
