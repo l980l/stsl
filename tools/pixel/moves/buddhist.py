@@ -214,6 +214,7 @@ def ready(rig, table, hang=(), wrist=()):
             for k in keys:
                 if k.pop("rest", False):  # 돌아올 때도 가까운 쪽으로
                     k.update({a: turned(v, 360 * round((angle(now[a]) - angle(v)) / 360) - carry[a]) if a in turns else v for a, v in home.items() if a not in k and a != "bow"})
+                    k.update({a: 0 for a in now if a in by and a not in k and a not in home})  # 천과 날개도 처음 그림으로
                 k.update({d: k[b] for d, b in twins if b in k})
                 for n in turns:  # 먼 쪽으로 풍차 돌듯 돌지 않게 한 바퀴씩 옮긴다. 첫 자세로 갈 때는 늘 가까운 쪽
                     if n in k:
@@ -225,7 +226,7 @@ def ready(rig, table, hang=(), wrist=()):
                 if "both" in k:
                     now["A"] = k["A"] = grasp(now, k.pop("both"))
                 # 굽힌 채 그려진 팔은 처음 자리에서만 그 굽이를 지키고, 움직이면 팔꿈치가 뒤·아래로 온다 (bow 를 적으면 그쪽)
-                now["bow"] = k["bow"] = tuple(b * f if c in home and turned(now[c], -360 * round((angle(now[c]) - angle(home[c])) / 360)) != home[c] else 1 for b, f, c in zip(k.get("bow", (1, 1)), flip, "AB"))
+                now["bow"] = k["bow"] = tuple(b * f if c in home and not np.allclose(turned(now[c], -360 * round((angle(now[c]) - angle(home[c])) / 360)), home[c]) else 1 for b, f, c in zip(k.get("bow", (1, 1)), flip, "AB"))
                 for n, side, *upper in hang:
                     if n not in k:
                         r = swing(side, now, upper) if side in arms else home[side] - now[side]
