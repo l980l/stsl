@@ -403,10 +403,12 @@ const VFX_STEP_DELAY := 0.25
 # 무기가 닿는 순간에 맞추려고 화면이 이펙트를 늦춘 시간(초). battle_scene 이 *_vfx_charge_start 를 받는 즉시 적는다.
 var motion_wait := 0.0
 
+# 카드를 낸 뒤 동작이 맞출 이펙트가 닿기까지의 시간. 공격이 있으면 공격, 없으면 처음 뜨는 이펙트.
 func card_impact_delay(card: Resource, target_enemy_index: int = -1) -> float:
-	for e in card.effects:
-		if _effect_vfx_group(e) != "none":
-			return _effect_stage_delay(card, e, target_enemy_index)
+	var shown: Array = card.effects.filter(func(e: Resource) -> bool: return _effect_vfx_group(e) != "none")
+	var hits: Array = shown.filter(func(e: Resource) -> bool: return e.damage_type != "")
+	for e in hits + shown:
+		return _effect_stage_delay(card, e, target_enemy_index) + _effect_stage_start(card, e) * _vfx_speed_mul()
 	return 0.0
 
 func intent_impact_delay(intent: Resource) -> float:
