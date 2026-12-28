@@ -2838,14 +2838,30 @@ func _play_pixel(node, anim: String) -> void:
 		node.play_pixel(anim)
 
 # 카드·적 행동의 동작을 시작하고, 무기가 닿는 순간에 맞춰 이펙트를 늦출 시간(초)을 돌려준다.
-func _play_motion(node: Node2D, id: String, anim: String, dtype: String, impact: float, strong: bool) -> float:
+func _play_motion(node: Node2D, id: String, anim: String, dtype: String, impact: float, strong: bool, target := Vector2.INF) -> float:
 	var vfx_speed: float = GameSettings.vfx_speed_multiplier
 	if not is_instance_valid(node) or node.get("pixel") == null or vfx_speed <= 0.0:
 		_play_pixel(node, anim)
 		return 0.0
 	var at := MotionPick.sync(id, anim, dtype, impact / vfx_speed, GameSettings.anim_speed_multiplier)
-	node.play_pixel(anim, at["hit"], strong)
+	if target.is_finite():
+		node.play_pixel(anim, at["hit"], strong, target)
+	else:
+		node.play_pixel(anim, at["hit"], strong)
 	return at["wait"]
+
+# 영웅이 달려들 적의 자리. 전체 공격은 가장 앞에 선 적에게 간다. 없으면 INF
+func _rush_target(card: Resource, enemy_index: int) -> Vector2:
+	var front := Vector2.INF
+	for i in range(_enemy_char_nodes.size()):
+		var node: Node2D = _enemy_char_nodes[i]
+		if node == null or not BattleManager.is_enemy_alive(i):
+			continue
+		if i == enemy_index:
+			return node.global_position
+		if node.global_position.x < front.x:
+			front = node.global_position
+	return front if MotionPick.card_damage_type(card) != "" else Vector2.INF
 
 # 공격 이펙트가 나오는 자리 — 몸이 앞으로 나가면 내민 손과 무기 쪽으로 옮긴다.
 const _HAND_SHARE := 0.6  # 무기 끝까지 거리에서 손이 있는 곳
@@ -2854,7 +2870,7 @@ func _attack_origin(node: Node2D, target_x: float) -> Vector2:
 	if px == null:
 		return node.global_position
 	var toward := signf(target_x - node.global_position.x)
-	return node.global_position + Vector2(toward * px.reach(toward) * _HAND_SHARE, 0.0)
+	return node.global_position + px.rushed() + Vector2(toward * px.reach(toward) * _HAND_SHARE, 0.0)
 
 # 픽셀 캐릭터는 액자 없이 서고 키가 제각각이다. 이름·HP 묶음을 머리 위로 올리고 클릭 칸을 몸 크기까지 넓힌다.
 # 일러스트로 바꾸면 lift 가 0 이 되어 제자리로 돌아온다.
@@ -3800,7 +3816,7 @@ func _on_card_vfx_start(card: Resource, target_enemy_index: int, target_hero_id:
 	var caster_pos: Vector2 = owner_node.global_position
 	var caster_foot: Vector2 = _foot_pos(owner_node)
 	var dtype := MotionPick.card_damage_type(card)
-	var wait := _play_motion(owner_node, owner_id, MotionPick.for_card(owner_id, card), dtype, BattleManager.card_impact_delay(card, target_enemy_index), MotionPick.is_strong(card))
+	var wait := _play_motion(owner_node, owner_id, MotionPick.for_card(owner_id, card), dtype, BattleManager.card_impact_delay(card, target_enemy_index), MotionPick.is_strong(card), _rush_target(card, target_enemy_index))
 	var origin := _attack_origin(owner_node, INF)  # 적은 늘 오른쪽에 선다
 	if wait > 0.0:
 		BattleManager.motion_wait = wait
