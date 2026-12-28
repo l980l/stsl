@@ -177,7 +177,13 @@ func _check_battle() -> void:
 
 func _check_screens() -> void:
 	print("[PixelBG] 다른 화면")
-	for path in ["main_menu/main_menu", "shop/shop", "hero_select/hero_select", "chapter_select/chapter_select", "rest/rest"]:
+	change_scene_to_file("res://scenes/main_menu/main_menu_scene.tscn")
+	for i in 4:
+		await process_frame
+	var arts: Array = current_scene.find_children("*", "TextureRect", true, false).filter(func(t: TextureRect) -> bool: return t.texture != null and t.texture.resource_path.ends_with("art/title.png"))
+	var got: Array = arts.map(func(t: TextureRect) -> Array: return [t.size / t.texture.get_size(), t.texture_filter])
+	_check(got == [[Vector2.ONE * PixelSprite.DOT, CanvasItem.TEXTURE_FILTER_NEAREST]], "첫 화면 그림은 점 하나가 2픽셀이고 번지지 않는다 (got %s)" % [got])
+	for path in ["shop/shop", "hero_select/hero_select", "chapter_select/chapter_select", "rest/rest"]:
 		var looks: Array = []
 		for on in [true, false]:
 			PixelSprite.enabled = on

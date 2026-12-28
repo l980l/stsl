@@ -1,10 +1,10 @@
 # scenes/main_menu/main_menu_scene.gd
-# 타이틀 화면 — Ledger(B) 레이아웃: 좌측 워드마크 / 우측 장부형 메뉴(번호·라벨·메타).
+# 타이틀 화면 — 왼쪽에 워드마크와 장부형 메뉴(번호·라벨·메타), 오른쪽은 일러스트(tools/pixel/title.py 가 그린다).
 # 색감은 SacredPalette 유지. 호버 시 행 = 황동 테두리 + 본 강조.
 extends Node2D
 
 const PixelSprite := preload("res://characters/pixel_sprite.gd")
-const PixelBackdrop := preload("res://scenes/components/pixel_backdrop.gd")
+const ART := preload("res://assets/pixel/art/title.png")
 const CreditsOverlay := preload("res://scenes/ui/credits_overlay.gd")
 const CodexOverlayScene := preload("res://scenes/ui/codex_scene.tscn")
 const Lessons := preload("res://scenes/tutorial/lessons.gd")
@@ -14,6 +14,8 @@ var _mono_font: Font = SacredTheme.font_for_file("SpaceMono-Regular.ttf")
 # 메뉴 아래쪽 빌드 표시. 버전은 project.godot 의 application/config/version 에서 읽고,
 # 빌드 달은 릴리즈할 때 내보내기 설정(export_presets.cfg)의 버전과 함께 고친다.
 const BUILD_MONTH := "2026.12"
+const COLUMN_W := 660.0  # 이보다 넓으면 글자가 그림 속 신을 덮는다
+const TITLE_SIZES := [112, 104, 96, 88, 80, 72]  # 두 줄에 들어가는 가장 큰 크기를 쓴다. 점 크기(TITLE_DOT)의 배수여야 한다
 
 func _ready() -> void:
 	AudioManager.play_bgm_dynamic("menu", "")
@@ -22,15 +24,12 @@ func _ready() -> void:
 func _build_ui() -> void:
 	var P := SacredPalette
 
-	var bg := ColorRect.new()
-	bg.color = P.INK_900
-	bg.size = Vector2(1920, 1080)
-	add_child(bg)
-
-	var crosshatch := SacredTheme.make_crosshatch_overlay()
-	crosshatch.size = Vector2(1920, 1080)
-	add_child(crosshatch)
-	PixelBackdrop.apply(bg, null, crosshatch)
+	var art := TextureRect.new()
+	art.texture = ART
+	art.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	art.size = Vector2(1920, 1080)
+	add_child(art)
 
 	var root := Control.new()
 	root.size = Vector2(1920, 1080)
@@ -42,32 +41,17 @@ func _build_ui() -> void:
 
 	# 상단 프레임 스탬프 (브랜드/기술 chrome — ASCII)
 	_stamp(root, "OF MYTH AND MEMORY · MAIN", Vector2(96, 40), HORIZONTAL_ALIGNMENT_LEFT, true)
-	_stamp(root, "DECKBUILDING ROGUELIKE", Vector2(1224, 40), HORIZONTAL_ALIGNMENT_RIGHT, false)
 	# 하단 프레임 스탬프
 	var version_text := "V %s · BUILD %s" % [ProjectSettings.get_setting("application/config/version", "0.0.0"), BUILD_MONTH]
 	_stamp(root, version_text, Vector2(96, 1012), HORIZONTAL_ALIGNMENT_LEFT, false)
 	_stamp(root, "STUDIO · UNSIGNED IMPRINT", Vector2(1224, 1012), HORIZONTAL_ALIGNMENT_RIGHT, false)
 
-	# ── 본문 2열 (좌: 워드마크 / 우: 메뉴) ──
-	var body := MarginContainer.new()
-	body.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	body.add_theme_constant_override("margin_left", 144)
-	body.add_theme_constant_override("margin_right", 144)
-	body.add_theme_constant_override("margin_top", 120)
-	body.add_theme_constant_override("margin_bottom", 120)
-	root.add_child(body)
-
-	var cols := HBoxContainer.new()
-	cols.add_theme_constant_override("separation", 144)
-	body.add_child(cols)
-
-	# 좌측 — 워드마크 상단, 장르 스탬프 하단
+	# ── 왼쪽 한 열: 워드마크, 메뉴. 오른쪽은 일러스트를 가리지 않게 비운다 ──
 	var left := VBoxContainer.new()
-	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	left.size_flags_stretch_ratio = 1.2
-	left.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	left.position = Vector2(96, 112)
+	left.size = Vector2(COLUMN_W, 860)
 	left.add_theme_constant_override("separation", 0)
-	cols.add_child(left)
+	root.add_child(left)
 
 	var eyebrow := Label.new()
 	eyebrow.theme_type_variation = "EyebrowLabel"
@@ -78,7 +62,6 @@ func _build_ui() -> void:
 
 	var title := Label.new()
 	title.theme_type_variation = "TitleLabel"
-	title.add_theme_font_size_override("font_size", 120)
 	title.add_theme_color_override("font_color", P.BRASS_300)
 	title.add_theme_constant_override("line_spacing", -8)
 	# 긴 워드마크는 좌측 컬럼 폭에 맞춰 단어 단위로 스택
@@ -94,6 +77,7 @@ func _build_ui() -> void:
 	brass_rule.custom_minimum_size = Vector2(320, 1)
 	var rule_mc := MarginContainer.new()
 	rule_mc.add_theme_constant_override("margin_top", 24)
+	rule_mc.add_theme_constant_override("margin_bottom", 20)
 	rule_mc.add_child(brass_rule)
 	left.add_child(rule_mc)
 
@@ -101,22 +85,9 @@ func _build_ui() -> void:
 	lspacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	left.add_child(lspacer)
 
-	left.add_child(_make_stamp_label("DECKBUILDING · TEAMBUILDING · ROGUELIKE", P.FG_4))
-
-	# 우측 — 장부형 메뉴 (하단 정렬)
-	var right := VBoxContainer.new()
-	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	right.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	right.add_theme_constant_override("separation", 0)
-	cols.add_child(right)
-
-	var rspacer := Control.new()
-	rspacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	right.add_child(rspacer)
-
 	var rows := VBoxContainer.new()
 	rows.add_theme_constant_override("separation", 0)
-	right.add_child(rows)
+	left.add_child(rows)
 
 	# 메뉴 항목 — 번호 자동 부여
 	var idx := 1
@@ -128,36 +99,49 @@ func _build_ui() -> void:
 	_add_ledger_row(rows, "%02d" % idx, tr("ui.main_menu.credits"), "", false, _on_credits); idx += 1
 	_add_ledger_row(rows, "%02d" % idx, tr("ui.main_menu.quit"), "", false, _on_quit)
 
-# 워드마크 — 도트 글꼴을 120px 로 키우면 점이 10px 라 본문과 따로 논다.
+# 워드마크 — 도트 글꼴을 그대로 키우면 점이 10px 라 본문과 따로 논다.
 # 원래 제목 글꼴을 작은 크기로 도트로 찍어 4배(점 4px)로 키운다.
 const TITLE_DOT := 4
 
 func _dress_title(title: Label) -> void:
 	title.label_settings = null
 	title.texture_filter = CanvasItem.TEXTURE_FILTER_PARENT_NODE
-	if not PixelSprite.enabled:
-		return
 	var src := SacredTheme.theme.get_font("font", "TitleLabel")
-	if src is FontVariation:
-		src = src.base_font
-	if not (src is FontFile):
+	var base: Font = src.base_font if src is FontVariation else src
+	for size: int in TITLE_SIZES:
+		var dots := _dot_font(base as FontFile, size) if PixelSprite.enabled and base is FontFile else null
+		var fits := _title_lines(dots if dots != null else src, size, title.text) <= 2
+		if not fits and size != TITLE_SIZES.back():
+			continue
+		title.add_theme_font_size_override("font_size", size)
+		if dots != null:
+			var look := LabelSettings.new()
+			look.font = dots
+			look.font_size = size
+			look.font_color = SacredPalette.BRASS_300
+			look.line_spacing = -8
+			title.label_settings = look
+			title.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		return
+
+func _title_lines(font: Font, size: int, text: String) -> int:
+	var lines := TextParagraph.new()
+	lines.width = COLUMN_W
+	lines.break_flags = TextServer.BREAK_MANDATORY | TextServer.BREAK_WORD_BOUND
+	lines.add_string(text, font, size)
+	return lines.get_line_count()
+
+func _dot_font(src: FontFile, size: int) -> FontFile:
 	var dots := FontFile.new()
-	dots.data = (src as FontFile).data
+	dots.data = src.data
 	dots.antialiasing = TextServer.FONT_ANTIALIASING_NONE
 	dots.hinting = TextServer.HINTING_NONE
 	dots.subpixel_positioning = TextServer.SUBPIXEL_POSITIONING_DISABLED
-	dots.fixed_size = 120 / TITLE_DOT
+	dots.fixed_size = size / TITLE_DOT
 	dots.fixed_size_scale_mode = TextServer.FIXED_SIZE_SCALE_INTEGER_ONLY
-	if (src as FontFile).resource_path.contains("Cinzel"):
+	if src.resource_path.contains("Cinzel"):
 		dots.set_embolden(0, 0.3)  # 획이 한 점보다 얇아 O 윗부분이 끊긴다
-	var look := LabelSettings.new()
-	look.font = dots
-	look.font_size = 120
-	look.font_color = SacredPalette.BRASS_300
-	look.line_spacing = -8
-	title.label_settings = look
-	title.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	return dots
 
 # 도감 메타 — 카드 수집 진행도 (보유 / 전체)
 func _codex_meta() -> String:
@@ -199,7 +183,7 @@ func _make_stamp_label(text: String, color: Color) -> Label:
 func _add_ledger_row(parent: VBoxContainer, num_str: String, label_text: String, meta_text: String, primary: bool, handler: Callable) -> void:
 	var P := SacredPalette
 	var row := Button.new()
-	row.custom_minimum_size = Vector2(0, 92)
+	row.custom_minimum_size = Vector2(0, 76)
 	row.focus_mode = Control.FOCUS_NONE
 	var empty := StyleBoxEmpty.new()
 	for s in ["normal", "hover", "pressed", "focus"]:
@@ -215,7 +199,7 @@ func _add_ledger_row(parent: VBoxContainer, num_str: String, label_text: String,
 	var num := Label.new()
 	num.add_theme_font_override("font", _mono_font)
 	num.add_theme_font_size_override("font_size", 16)
-	num.add_theme_color_override("font_color", P.BRASS_400 if primary else P.FG_4)
+	num.add_theme_color_override("font_color", P.BRASS_400 if primary else P.FG_3)
 	num.text = num_str
 	num.custom_minimum_size = Vector2(56, 0)
 	num.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -224,7 +208,7 @@ func _add_ledger_row(parent: VBoxContainer, num_str: String, label_text: String,
 
 	var lbl := Label.new()
 	lbl.theme_type_variation = "TitleLabel"
-	lbl.add_theme_font_size_override("font_size", 46)
+	lbl.add_theme_font_size_override("font_size", 42)
 	lbl.add_theme_color_override("font_color", P.BONE_100 if primary else P.FG_2)
 	lbl.text = label_text
 	lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -235,7 +219,7 @@ func _add_ledger_row(parent: VBoxContainer, num_str: String, label_text: String,
 	var meta := Label.new()
 	meta.add_theme_font_override("font", _mono_font)
 	meta.add_theme_font_size_override("font_size", 15)
-	meta.add_theme_color_override("font_color", P.FG_4)
+	meta.add_theme_color_override("font_color", P.FG_2)
 	meta.text = meta_text
 	meta.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	meta.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -256,7 +240,7 @@ func _add_ledger_row(parent: VBoxContainer, num_str: String, label_text: String,
 		rule.color = P.BRASS_400)
 	row.mouse_exited.connect(func() -> void:
 		lbl.add_theme_color_override("font_color", P.BONE_100 if primary else P.FG_2)
-		num.add_theme_color_override("font_color", P.BRASS_400 if primary else P.FG_4)
+		num.add_theme_color_override("font_color", P.BRASS_400 if primary else P.FG_3)
 		rule.color = P.LINE_1)
 	row.pressed.connect(handler)
 
