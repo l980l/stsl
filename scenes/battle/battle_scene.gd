@@ -4021,7 +4021,7 @@ func _sfx_for_dtype(dtype: String) -> String:
 		"bite_attack": return "bite_attack"
 		"claw_attack": return "claw_attack"
 		"projectile":  return "impact_arrow"
-		"holy_bolt":   return "impact_arrow"
+		"holy_bolt", "holy_arrow": return "impact_arrow"
 		"explosive":   return "impact_explosive"
 		"blunt":       return "impact_blunt"
 		"holy_blunt":  return "impact_blunt"
@@ -4181,7 +4181,7 @@ func _caster_beam_script(dtype: String) -> GDScript:
 			return _VFX_HOLY_STRIKE
 		"holy_slash":
 			return _VFX_HOLY_SLASH
-		"holy_bolt":
+		"holy_bolt", "holy_arrow":  # 카드는 holy_bolt, 적은 holy_arrow 로 부른다
 			return _VFX_HOLY_ARROW
 		"holy_fire":
 			return _VFX_HOLY_FIRE

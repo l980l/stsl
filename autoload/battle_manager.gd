@@ -278,7 +278,7 @@ func _vfx_impact_delay_for_damage_type(dtype: String) -> float:
 		"bullet":      base = _VFX_BULLET_SHOT.IMPACT_DELAY
 		"holy_strike": base = _VFX_HOLY_STRIKE.IMPACT_DELAY
 		"holy_slash":  base = _VFX_HOLY_SLASH.IMPACT_DELAY
-		"holy_bolt":   base = _VFX_HOLY_ARROW.IMPACT_DELAY
+		"holy_bolt", "holy_arrow": base = _VFX_HOLY_ARROW.IMPACT_DELAY
 		"holy_fire":   base = _VFX_HOLY_FIRE.IMPACT_DELAY
 		"holy_blunt":  base = _VFX_HOLY_BLUNT.IMPACT_DELAY
 		"curse":       base = _VFX_DEBUFF_HEX.IMPACT_DELAY  # curse 공격 = debuff hex 빔

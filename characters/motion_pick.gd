@@ -7,7 +7,7 @@ const EffectRes := preload("res://resources/effect_resource.gd")
 const IntentRes := preload("res://resources/intent_resource.gd")
 const STRONG_COST := 2  # 이만큼 비싼 공격 카드는 강한 공격이다 (큰 동작과 잔상)
 # 날아가는 공격은 손을 떠나는 순간을, 나머지는 닿는 순간을 동작에 맞춘다. 손을 떠나 닿기까지의 시간(초).
-const FLIGHT := {"projectile": 0.30, "bullet": 0.11, "fire": 0.45, "holy_fire": 0.45, "poison": 0.50, "ice": 0.32, "holy_bolt": 0.11, "explosive": 0.55}
+const FLIGHT := {"projectile": 0.30, "bullet": 0.11, "fire": 0.45, "holy_fire": 0.45, "poison": 0.50, "ice": 0.32, "holy_bolt": 0.11, "holy_arrow": 0.11, "explosive": 0.55}
 
 static func card_damage_type(card: Resource) -> String:
 	for e: Resource in card.effects:

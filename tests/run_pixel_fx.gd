@@ -5,7 +5,7 @@ extends SceneTree
 
 const PixelSprite := preload("res://characters/pixel_sprite.gd")
 const BEAMS := ["lightning", "ice", "fire", "poison", "acid_spray", "needle_sting", "bite_attack", "claw_attack", "projectile",
-	"explosive", "blunt", "bullet", "holy_strike", "holy_slash", "holy_bolt", "holy_fire", "holy_blunt", "curse"]
+	"explosive", "blunt", "bullet", "holy_strike", "holy_slash", "holy_bolt", "holy_arrow", "holy_fire", "holy_blunt", "curse"]
 
 var passed := 0
 var failed := 0
