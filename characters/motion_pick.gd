@@ -15,19 +15,14 @@ static func card_damage_type(card: Resource) -> String:
 			return e.vfx_type()
 	return ""
 
-# FLIGHT 에서 찾을 이름: 피해 종류, 없으면 처음 나오는 저주의 종류
+# FLIGHT 에서 찾을 이름: 피해 종류, 없으면 처음 날아가는 저주의 종류
 static func flight_key(card: Resource) -> String:
 	var dtype := card_damage_type(card)
-	if dtype != "" or card.effects.is_empty():
+	if dtype != "":
 		return dtype
-	var e: Resource = card.effects[0]
-	match e.effect_type:
-		EffectRes.EffectType.CHARM:
-			return "charm"
-		EffectRes.EffectType.MARK_ENEMY:
-			return "mark"
-		EffectRes.EffectType.APPLY_STATUS:
-			return e.status_type
+	for e: Resource in card.effects:
+		if e.thrown() != "":
+			return e.thrown()
 	return ""
 
 static func is_strong(card: Resource) -> bool:
@@ -37,10 +32,9 @@ static func for_card(id: String, card: Resource) -> String:
 	var dtype := card_damage_type(card)
 	if dtype != "" or int(card.card_type) == 0:
 		return _attack(id, dtype, is_strong(card))
-	var names: Array = card.effects.map(_support)
-	if names.has("hex"):  # 방어와 함께 저주를 던지는 카드는 손을 내미는 동작으로
+	if flight_key(card) != "":  # 방어와 함께 저주를 던지는 카드도 손을 내민다
 		return _first(id, ["hex", "cast"])
-	for name: String in names:
+	for name: String in card.effects.map(_support):
 		if name != "":
 			return _first(id, [name, "cast"])
 	return "cast"

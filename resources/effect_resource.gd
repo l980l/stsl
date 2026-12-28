@@ -67,6 +67,19 @@ enum EffectType {
 func vfx_type() -> String:
 	return look if look != "" else damage_type
 
+# 적에게 날아가는 연출의 종류. 없으면 빈 문자열
+func thrown() -> String:
+	if damage_type != "":
+		return vfx_type()
+	match effect_type:
+		EffectType.CHARM:
+			return "charm"
+		EffectType.MARK_ENEMY:
+			return "mark"
+		EffectType.APPLY_STATUS:
+			return status_type if target != "SELF" and status_type in ["weak", "vulnerable", "poison", "enthrall"] else ""
+	return ""
+
 # v3 카드 개편의 명시 강화와 자원 정산 계약.
 # upgrade_* 가 -1이면 해당 필드는 강화해도 유지한다.
 # rule_id 는 BattleManager가 카드별 특수 처리에 사용하는 안정 식별자다.

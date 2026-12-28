@@ -414,7 +414,12 @@ func _check_hands(sc: Node) -> void:
 	home.pixel.release(old)
 	_check(home.pixel._before_hit() and sc._still_acting(home, before) == null, "앞 카드의 화살이 다음 카드의 동작을 넘기지 않는다")
 	old.free()
+	var motion: GDScript = load("res://characters/motion_pick.gd")
 	for card: Resource in load("res://resources/card_catalog.gd").get_all_cards():
+		if card.card_name == "card.joan_of_arc.last_shield.name":
+			_check(motion.for_card("joan_of_arc", card) != "hex", "아군만 돕는 카드는 저주 동작을 쓰지 않는다")
+		elif card.card_name == "card.cleopatra.strike.name":
+			_check(motion.flight_key(card) == "curse" and card.effects[0].damage_type == "slash", "기본 공격은 저주로 보이고 피해 종류는 베기다")
 		if card.owner_id == "cleopatra":
 			for e: Resource in card.effects:
 				_check(not e.look in ["charm", "curse"] or e.damage_type == "slash", "%s — 겉모습만 바뀌고 피해 종류는 그대로" % card.card_name)

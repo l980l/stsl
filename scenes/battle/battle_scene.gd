@@ -4972,7 +4972,7 @@ func _on_enemy_damaged(index: int, amount: int, dtype: String = "", is_crit: boo
 		_update_enemy_ui(index)
 		return
 	_update_enemy_ui(index)
-	_apply_enemy_hit_feedback(index, amount, dtype, is_crit)
+	_apply_enemy_hit_feedback(index, amount, BattleManager.hit_look if BattleManager.hit_look != "" else dtype, is_crit)
 
 # 적 피격 피드백 — 데미지 팝업·플래시·셰이크·틴트·임팩트 파티클.
 # 카드 공격은 즉시, 토큰 공격은 VFX 명중 콜백에서 호출 (SFX·데미지 폰트 동기화).
