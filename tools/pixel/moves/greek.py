@@ -168,9 +168,9 @@ stab = [key(4, "out", hide=hold(1), x=-24, squat=70, K=(-46, 0, 0), F=(30, 0, 0)
         key(2, "out", hit=True, x=170, squat=88, F=(226, 0, 0), K=(10, 0, 50), pelvis=14, body=34, curl=2, head=-14, twist=34, A=(86, .97), T=88, B=(-20, .7)),
         key(6, "out", x=178, squat=92, body=36, T=87),
         key(4, "io", hide=hold(0), x=60, squat=36, F=(80, 22, 0), K=(0, 0, 0), pelvis=4, body=10, curl=4, head=0, twist=0, A=(-10, .78), T=150, B=(20, .9), face=""), rest(4)]
-leap = [key(4, "out", hide=hold(1), x=-30, squat=104, K=(-40, 0, 10), F=(26, 0, 0), pelvis=14, body=34, curl=16, head=-8, twist=-30, A=(-50, .6), T=120, B=(60, .7)),
+leap = [key(6, "out", hide=hold(1), x=-30, squat=104, K=(-40, 0, 10), F=(26, 0, 0), pelvis=14, body=34, curl=16, head=-8, twist=-30, A=(-50, .6), T=120, B=(60, .7)),
         key(4, "out", x=110, squat=-96, K=(40, 140, 50), F=(160, 190, -20), pelvis=-6, body=-14, curl=-14, head=10, twist=-44, A=(190, .72), T=122, B=(70, .8), face="shout"),
-        key(1, "lin", x=140, squat=-90),
+        key(3, "io", x=150, squat=-104),
         key(3, "in", hit=True, x=250, squat=112, F=(320, 0, 0), K=(90, 0, 46), pelvis=16, body=42, curl=18, head=-8, twist=30, A=(66, .97), T=56, B=(-30, .8)),
         key(6, "out", x=256, squat=120, body=45, curl=20, T=54),
         key(4, "io", hide=hold(0), x=90, squat=40, F=(120, 24, 0), K=(60, 0, 0), pelvis=4, body=12, curl=4, head=0, twist=0, A=(-6, .8), T=150, B=(20, .9), face=""), rest(4)]
@@ -247,8 +247,8 @@ smash = [key(5, "out", x=-20, squat=50, K=(-40, 0, 0), F=(20, 0, 0), pelvis=4, b
          key(5, "io", x=-34, squat=4, pelvis=-8, body=-22, curl=-18, head=8, twist=-16, A=(160, .86), T=212, grab=1, face="shout"),
          key(2, "io", x=-36, squat=0, body=-25, T=218),
          key(3, "in", hit=True, x=96, squat=120, F=(120, 0, 0), K=(-40, 0, 34), pelvis=22, body=52, curl=28, head=-8, twist=10, A=(34, .97), T=50),
-         key(2, "out", squat=112, body=48, T=53), key(6, "out", squat=122, body=54, T=48),
-         key(5, "io", x=30, squat=50, F=(40, 14, 0), K=(0, 0, 0), pelvis=6, body=18, curl=10, head=4, twist=0, A=(10, .85), T=40, grab=0, B=(20, .9), face=""), rest(5)]
+         key(2, "out", squat=112, body=48, T=53), key(5, "out", squat=122, body=54, T=48),
+         key(5, "io", x=30, squat=50, F=(40, 14, 0), K=(0, 0, 0), pelvis=6, body=18, curl=10, head=4, twist=0, A=(10, .85), T=40, grab=0, B=(20, .9), face=""), rest(4)]
 heft = [key(5, "io", squat=34, body=18, curl=14, head=14, twist=-10, A=(0, .9), T=30, B=(30, .7)),
         key(4, "out", hit=True, squat=10, body=-12, curl=-16, head=-16, twist=14, A=(60, .5), T=150, B=(120, .5), face="shout"),
         key(4, "io", squat=20, body=-6, T=160), key(4, "io", squat=8, body=-14, T=146), rest(6)]
@@ -1115,7 +1115,7 @@ def rig(s):
 twin = airy([*crack[1:5], key(2, "out", x=116, squat=78, body=37, T=-292),
         key(3, "io", x=130, squat=40, body=4, curl=-8, head=4, twist=-30, wing=20, B=(-420, .8), T=-430, F=(200, 40, 0)),
         key(3, "in", x=210, squat=84, F=(280, 0, 0), K=(100, 0, 46), pelvis=16, body=30, curl=8, head=-10, twist=40, wing=-44, B=(-264, .98), T=-262),
-        key(5, "out", x=216, body=34, T=-258), key(4, "io", hide={}, x=70, squat=20, F=(90, 24, 0), K=(30, 0, 0), pelvis=2, body=8, curl=2, head=0, twist=0, wing=10, B=(-350, .9), A=(0, .9), cloth=8, face=""), key(0, B=(10, .9)), rest(4)])
+        key(4, "out", x=216, body=34, T=-258), key(4, "io", hide={}, x=70, squat=20, F=(90, 24, 0), K=(30, 0, 0), pelvis=2, body=8, curl=2, head=0, twist=0, wing=10, B=(-350, .9), A=(0, .9), cloth=8, face=""), key(0, B=(10, .9)), rest(3)])
 give("erinyes_p1", rig, **{**ERI, "attack": twin, "debuff": [{**k, "B": (74, .7), "cloth": 34} if k.get("squat") == 88 else k for k in ERI["debuff"]]})
 
 
@@ -1157,7 +1157,7 @@ def rig(s):
 
 
 blast = [key(4, "io", x=-20, squat=40, K=(-50, 0, 0), F=(10, 0, 0), body=10, curl=6, head=4, twist=-20, A=(10, .7), B=(-20, .85)),
-         key(4, "snap", z=GEAR, x=-10, squat=60, K=(-70, 0, 0), F=(40, 0, 0), pelvis=4, body=6, twist=30, head=-2, A=(80, .93), B=(-60, .8)),
+         key(4, "snap", z={"armA": 5, "head": 6}, x=-10, squat=60, K=(-70, 0, 0), F=(40, 0, 0), pelvis=4, body=6, twist=14, head=-2, A=(80, .93), B=(-60, .8)),
          key(1, "snap", hit=True, x=-50, body=-16, curl=-10, head=10, A=(66, .8)),
          key(3, "io", x=-40, body=-6, A=(76, .9)), key(1, "snap", x=-70, body=-20, head=12, A=(64, .78)), key(3, "io", x=-56, body=-8, A=(74, .89)), key(1, "snap", x=-84, body=-22, A=(62, .76)),
          key(4, "out", x=-70, squat=54, body=0, curl=0, A=(72, .88)), key(4, "io", z={}, x=-20, squat=24, K=(-20, 20, 0), F=(6, 0, 0), pelvis=0, body=4, head=0, twist=0, A=(30, .85), B=(6, .95)), rest(4)]
@@ -1273,8 +1273,8 @@ impale = [key(4, "io", x=-14, squat=36, K=(-40, 0, 0), F=(16, 0, 0), pelvis=6, b
           key(3, "out", x=-30, squat=30, F=(16, 40, 0), pelvis=0, body=-4, head=2, twist=-36, A=(-84, .72), T=104, cloth=20),
           key(3, "in", x=80, squat=56, F=(130, 0, 0), K=(-40, 0, 30), pelvis=12, body=28, curl=4, head=-8, twist=30, A=(84, .97), T=88, B=(-10, .8), cloth=-24, hit=True, face="shout"),
           key(3, "out", x=86, squat=62, body=31), key(3, "io", x=76, twist=-24, A=(-70, .66), T=98, body=14, B=(50, .75), cloth=16),
-          key(3, "in", x=150, squat=84, F=(210, 0, 0), K=(40, 0, 44), pelvis=16, body=38, twist=40, A=(80, .98), T=82, B=(-30, .85), cloth=-30), key(5, "out", x=156, squat=90, body=41, cloth=12),
-          key(4, "io", x=50, squat=26, F=(60, 26, 0), K=(20, 0, 0), pelvis=2, body=6, curl=2, head=0, twist=0, A=(-10, .75), T=150, B=(6, .86), cloth=4, face=""), rest(5)]
+          key(3, "in", x=150, squat=84, F=(210, 0, 0), K=(40, 0, 44), pelvis=16, body=38, twist=40, A=(80, .98), T=82, B=(-30, .85), cloth=-30), key(4, "out", x=156, squat=90, body=41, cloth=12),
+          key(4, "io", x=50, squat=26, F=(60, 26, 0), K=(20, 0, 0), pelvis=2, body=6, curl=2, head=0, twist=0, A=(-10, .75), T=150, B=(6, .86), cloth=4, face=""), rest(4)]
 souls = [key(4, "io", x=-24, squat=46, K=(-50, 0, 0), F=(4, 0, 0), pelvis=4, body=-6, curl=6, head=10, twist=24, B=(-14, .6), A=(-70, .8), T=192, cloth=16),
          key(4, "out", hit=True, x=70, squat=54, F=(120, 0, 0), K=(-40, 0, 24), pelvis=10, body=26, curl=2, head=-14, twist=-34, B=(84, .97), U=170, A=(-86, .9), T=214, cloth=-40, face="shout"),
          key(3, "io", x=62, body=20, B=(76, .82), U=184, cloth=-14), key(4, "io", x=74, body=28, B=(88, .98), U=166, cloth=-34),
@@ -1366,6 +1366,6 @@ whirl = [key(4, "out", x=-24, squat=50, K=(-50, 0, 0), F=(10, 0, 0), pelvis=6, b
          key(3, "lin", x=130, squat=60, body=10, twist=0, pelvis=0, F=(190, 50, 0), B=(-10, .7), T=-60, cloth=20),
          key(2, "lin", x=150, squat=50, body=-8, curl=-6, twist=-40, F=(210, 80, 0), B=(-150, .45), T=-140, cloth=30),
          key(3, "in", x=220, squat=116, F=(290, 0, 0), K=(90, 0, 50), pelvis=18, body=48, curl=22, twist=44, B=(-294, .97), T=-300, cloth=-40),
-         key(5, "out", x=228, squat=124, body=51, T=-310, cloth=16), key(0, T=50, B=(66, .97)), key(4, "io", hide=BACKHAND, x=90, squat=40, F=(110, 28, 0), K=(40, 0, 0), pelvis=4, body=10, curl=4, head=0, twist=0, B=(46, .7), T=150, cloth=4, face=""), rest(5)]
+         key(4, "out", x=228, squat=124, body=51, T=-310, cloth=16), key(0, T=50, B=(66, .97)), key(4, "io", hide=BACKHAND, x=90, squat=40, F=(110, 28, 0), K=(40, 0, 0), pelvis=4, body=10, curl=4, head=0, twist=0, B=(46, .7), T=150, cloth=4, face=""), rest(4)]
 unwind = [{**k, "cloth": c} for k, c in zip(wind, (16, -30, -8, -26, 6))] + wind[5:]
 give("kronos_p2", rig, attack=whirl, holy_arrow="attack", **{**KRO, "hex": unwind, "cast": [{**k, "cloth": c} for k, c in zip(halt, (14, -30, 12, -10, 0))] + halt[5:]})
