@@ -1968,6 +1968,76 @@ TOMB = {
 }
 
 
+# ── 본보기 다섯의 강화와 약화: 저마다의 무기와 버릇으로 ──
+KHOPESH |= {
+    "buff": [
+        # 칼을 옆에서 바퀴처럼 한 번 돌리고
+        key(3, "out", squat=44, K=(-30, 0, 0), F=(10, 30, -8), body=10, curl=10, head=10, twist=-20, A=(-30, .74), T=-60, B=(60, .6), cloth=6, puff=.97),
+        key(3, "in", squat=20, F=(30, 50, -10), body=0, curl=0, A=(20, .8), T=70), key(3, "lin", body=-4, twist=0, A=(70, .84), T=250),
+        # 발을 구르며 앞을 겨눈다
+        key(2, "out", squat=56, K=(-50, 0, 0), F=(60, 0, 0), pelvis=2, body=-8, curl=-14, head=-6, twist=20, A=(92, .92), T=440, B=(-50, .8), cloth=18, face="shout", puff=1.05),
+        key(3, "io", squat=60, T=450, cloth=-4), key(1, "lin", T=90, puff=1.02), key(4, "io", rest=True)],
+    "debuff": [
+        key(3, "out", x=-16, squat=14, body=-12, curl=-8, head=-14, twist=-14, A=(-50, .8), T=-40, B=(110, .7), cloth=-10, face="pain"),
+        # 칼끝을 땅에 박고 매달리듯 무릎을 꿇는다
+        key(6, "io", x=-4, squat=152, K=(-60, 0, 62), F=(40, 0, 0), pelvis=8, body=26, curl=26, head=34, twist=14, A=(26, .95), T=20, B=(0, .8), cloth=14),
+        key(5, "io", squat=160, body=29, curl=29, head=40, cloth=0), key(6, "io", rest=True)],
+}
+ANUBIS |= {
+    "buff": [
+        # 장대를 품에 안고 고개를 숙였다가
+        key(4, "io", squat=44, K=(-24, 0, 0), F=(16, 0, 0), body=10, curl=12, head=22, twist=16, A=(60, .5), B=(60, .6), T=178, cloth=6, puff=.97),
+        # 앙크를 하늘 높이 받들고 빈손을 펼친다
+        key(4, "out", squat=-4, body=-9, curl=-14, head=-24, twist=-24, A=(-64, .94), B=(158, .97), T=180, cloth=-14, puff=1.05),
+        key(6, "io", squat=0, head=-28, A=(-72, .96), T=184, cloth=4, puff=1.03), key(5, "io", rest=True)],
+    "debuff": [
+        key(3, "out", x=-18, squat=16, body=-10, curl=-6, head=-12, twist=-10, A=(-40, .8), B=(84, .7), T=170, cloth=-10, face="pain"),
+        # 두 손으로 장대를 붙들고 미끄러져 내려앉는다
+        key(6, "io", x=-14, squat=112, K=(-70, 0, 50), F=(20, 0, 0), pelvis=6, body=22, curl=24, head=40, twist=34, A=(110, .8), B=(116, .74), T=180, grab=1, cloth=14),
+        key(5, "io", squat=122, body=25, head=46, B=(122, .76), cloth=2), key(6, "io", rest=True)],
+}
+JACKAL |= {
+    "buff": [
+        # 두 칼을 가슴 앞에서 엇걸어 긁고
+        key(4, "io", squat=60, K=(-36, 0, 0), F=(20, 0, 0), pelvis=4, body=14, curl=16, head=14, twist=10, A=(84, .6), T=140, B=(70, .62), U=220, cloth=8, puff=.97),
+        # 양옆으로 확 뿌리며 이를 드러낸다
+        key(3, "snap", squat=50, K=(-60, 0, 0), F=(50, 0, 0), pelvis=2, body=-6, curl=-14, head=2, twist=-10, A=(-84, .96), T=-96, B=(96, .97), U=100, cloth=-18, puff=1.05),
+        key(7, "io", squat=56, body=-2, head=8, T=-104, U=108, cloth=4, puff=1.03), key(5, "io", rest=True)],
+    "debuff": [
+        key(3, "out", x=-20, squat=30, body=-10, curl=-8, head=-20, A=(-60, .8), T=-90, B=(100, .8), U=130, cloth=-12, face="pain"),
+        # 네발짐승처럼 엎드려 고개를 턴다
+        key(5, "io", x=-10, squat=124, K=(-60, 0, 44), F=(26, 0, 0), pelvis=14, body=40, curl=18, head=60, twist=0, A=(-10, .9), T=-50, B=(24, .92), U=60, cloth=16),
+        key(2, "io", head=36, twist=12), key(2, "io", head=62, twist=-12), key(2, "io", head=42, twist=8), key(6, "io", rest=True)],
+}
+SCOUT |= {
+    "buff": [
+        # 빈 시위를 하늘로 당겨 보고
+        key(6, "io", x=-8, squat=40, K=(-50, 0, 0), F=(30, 0, 0), pelvis=2, body=-10, curl=-8, head=-12, twist=-26, B=(118, .97), T=216, A=(134, .46), pull=1, bow=(-1, 1), cloth=-6, puff=1.04),
+        # 튕긴다. 활이 운다
+        key(2, "snap", squat=28, pull=0, A=(238, .6), T=218, cloth=14), key(2, "io", T=206), key(2, "io", T=216), key(2, "io", T=210, cloth=2, puff=1.02),
+        key(5, "io", rest=True)],
+    "debuff": [
+        # 눈에 모래가 든 듯 팔로 얼굴을 가리고
+        key(3, "out", x=-18, squat=20, body=-10, curl=-6, head=-12, twist=-8, A=(120, .5), B=(60, .8), T=170, bow=(-1, 1), cloth=-10, face="pain"),
+        # 활을 떨군 채 주저앉는다
+        key(6, "io", x=-10, squat=116, K=(-56, 0, 50), F=(26, 0, 0), pelvis=4, body=18, curl=20, head=30, twist=12, A=(132, .5), B=(34, .86), T=128, cloth=12),
+        key(5, "io", squat=124, body=21, head=35, T=122, cloth=2), key(6, "io", rest=True)],
+}
+MUMMY |= {
+    "buff": [
+        # 실이 끊긴 듯 늘어졌다가
+        key(5, "io", squat=70, K=(-10, 0, 0), F=(10, 0, 0), pelvis=8, body=30, curl=30, head=46, A=(4, .97), T=30, B=(6, .97), cloth=10, puff=.97),
+        # 누가 잡아채듯 벌떡 젖혀진다
+        key(3, "snap", squat=-6, pelvis=-4, body=-12, curl=-22, head=-34, twist=14, A=(-46, .94), T=-20, B=(48, .95), cloth=-20, puff=1.05),
+        key(2, "io", head=-14, twist=-8, body=-7), key(2, "io", head=-34, twist=12, body=-12), key(2, "io", head=-22, twist=0, cloth=6, puff=1.02), key(5, "io", rest=True)],
+    "debuff": [
+        key(3, "out", x=-10, squat=20, body=12, curl=14, head=26, twist=16, A=(20, .8), T=40, B=(40, .8), cloth=10),
+        # 뼈마디가 풀려 뒤로 무너진다
+        key(6, "io", x=-40, squat=104, K=(-70, 0, 30), F=(30, 0, 0), pelvis=-8, body=-20, curl=-18, head=-40, twist=-14, A=(-24, .96), T=6, B=(14, .97), cloth=-18),
+        key(5, "io", squat=112, body=-22, head=-46, cloth=-4), key(6, "io", rest=True)],
+}
+
+
 for m, main, spell in ((KHOPESH, "slash", "power"), (ANUBIS, "claw_attack", "guard"), (JACKAL, "claw_attack", "command"), (SCOUT, "projectile", "power"), (MUMMY, "blunt", "hex"), (CLAY, "blunt", "guard"), (GHOUL, "slash", "power"),
                        (HUNTER, "bite_attack", "power"), (PRIEST, "curse", "cast"), (KA, "curse", "hex"), (TEMPEST, "lightning", "hex"), (SOBEK, "blunt", "hex"), (GOLEM, "blunt", "guard"),
                        (RA, "holy_strike", "power"), (RA1, "holy_strike", "hex"), (RA2, "holy_strike", "cast"),
