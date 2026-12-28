@@ -93,6 +93,11 @@ def swell(down, up, tick=(5, 4, 7, 5)):
     return [key(tick[0], "io", **down), key(tick[1], "out", **up), key(tick[2], "io", squat=up.get("squat", 0) + 5, body=up.get("body", 0) * .85), key(tick[3], "io", rest=True)]
 
 
+def strike(keys, i=1):
+    """강화 동작을 시전에도 쓴다: i 번째 자세에서 효과가 터진다"""
+    return [{**k, "hit": True} if j == i else dict(k) for j, k in enumerate(keys)]
+
+
 def reel(jerk, sink, tick=(3, 6, 6, 6)):
     """약화를 받는다: jerk 로 움찔했다가 sink 로 무너진다"""
     return [key(tick[0], "out", **{"face": "pain", **jerk}), key(tick[1], "io", **sink), key(tick[2], "io", squat=sink.get("squat", 0) + 7, head=sink.get("head", 0) + 5), key(tick[3], "io", rest=True)]
@@ -210,7 +215,7 @@ JOTUN = {
     "buff": swell(dict(squat=44, body=16, curl=16, head=12, A=(10, .74), T=50, B=(46, .72), U=-10, puff=.97), dict(squat=4, body=-8, curl=-14, head=-10, twist=10, A=(-20, .9), T=30, B=(80, .9), U=-4, puff=1.04), (6, 5, 8, 6)),
     "debuff": reel(dict(x=-14, squat=10, body=-10, curl=-6, head=-10, twist=-10, A=(-16, .86), T=44), dict(x=-8, squat=86, K=(-60, 0, 36), F=(22, 0, 0), pelvis=8, body=28, curl=26, head=26, A=(26, .76), T=66, B=(76, .74), U=40), (4, 7, 6, 7)),
 }
-JOTUN["attack"], JOTUN["cast"] = JOTUN["blunt"], JOTUN["buff"]
+JOTUN["attack"], JOTUN["cast"] = JOTUN["blunt"], strike(JOTUN["buff"])
 
 
 # ── 어둠 요정: 칼을 거꾸로 땅에 꽂아 저주를 끌어 올리고, 칼끝으로 적을 겨눈다 ──
@@ -501,7 +506,7 @@ FROST_WIGHT = {
     "buff": swell(dict(squat=46, body=20, curl=20, head=18, A=(36, .6), B=(30, .66), cloth=6), dict(squat=4, body=-8, curl=-14, head=-14, A=(-46, .88), B=(50, .9), cloth=-12, puff=1.05)),
     "debuff": reel(dict(x=-18, squat=8, body=-12, curl=-8, head=-12, A=(-30, .88), B=(20, .9)), dict(x=-10, squat=94, K=(-60, 0, 46), F=(26, 0, 0), pelvis=6, body=28, curl=28, head=32, A=(34, .8), B=(14, .86))),
 }
-FROST_WIGHT["attack"], FROST_WIGHT["cast"] = FROST_WIGHT["blunt"], FROST_WIGHT["buff"]
+FROST_WIGHT["attack"], FROST_WIGHT["cast"] = FROST_WIGHT["blunt"], strike(FROST_WIGHT["buff"])
 
 
 # ── 트롤 전사: 한 발을 바위에 얹은 채 돌몽둥이를 휘두른다. 바위와 앞발은 움직이지 않는다 ──
@@ -1342,7 +1347,7 @@ FJORGYNN_P1 = {
     "buff": swell(dict(squat=50, body=16, curl=16, head=14, A=(150, .56), T=100, grab=1, puff=.97), dict(squat=0, body=-10, curl=-12, head=-16, A=(178, .96), T=130, grab=1, puff=1.05), (6, 5, 7, 6)),
     "debuff": reel(dict(x=-16, squat=16, body=-12, curl=-8, head=-12, A=(190, .8), T=100, grab=1), dict(x=-10, squat=110, K=(-20, 0, 40), F=(10, 0, 0), pelvis=6, body=28, curl=24, head=30, A=(60, .7), T=40, grab=1), (4, 7, 6, 7)),
 }
-FJORGYNN_P1["attack"], FJORGYNN_P1["cast"] = FJORGYNN_P1["holy_blunt"], FJORGYNN_P1["buff"]
+FJORGYNN_P1["attack"], FJORGYNN_P1["cast"] = FJORGYNN_P1["holy_blunt"], strike(FJORGYNN_P1["buff"])
 FJORGYNN_P2 = {
     "holy_blunt": [
         # 망치를 한 바퀴 돌려 기세를 싣는다
