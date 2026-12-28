@@ -62,8 +62,8 @@ def thing(s, name, key, hand, a, b, *cut, z=None, mends=None, keep=(), **k):
 
 
 def cord(s, tool, a, b, hand="A", color=(214, 204, 180)):
-    """활시위: 기울어도 도트에서 끊기지 않게 나란히 두 줄로 긋는다"""
-    s["strings"] = [dict(tool=tool, a=(a[0] + d, a[1]), b=(b[0] + d, b[1] + e), hand=hand, color=color) for d, e in ((-1.2, 0), (1.2, 1.2))]
+    """활시위: 기울어도 도트에서 끊기지 않게 나란히 세 줄로 긋는다"""
+    s["strings"] = [dict(tool=tool, a=(a[0] + d, a[1]), b=(b[0] + d, b[1] + e), hand=hand, color=color) for d, e in ((-2.2, -1), (0, 0), (2.2, 1))]
 
 
 def pole(s, hand, rod, grip, w, gap, head=(), slide=(), behind=(), also=(), name="pole", key="T", z=None, tip=0, **k):
@@ -659,7 +659,7 @@ def rig(s):
     s["trunk"] = ((190, 230), (190, 560), 140)
     s["bones"] = [bone("low", "spine", (110, 400), (110, 270), 62, 1, "body", [(48, 300), (60, 240), (110, 190), (150, 172), (190, 195), (215, 235), (170, 262), (158, 290), (160, 330), (120, 390), (60, 360)]),
                   bone("mid", "spine", (150, 225), (270, 140), 40, .9, "low", [(190, 205), (215, 235), (270, 190), (300, 120), (290, 60), (235, 110), (246, 130), (215, 200)])]
-    neck(s, "0", (278, 120), (200, 60), (186, 190), 40, 1.2, "mid", [(150, 90), (190, 78), (228, 92), (246, 126), (226, 172), (200, 214), (182, 214), (150, 180), (122, 130)],
+    neck(s, "0", (278, 120), (200, 60), (186, 190), 40, 1.2, "mid", [(120, 88), (190, 78), (232, 90), (250, 128), (232, 178), (204, 218), (178, 218), (142, 190), (114, 140)],
          [(290, 130), (300, 90), (280, 40), (230, 5), (170, 0), (125, 30), (116, 80), (130, 116), (160, 84), (200, 78), (230, 60), (250, 110)], rh=50)
     behind(s)
 
@@ -733,9 +733,8 @@ def coil(s, k=1.0):
     """땅에 붙은 똬리 위로 몸을 세운다. k 는 그림 크기의 배"""
     f = lambda p: (p[0] * k, p[1] * k)
     s["trunk"] = (f((235, 225)), f((205, 480)), 90 * k)
-    s["bones"] = [bone("spine0", "spine", f((240, 325)), f((242, 250)), 46 * k, 1, "body"), bone("spine1", "spine", f((242, 250)), f((200, 185)), 44 * k, 1.1, "spine0")]
+    s["bones"] = [bone("spine0", "spine", f((240, 325)), f((242, 250)), 46 * k, 1, "body", [f(q) for q in ((196, 335), (182, 292), (158, 256), (140, 216), (150, 200), (225, 195), (250, 230), (264, 300), (262, 335))]), bone("spine1", "spine", f((242, 250)), f((200, 185)), 44 * k, 1.1, "spine0")]
     P = lambda p: [f(q) for q in p]
-    s["bones"].append(bone("tail", "tail", f((150, 592)), f((245, 612)), 20 * k, -1, "body", P([(130, 565), (200, 556), (264, 590), (264, 645), (204, 645), (215, 615), (200, 600), (130, 614)])))
     neck(s, "T", f((185, 200)), f((165, 32)), f((230, 60)), 34 * k, 2, "spine1", P(TOPS), P(TOPN))
     neck(s, "M", f((200, 180)), f((250, 135)), f((312, 165)), 30 * k, 2.4, "spine1", P(MIDS), P(MIDN))
     neck(s, "L", f((160, 190)), f((80, 170)), f((130, 225)), 34 * k, 2.8, "spine1", P(LOWS), P(LOWN))
@@ -748,7 +747,7 @@ def hydra(more=(), k=1.0, w=1.0):
     """히드라 셋이 나눠 쓰는 동작. more 는 더 돋은 머리들, w 는 사나움"""
     N = HYD + tuple(more)
     e = lambda a, b: {n: (a if i % 2 else b) * w for i, n in enumerate(more)}
-    S = lambda keys: loose([{**q, "tail": -2 * q["body"]} if "body" in q else q for q in keys], *N)
+    S = lambda keys: loose(keys, *N)
     # 독: 머리들이 뒤로 젖혀졌다가 하나씩 앞으로 튀어 나가며 뱉는다
     acid = S([key(4, "io", x=-10, puff=0.95, body=-6, spine0=-6, spine1=-8, neckT=-14 * w, neckM=-16 * w, neckL=10, head=8, **e(-12, 12)),
               key(3, "io", x=-16, puff=0.93, body=-10, spine0=-10, neckT=-22 * w, neckM=-24 * w, neckL=16, head=12),
@@ -817,13 +816,13 @@ def rig(s):
     snakes(s, (152, 90), 104, n=9, r=24, gap=62, at=.42)
     B["foreB"].update(b=(222, 298))
     leg(s, "A", (128, 285), (106, 420), (72, 578), (50, 632), 24, -1.5)
-    leg(s, "B", (180, 285), (212, 440), (232, 566), (246, 612), 20, -1)
+    leg(s, "B", (180, 285), (212, 440), (232, 566), (246, 612), 20, -1, mend=[[(156, 288), (204, 288), (236, 440), (240, 480), (212, 480), (196, 440)]])
     s["bones"] += [bone("drape", "cloth", (180, 290), (280, 540), 40, -.6, "body", [(196, 330), (212, 330), (232, 390), (270, 430), (312, 470), (316, 560), (300, 590), (268, 600), (256, 560), (244, 500), (212, 450), (190, 420), (170, 350)]),
                    bone("veil", "cloth", (150, 330), (220, 500), 30, -1.2, "body", [(130, 370), (170, 350), (200, 440), (206, 508), (180, 490), (150, 440)])]
     BOW = [(0, 312), (28, 302), (64, 304), (106, 318), (136, 326), (160, 322), (180, 308), (204, 304), (232, 296), (236, 284), (262, 274), (280, 256), (292, 220), (304, 196), (330, 184), (336, 194), (312, 206), (300, 232), (290, 264), (268, 288), (246, 296), (232, 306), (204, 316), (188, 328), (168, 338), (130, 340), (96, 330), (60, 316), (26, 316), (8, 324)]
     thing(s, "bow", "T", "B", (224, 298), (332, 190), BOW, z=4.6, mends={"thighA": [[(88, 306), (160, 316), (160, 345), (88, 330)]], "drape": [[(170, 300), (215, 296), (215, 335), (170, 340)]]})
     R = Rod((272, 388), (148, 222))
-    thing(s, "arrow", "U", "A", (146, 220), (272, 388), R.strip(0, 208, 3.6), [(258, 366), (268, 366), (276, 390), (262, 382)], z=4.4, thick=1.7, mends={"drape": [R.strip(10, 130, 6)]})
+    thing(s, "arrow", "U", "A", (146, 220), (272, 388), R.strip(0, 208, 3), [(258, 366), (268, 366), (276, 390), (262, 382)], z=4.4, thick=1.5, mends={"drape": [R.strip(10, 130, 6)]})
     s["bones"].append(dict(by(s)["bow"], name="longbow", copy="bow", hidden=True, cut=[], mend=[]))
     cord(s, "longbow", (5, 317), (331, 189), color=(206, 196, 150))
 
@@ -857,18 +856,21 @@ def rig(s):
     B["head"].update(cut=[[(120, 76), (142, 66), (164, 76), (168, 112), (156, 140), (130, 140), (118, 112)]])
     B["foreA"].update(b=(24, 205), cut=[[(0, 130), (48, 128), (54, 176), (44, 200), (66, 226), (60, 256), (34, 246), (10, 200), (0, 170)]])
     B["foreB"].update(b=(256, 200), cut=[[(228, 170), (250, 140), (284, 136), (284, 180), (262, 226), (222, 254), (196, 252), (198, 230), (236, 214)]])
+    B["armA"]["bow"] = -1
+    B["thighA"]["mend"] = [[(84, 300), (138, 300), (124, 440), (70, 440)]]
+    B["thighB"]["mend"] = [[(148, 300), (200, 300), (208, 440), (158, 440)]]
     snakes(s, (142, 82), 98, n=9, r=24, gap=58, at=.44)
     s["bones"] += [bone("kilt", "cloth", (140, 300), (140, 410), 60, -.5, "body", [(78, 296), (112, 270), (196, 280), (214, 390), (204, 400), (166, 420), (136, 432), (116, 420), (66, 404), (70, 350)])]
 
 
 CLAWS = {"armA": 5, "armB": 4.6}
 slashes = [key(4, "io", limb=30, cloth=-30, x=-24, squat=50, K=(-44, 0, 0), F=(16, 0, 0), pelvis=6, body=18, curl=12, head=4, twist=-30, A=(-110, .8), B=(60, .5)),
-           key(3, "in", z=CLAWS, limb=-30, cloth=24, x=90, squat=64, F=(150, 30, -12), K=(-44, 0, 40), pelvis=12, body=30, curl=6, head=-8, twist=10, A=(-190, .97), B=(-60, .8), face="shout"),
+           key(3, "in", z=CLAWS, limb=-30, cloth=24, x=90, squat=64, F=(150, 30, -12), K=(-44, 0, 40), pelvis=12, body=30, curl=6, head=-8, twist=10, A=(-190, .97), B=(-60, .8), bow=(-1, 1), face="shout"),
            key(2, "in", hit=True, limb=-10, cloth=6, x=140, squat=84, F=(190, 0, 0), K=(0, 0, 46), body=40, curl=16, twist=36, A=(-300, .97), B=(-100, .9)),
            # 이어서 왼손을 올려 긋는다
            key(2, "io", x=150, squat=70, body=26, twist=10, A=(-320, .8), B=(20, .8)),
            key(3, "out", limb=30, cloth=-24, x=170, squat=40, body=-2, curl=-14, head=-12, twist=-30, B=(150, .97), A=(-370, .8)),
-           key(5, "io", limb=10, cloth=-6, squat=44, body=2, B=(158, .92)), key(4, "io", z={}, limb=0, cloth=0, x=60, squat=24, F=(70, 24, 0), K=(10, 0, 0), pelvis=2, body=8, curl=2, head=0, twist=0, A=(-404, .6), B=(70, .6), face=""), key(0, A=(-44, .6)), rest(4)]
+           key(5, "io", limb=10, cloth=-6, squat=44, body=2, B=(158, .92)), key(4, "io", z={}, limb=0, cloth=0, x=60, squat=24, F=(70, 24, 0), K=(10, 0, 0), pelvis=2, body=8, curl=2, head=0, twist=0, A=(-404, .6), B=(70, .6), bow=(1, 1), face=""), key(0, A=(-44, .6)), rest(4)]
 petrify = [key(4, "io", limb=34, cloth=-34, x=-10, squat=50, K=(-30, 0, 0), body=18, curl=20, head=28, A=(-90, .5), B=(100, .5)),
            key(4, "out", limb=-40, cloth=40, x=-20, squat=20, body=-10, curl=-14, head=8, A=(-120, .9), B=(120, .9)),
            key(2, "in", hit=True, limb=26, cloth=30, x=60, squat=76, F=(90, 0, 0), K=(-30, 0, 30), pelvis=10, body=32, curl=-4, head=-16, twist=10, A=(-96, .96), B=(-30, .9), face="shout"),
@@ -884,7 +886,7 @@ give("gorgon", rig, **GOR)
 # 본모습: 더 낮게, 더 멀리. 마지막에는 두 손을 함께 내리찍는다
 frenzy = [*slashes[:5],
           key(3, "in", limb=-40, cloth=36, x=250, squat=100, F=(300, 0, 0), K=(120, 0, 50), pelvis=18, body=48, curl=20, head=-12, twist=6, A=(-298, .97), B=(66, .97)),
-          key(5, "io", limb=-20, cloth=10, squat=106, body=51), key(4, "io", z={}, limb=0, cloth=0, x=90, squat=30, F=(110, 24, 0), K=(40, 0, 0), pelvis=2, body=10, curl=2, head=0, twist=0, A=(-404, .6), B=(70, .6), face=""), key(0, A=(-44, .6)), rest(4)]
+          key(5, "io", limb=-20, cloth=10, squat=106, body=51), key(4, "io", z={}, limb=0, cloth=0, x=90, squat=30, F=(110, 24, 0), K=(40, 0, 0), pelvis=2, body=10, curl=2, head=0, twist=0, A=(-404, .6), B=(70, .6), bow=(1, 1), face=""), key(0, A=(-44, .6)), rest(4)]
 give("gorgon_p1", rig, **{**GOR, "attack": frenzy})
 
 
@@ -910,25 +912,32 @@ def rig(s):
 
 
 DOG = tuple("dog" + c for c in "ABCDEF")
-pack = [key(4, "io", x=-30, squat=30, body=-10, curl=-10, head=6, twist=-24, A=(-150, .9), B=(170, .9), dogA=-14, dogB=-20, dogC=-16, dogD=14, dogE=24, dogF=28, tail=20, spine=-14),
-        key(3, "io", x=-40, squat=36, body=-16, dogE=30, dogF=36, dogB=-26, dogC=-22),
+
+
+def bark(keys):
+    """개들은 몸보다 크게 문다"""
+    return loose([{n: v * 1.6 if n in DOG else v for n, v in k.items()} for k in keys], *DOG)
+
+
+pack = [key(4, "io", x=-30, squat=16, body=-10, curl=-10, head=6, twist=-24, A=(-150, .9), B=(170, .9), dogA=-14, dogB=-20, dogC=-16, dogD=14, dogE=24, dogF=28, tail=20, spine=-14),
+        key(3, "io", x=-40, squat=20, body=-16, dogE=30, dogF=36, dogB=-26, dogC=-22),
         # 앞의 두 마리가 먼저, 뒤의 개들이 이어 문다
         key(3, "in", hit=True, x=90, squat=20, body=24, curl=6, head=-6, twist=26, A=(-250, .95), B=(84, .98), dogE=-10, dogF=-26, dogB=10, dogC=16, tail=-26, spine=20, face="shout"),
         key(3, "in", x=100, dogE=-34, dogF=6, dogA=20, dogB=-14, dogD=-20), key(3, "in", x=106, body=28, dogF=-30, dogE=4, dogC=-14, dogB=20, dogD=12),
         key(4, "io", dogF=-6, dogE=-16, dogC=8), key(4, "io", x=30, squat=8, body=4, curl=0, head=0, twist=0, A=(-140, .85), B=(140, .9), tail=0, spine=0, face=""), rest(4)]
-devour = [key(5, "io", x=-10, squat=70, body=16, curl=14, head=16, A=(-60, .6), B=(70, .6), dogA=16, dogB=20, dogC=14, dogD=-14, dogE=-18, dogF=-20, tail=-24, spine=20, puff=.96),
+devour = [key(5, "io", x=-10, squat=30, body=16, curl=14, head=16, A=(-60, .6), B=(70, .6), dogA=16, dogB=20, dogC=14, dogD=-14, dogE=-18, dogF=-20, tail=-24, spine=20, puff=.96),
           key(5, "out", x=-40, squat=-50, body=-18, curl=-16, head=-10, A=(-166, .98), B=(166, .98), dogA=-24, dogB=-30, dogC=-24, dogD=24, dogE=34, dogF=38, tail=34, spine=-26, puff=1.05, face="shout"),
           key(3, "io", x=-46, squat=-54, body=-21, dogB=-36, dogF=44),
-          key(3, "in", hit=True, x=170, squat=60, body=38, curl=14, head=-8, twist=20, A=(-280, .97), B=(66, .97), dogA=20, dogB=16, dogC=20, dogD=-16, dogE=-30, dogF=-34, tail=-36, spine=30, puff=1),
+          key(3, "in", hit=True, x=170, squat=20, body=38, curl=14, head=-8, twist=20, A=(-280, .97), B=(66, .97), dogA=20, dogB=16, dogC=20, dogD=-16, dogE=-30, dogF=-34, tail=-36, spine=30, puff=1),
           key(3, "in", dogE=6, dogF=4, dogB=-14, dogC=-10), key(3, "in", x=176, body=42, dogE=-34, dogF=-38, dogB=20, dogC=18), key(4, "io", dogE=-12, dogF=-14),
           key(5, "io", x=50, squat=10, body=6, curl=0, head=0, twist=0, A=(-150, .85), B=(140, .9), tail=0, spine=0, face=""), rest(5)]
 croon = [key(4, "io", squat=20, body=8, curl=10, head=12, twist=-14, A=(-80, .6), B=(90, .6), dogB=14, dogF=-14, dogE=10, tail=-14, spine=14),
-         key(4, "out", hit=True, x=20, squat=-6, body=6, curl=-12, head=-8, twist=14, A=(-200, .9), B=(104, .97), dogA=-14, dogB=-22, dogC=-16, dogD=16, dogE=24, dogF=26, tail=20, spine=-20, face="shout"),
+         key(4, "out", hit=True, x=20, squat=-6, body=6, curl=-12, head=-8, twist=14, A=(-150, .97), B=(104, .97), dogA=-14, dogB=-22, dogC=-16, dogD=16, dogE=24, dogF=26, tail=20, spine=-20, face="shout"),
          key(3, "io", dogB=-6, dogF=6, B=(94, .85)), key(4, "io", dogB=-20, dogF=22, dogC=8, B=(108, .97)), key(4, "io", x=0, squat=0, body=2, curl=0, head=0, twist=0, A=(-130, .88), B=(130, .92), tail=0, spine=0, face=""), rest(4)]
-SCY = dict(hex=loose(croon, *DOG), cast="hex",
-     buff=loose([key(4, "io", squat=40, body=10, curl=12, head=10, A=(-60, .6), B=(70, .6), dogB=16, dogC=12, dogF=-18, dogE=-12, tail=-20, puff=.96), key(4, "out", squat=-30, body=-10, curl=-12, head=-12, A=(-160, .97), B=(160, .97), dogA=-20, dogB=-28, dogC=-20, dogD=20, dogE=30, dogF=34, tail=30, spine=-20, puff=1.05, face="shout"), key(6, "io", dogB=-14, dogF=18, tail=16), key(3, "io", squat=0, body=0, curl=0, head=0, puff=1, A=(-124, .9), B=(130, .95), tail=0, spine=0, face=""), rest(4)], *DOG),
-     debuff=loose([key(3, "out", x=-20, body=-10, head=-14, A=(-140, .8), B=(140, .8), dogB=-16, dogF=18, face="pain"), key(6, "io", x=0, squat=60, body=24, curl=22, head=28, A=(-60, .6), B=(40, .7), dogA=-10, dogB=-34, dogC=-30, dogD=-24, dogE=34, dogF=36, tail=24, spine=20), key(6, "io", squat=66, body=27), key(4, "io", squat=14, body=6, curl=4, head=4, A=(-110, .85), B=(110, .9), tail=0, spine=0, face=""), rest(5)], *DOG))
-give("scylla", rig, attack=loose(pack, *DOG), slash="attack", slash_strong=loose(devour, *DOG), **SCY)
+SCY = dict(hex=bark(croon), cast="hex",
+     buff=bark([key(4, "io", squat=40, body=10, curl=12, head=10, A=(-60, .6), B=(70, .6), dogB=16, dogC=12, dogF=-18, dogE=-12, tail=-20, puff=.96), key(4, "out", squat=-30, body=-10, curl=-12, head=-12, A=(-160, .97), B=(160, .97), dogA=-20, dogB=-28, dogC=-20, dogD=20, dogE=30, dogF=34, tail=30, spine=-20, puff=1.05, face="shout"), key(6, "io", dogB=-14, dogF=18, tail=16), key(3, "io", squat=0, body=0, curl=0, head=0, puff=1, A=(-124, .9), B=(130, .95), tail=0, spine=0, face=""), rest(4)]),
+     debuff=bark([key(3, "out", x=-20, body=-10, head=-14, A=(-140, .8), B=(140, .8), dogB=-16, dogF=18, face="pain"), key(6, "io", x=0, squat=26, body=24, curl=22, head=28, A=(-60, .6), B=(40, .7), dogA=-10, dogB=-34, dogC=-30, dogD=-24, dogE=34, dogF=36, tail=24, spine=20), key(6, "io", squat=30, body=27), key(4, "io", squat=14, body=6, curl=4, head=4, A=(-110, .85), B=(110, .9), tail=0, spine=0, face=""), rest(5)]))
+give("scylla", rig, attack=bark(pack), slash="attack", slash_strong=bark(devour), **SCY)
 
 
 # 본모습: 바다가 소용돌이치고, 얼굴이 통째로 덮쳐 문다
@@ -953,26 +962,394 @@ maw = [key(4, "io", x=-30, squat=30, body=-14, curl=-10, head=10, twist=-20, A=(
 rage = [key(4, "io", squat=40, body=10, curl=10, head=10, A=(20, .7), B=(-10, .7), dogB=14, dogF=-14, puff=.95),
         key(4, "out", hit=True, squat=-30, body=-8, curl=-10, head=-10, A=(-80, .97), B=(84, .97), dogA=-20, dogB=-30, dogC=-20, dogD=20, dogE=30, dogF=34, puff=1.06),
         key(3, "io", head=-2, dogB=-10, dogF=12), key(4, "io", head=-12, dogB=-28, dogF=30), key(4, "io", squat=0, body=0, curl=0, head=0, puff=1, A=(-40, .93), B=(40, .95)), rest(4)]
-give("scylla_p1", rig, attack=loose(maw, *DOG), slash="attack", hex=loose(rage, *DOG), cast="hex",
-     buff=loose([key(4, "io", squat=40, body=8, curl=10, head=8, A=(10, .7), B=(0, .7), dogB=16, dogF=-16, puff=.95), key(4, "out", squat=-30, body=-6, curl=-8, head=-8, A=(-110, .95), B=(110, .95), dogA=-20, dogB=-28, dogE=28, dogF=32, puff=1.07), key(6, "io", dogB=-14, dogF=16), key(3, "io", squat=0, body=0, curl=0, head=0, puff=1, A=(-40, .93), B=(40, .95)), rest(4)], *DOG),
-     debuff=loose([key(3, "out", x=-20, body=-10, head=-10, A=(-60, .85), B=(60, .85), dogB=-16, dogF=18), key(6, "io", x=0, squat=50, body=20, curl=18, head=22, A=(-6, .9), B=(6, .9), dogB=-34, dogC=-30, dogD=-24, dogE=34, dogF=36), key(6, "io", squat=56, body=23), key(4, "io", squat=10, body=4, curl=2, head=4, A=(-20, .95), B=(20, .95)), rest(5)], *DOG))
+give("scylla_p1", rig, attack=bark(maw), slash="attack", hex=bark(rage), cast="hex",
+     buff=bark([key(4, "io", squat=40, body=8, curl=10, head=8, A=(10, .7), B=(0, .7), dogB=16, dogF=-16, puff=.95), key(4, "out", squat=-30, body=-6, curl=-8, head=-8, A=(-110, .95), B=(110, .95), dogA=-20, dogB=-28, dogE=28, dogF=32, puff=1.07), key(6, "io", dogB=-14, dogF=16), key(3, "io", squat=0, body=0, curl=0, head=0, puff=1, A=(-40, .93), B=(40, .95)), rest(4)]),
+     debuff=bark([key(3, "out", x=-20, body=-10, head=-10, A=(-60, .85), B=(60, .85), dogB=-16, dogF=18), key(6, "io", x=0, squat=50, body=20, curl=18, head=22, A=(-6, .9), B=(6, .9), dogB=-34, dogC=-30, dogD=-24, dogE=34, dogF=36), key(6, "io", squat=56, body=23), key(4, "io", squat=10, body=4, curl=2, head=4, A=(-20, .95), B=(20, .95)), rest(5)]))
 
 
-# ── 카론: 배 위에 서서 노를 젓는다. 배는 몸이 기우는 쪽으로 천천히 흔들린다 ──
+
+
+# ── 카론: 배 위에 서서 노를 젓는다. 배는 몸이 기우는 쪽으로 흔들리고 노깃이 물 밑에서 솟아 후려친다 ──
 def rig(s):
     drop(s, "skirt")
     B = by(s)
-    s["bones"] += [bone("robe", "cloth", (160, 280), (160, 490), 60, -.6, "body", [(80, 300), (100, 270), (222, 270), (226, 380), (224, 490), (190, 494), (150, 516), (120, 480), (100, 500), (60, 500), (56, 480), (76, 400)]),
-                   bone("wood", "ground", (160, 560), (160, 620), 40, .5, "root", [(0, 530), (90, 526), (102, 552), (180, 548), (240, 530), (280, 508), (286, 490), (300, 490), (311, 540), (300, 640), (100, 640), (0, 560)])]
-    leg(s, "A", (120, 320), (112, 440), (112, 530), (118, 552), 20, -1.5)
-    leg(s, "B", (200, 320), (194, 440), (194, 526), (204, 542), 20, -1.2)
-    pole(s, "B", Rod((299, 0), (252, 106), (188, 232), (98, 430), (16, 622)), (252, 108), 8, 18, also=[((190, 230), 24)], second=(190, 230), behind={"robe": ((180, 260), (72, 490)), "wood": ((60, 530), (14, 620))}, z=4.7)
-    B["foreA"].update(b=(190, 234))
+    s["bones"] += [bone("robe", "cloth", (160, 280), (160, 490), 60, -.6, "body", [(80, 300), (100, 270), (210, 270), (216, 300), (226, 380), (224, 490), (190, 494), (150, 516), (120, 480), (100, 500), (60, 500), (56, 480), (76, 400)])]
+    boat = [(0, 530), (90, 526), (102, 552), (180, 548), (240, 530), (280, 508), (286, 490), (300, 490), (311, 540), (300, 640), (100, 640), (0, 560)]
+    leg(s, "A", (120, 320), (112, 420), (112, 500), (118, 552), 20, -1.5)
+    by(s)["footA"].update(z=.5, cut=[boat], hold=[((10, 548), (30, 590), 16)])  # 배는 발에 붙어 발목과 함께 기운다
+    leg(s, "B", (200, 320), (194, 420), (194, 500), (204, 542), 20, -1.2)
+    B["armB"]["cut"] = [[(200, 150), (228, 166), (238, 180), (238, 296), (214, 296), (206, 220)]]
+    pole(s, "B", Rod((299, 0), (280, 42), (264, 80), (254, 102), (240, 130), (222, 170), (200, 218), (190, 240), (178, 264), (165, 295), (145, 335), (118, 390), (95, 440), (76, 485), (56, 540), (38, 580), (15, 625)), (248, 114), 5, 14, also=[((190, 239), 20)], second=(190, 239), behind={"robe": ((180, 260), (72, 490)), "footA": ((60, 530), (14, 620))}, z=4.7)
+    B["foreA"].update(b=(190, 239), cut=[[(88, 190), (116, 176), (146, 200), (166, 222), (196, 226), (206, 240), (194, 256), (172, 254), (148, 240), (120, 250), (92, 244)]])
 
 
-BOAT = lambda b, x=0: dict(wood=b)
-row = [key(4, "io", x=-20, squat=40, pelvis=-6, body=-14, curl=-10, head=6, twist=-20, B=(-150, .5), T=150, grab=1, cloth=12),
-       key(3, "io", x=-26, squat=46, body=-18, T=146),
-       # 노를 앞으로 크게 휘둘러 후려친다
-       key(3, "in", hit=True, x=40, squat=60, pelvis=12, body=34, curl=16, head=-8, twist=30, B=(70, .9), T=330, cloth=-24, face="shout"),
-       key(6, "out", x=46, squat=66, body=38, T=322, cloth=14), key(4, "io", x=10, squat=16, pelvis=2, body=6, curl=2, head=0, twist=0, B=(100, .5), T=170, cloth=0, face=""), rest(5)]
+def sway(g, up=0):
+    """배가 흔들린다: 두 발목을 함께 돌리면 발에 붙은 배도 기운다"""
+    return dict(F=(0, up, g), K=(0, up, g))
+
+
+row = [key(4, "io", x=-16, squat=26, pelvis=-5, body=-14, curl=-10, head=8, twist=-20, B=(110, .6), T=128, grab=1, cloth=14, **sway(-4)),
+       key(3, "io", x=-24, squat=32, pelvis=-6, body=-19, T=114, cloth=18, **sway(-6)),
+       key(3, "in", hit=True, x=34, squat=30, pelvis=7, body=30, curl=14, head=-10, twist=30, B=(96, .9), T=240, cloth=-26, face="shout", **sway(7)),
+       key(3, "out", x=40, body=34, T=228, B=(88, .9), cloth=-10), key(4, "io", x=36, squat=26, body=26, T=236, **sway(-2)),
+       key(4, "io", x=8, squat=10, pelvis=-2, body=4, curl=2, head=0, twist=0, B=(98, .55), T=176, cloth=6, face="", **sway(1)), rest(5)]
+toll = [key(4, "io", x=-10, squat=20, pelvis=-3, body=12, curl=16, head=16, twist=-20, A=(10, .5), B=(94, .5), T=158, cloth=10, **sway(-3)),
+        key(5, "out", hit=True, x=16, squat=14, pelvis=4, body=10, curl=-6, head=2, twist=26, A=(88, .97), z={"armA": 5}, cloth=-14, face="shout", **sway(3)),
+        key(4, "io", A=(80, .86), pelvis=1, head=10, **sway(-1)), key(4, "io", A=(92, .97), pelvis=4, head=4, **sway(2)), rest(6)]
+bar = [key(4, "io", x=-10, squat=14, pelvis=-4, body=-6, B=(110, .5), T=150, grab=1, cloth=8, **sway(-2)),
+       key(4, "out", hit=True, x=-18, squat=40, pelvis=-5, body=14, curl=16, head=14, twist=16, B=(116, .66), T=108, cloth=-16, **sway(-5)), key(6, "io", squat=44, pelvis=-2, body=17, **sway(-3)),
+       key(4, "io", x=-4, squat=12, body=4, curl=2, head=2, twist=0, pelvis=0, B=(94, .5), T=150, cloth=0, **sway(1)), rest(5)]
+# 노 밑동으로 배 바닥을 찍어 물결을 일으킨다
+knell = [key(4, "io", x=-10, squat=0, pelvis=-4, body=-8, curl=-10, head=-6, B=(140, .85), T=160, grab=1, cloth=16, **sway(-4)),
+         key(3, "io", squat=-14, body=-11, B=(150, .97), **sway(-5, 14)),
+         key(3, "in", hit=True, x=10, squat=46, pelvis=6, body=26, curl=18, head=4, B=(74, .7), T=156, cloth=-24, face="shout", **sway(5)),
+         key(3, "io", head=14, **sway(-4)), key(4, "io", squat=38, **sway(3)), key(4, "io", x=0, squat=8, pelvis=0, body=4, curl=2, head=0, B=(94, .5), cloth=0, face="", **sway(-1)), rest(5)]
+give("charon", rig, attack=row, curse=knell, guard=bar, hex=toll, cast="hex",
+     buff=swell(dict(B=(90, .5), T=156, grab=1, cloth=12, squat=34, **sway(3)), dict(B=(150, .97), T=164, cloth=-26, squat=-6, face="shout", **sway(-4)), cloth=-12, **sway(2)),
+     debuff=sink(dict(x=-8, B=(90, .6), T=150, cloth=10, **sway(-5)), dict(x=4, pelvis=0, squat=44, B=(80, .6), T=140, grab=1, cloth=-10, **sway(4))))
+
+
+# ── 포세이돈의 사도: 산호 지팡이를 크게 휘둘러 파도를 몰아친다 ──
+def rig(s):
+    drop(s, "skirt")
+    B = by(s)
+    s["bones"] += [bone("kilt", "cloth", (126, 310), (136, 450), 40, -.5, "body", [(92, 300), (165, 300), (192, 400), (188, 470), (172, 440), (136, 456), (128, 440), (100, 494), (84, 456), (92, 400)]),
+                   bone("rag", "cloth", (180, 250), (190, 440), 12, -1.4, "body", [(166, 250), (184, 230), (196, 330), (190, 400), (176, 340)])]
+    leg(s, "A", (62, 320), (62, 420), (32, 560), (36, 612), 30, -1.5)
+    leg(s, "B", (136, 320), (146, 440), (156, 550), (196, 588), 26, -1, mend=[[(112, 310), (164, 310), (168, 480), (130, 480)]])
+    pole(s, "B", Rod((236, 8), (222, 110), (206, 208), (194, 336)), (206, 208), 9, 20, [[(192, 20), (271, 0), (271, 112), (238, 134), (230, 176), (222, 196), (204, 196), (208, 134), (190, 104)]], z=4.7)
+
+
+surge = [key(4, "out", x=-26, squat=50, K=(-50, 0, 0), F=(16, 0, 0), pelvis=4, body=10, curl=10, head=6, twist=-20, B=(-40, .7), T=220, A=(40, .7), cloth=10),
+         key(4, "io", x=-40, squat=24, pelvis=-8, body=-20, curl=-16, head=8, twist=-34, B=(-168, .97), T=232, A=(70, .8), cloth=16, face="shout"),
+         key(3, "in", hit=True, x=100, squat=104, F=(140, 0, 0), K=(-50, 0, 40), pelvis=18, body=42, curl=18, head=-10, twist=28, B=(-282, .98), T=66, A=(-60, .8), cloth=-34),
+         key(6, "out", x=108, squat=112, body=46, T=60, cloth=16), key(4, "io", x=40, squat=36, F=(50, 20, 0), K=(0, 0, 0), pelvis=4, body=12, curl=4, head=0, twist=0, B=(-310, .8), T=140, A=(0, .9), cloth=6, face=""), key(0, B=(50, .8)), rest(4)]
+tide = [key(4, "io", x=-10, squat=36, body=14, curl=12, head=12, twist=-16, B=(40, .7), T=176, A=(10, .6), cloth=12),
+        key(4, "out", hit=True, x=16, squat=16, F=(30, 0, 0), K=(-20, 0, 0), body=-8, curl=-10, head=-10, twist=24, B=(126, .97), T=172, A=(98, .97), z={"armA": 4.9}, cloth=-26, face="shout"),
+        key(4, "io", T=180, A=(88, .9), cloth=-10), key(4, "io", T=168, A=(102, .97), cloth=-22), rest(5)]
+give("poseidon_apostle", rig, attack=surge, blunt="attack", hex=tide, cast="hex",
+     buff=swell(dict(B=(40, .7), T=174, A=(20, .6), cloth=12), dict(B=(150, .97), T=178, A=(-70, .9), cloth=-30, face="shout"), cloth=-14),
+     debuff=sink(dict(B=(50, .8), T=180, A=(-20, .9), cloth=10), dict(B=(44, .62), T=168, A=(110, .5), z={"armA": 4.9}, cloth=-8)))
+
+
+# ── 에리니에스: 날개를 쳐 떠올랐다가 채찍을 어깨 너머로 넘겨 내리친다 ──
+def chip(s, *polys):
+    """그림에 딸려 온 빛 조각이나 틈: 몸과 함께 움직이면 지저분하므로 떼어 숨긴다"""
+    s["bones"].append(bone("chip", "ground", (0, 0), (0, 9), 1, .1, "body", *polys, hidden=True))
+
+
+def fury(s, whip, patch, k, robe=((186, 318), (300, 318), (318, 380), (330, 442), (288, 442), (286, 530), (228, 512), (208, 484), (208, 440), (166, 440), (172, 400)), legs=((172, 208, 440), (288, 330, 440)), junk=()):
+    """날개·채찍·겉옷. whip 은 감긴 채찍의 다각형들이고, 내리칠 때는 같은 그림을 길게 편 lash 로 바꿔 든다"""
+    B = by(s)
+    drop(s, "skirt")
+    free(s, "wing")
+    a = B["foreB"]["b"]
+    B["foreB"].update(hold=[], cut=[[(a[0] - 20, 338), (a[0] + 20, 338), (a[0] + 20, 392), (a[0] - 20, 392)]])
+    for n, (x0, x1, y) in zip("AB", legs):  # 겉옷 밑으로 보이는 바지를 넓적다리까지 잇는다
+        B["thigh" + n].update(cut=[[(x0, y), (x1, y), (x1, 500), (x0, 500)]], keep=[[(0, 0), (520, 0), (520, y - 8), (0, y - 8)]], mend=[[(x0 + 3, 340), (x1 - 3, 340), (x1 - 5, 505), (x0 + 5, 505)]])
+    s["bones"] += [bone("robe", "cloth", (250, 335), (250, 500), 60, -.4, "body", list(robe), mend=[patch])]
+    chip(s, [(286, 262), (293, 262), (304, 300), (304, 335), (296, 335), (288, 300)], [(187, 296), (195, 296), (182, 340), (174, 340)], *junk)
+    s["bones"] += [bone("whip", "cloth", a, (a[0] - 4, a[1] + 120), 1, 4.4, "foreB", *whip)]
+    s["bones"].append(dict(name="lash", key="T", role="tool", hand="B", up="foreB", a=a, r=1, z=4.4, copy="whip", hidden=True, rest=0, cut=[], **k))
+
+
+def airy(keys):
+    """몸이 기울어도 두 날개는 나란히 친다"""
+    g, out = 0, []
+    for k in keys:
+        if "body" in k:
+            g = -.75 * (k["body"] + .5 * k.get("curl", 0))
+        out.append({**k, "wingA": g, "wingB": g})
+    return loose(out, "wingA", "wingB")
+
+
+def rig(s):
+    ring = Rod((296, 380), (270, 388), (257, 420), (259, 455), (276, 484), (305, 498))
+    fury(s, [ring.strip(0, ring.L, 9), [(326, 345), (372, 340), (374, 395), (364, 440), (352, 482), (330, 504), (296, 506), (288, 488), (318, 482), (334, 455), (339, 425), (332, 396), (322, 384)],
+             Rod((288, 384), (268, 414), (272, 444), (300, 460), (338, 440)).strip(0, 150, 9)],
+         [(262, 362), (314, 362), (322, 400), (328, 440), (290, 444), (284, 498), (250, 500), (244, 420)], dict(b=(305, 497), size=2.3, thick=.2))
+
+
+LASH = {"whip": True, "lash": False}
+crack = airy([key(4, "io", x=-20, squat=40, K=(-40, 0, 0), F=(10, 0, 0), pelvis=4, body=14, curl=10, head=4, twist=-24, wing=-30, B=(-30, .8), A=(50, .7), cloth=20),
+         key(4, "out", x=-24, squat=-70, K=(-60, 60, 30), F=(30, 100, 10), pelvis=-8, body=-18, curl=-16, head=10, twist=-34, wing=26, B=(-160, .95), A=(76, .85), cloth=50, face="shout"),
+         key(1, "lin", hide=LASH, T=-190, B=(-190, .95)),
+         key(3, "in", hit=True, x=110, squat=70, F=(170, 0, 0), K=(-10, 0, 46), pelvis=14, body=34, curl=16, head=-10, twist=34, wing=-40, B=(-272, .98), T=-276, A=(-50, .8), cloth=-20),
+         key(2, "out", x=116, squat=78, body=37, T=-290), key(3, "out", hide={}, B=(-300, .9), cloth=40), key(4, "io", cloth=-14, squat=74),
+         key(4, "io", x=40, squat=20, F=(50, 24, 0), K=(0, 0, 0), pelvis=2, body=8, curl=2, head=0, twist=0, wing=10, B=(-350, .9), A=(0, .9), cloth=8, face=""), key(0, B=(10, .9)), rest(4)])
+# 손가락으로 죄인을 가리킨다
+doom = airy([key(4, "io", x=-14, squat=40, K=(-30, 0, 0), body=16, curl=14, head=16, twist=-26, wing=-40, A=(-10, .55), B=(20, .85), cloth=16),
+        key(4, "out", hit=True, x=30, squat=26, F=(60, 0, 0), K=(-30, 0, 16), pelvis=2, body=6, curl=-10, head=-8, twist=34, wing=26, A=(94, .97), z={"armA": 5}, B=(-40, .85), cloth=-26, face="shout"),
+        key(3, "io", wing=10, cloth=-8), key(4, "io", wing=28, cloth=-22), rest(5)])
+gale = airy([key(4, "io", squat=60, body=20, curl=18, head=20, wing=-54, A=(20, .6), B=(20, .7), cloth=14),
+        key(4, "out", hit=True, squat=-90, F=(10, 80, 10), K=(-20, 110, 20), pelvis=-4, body=-12, curl=-14, head=-16, wing=34, A=(-80, .95), B=(90, .95), cloth=-30, face="shout"),
+        key(3, "io", wing=-10, squat=-80), key(3, "io", wing=30, squat=-94), key(4, "io", squat=-10, F=(0, 10, 0), K=(0, 16, 0), body=2, curl=0, head=0, wing=-10, cloth=10, face=""), rest(4)])
+ERI = dict(curse=doom, hex=doom, cast=gale,
+           buff=airy(swell(dict(wing=-50, A=(20, .6), B=(20, .7), cloth=14), dict(squat=-50, F=(6, 50, 6), K=(-10, 66, 14), wing=32, A=(-110, .95), B=(110, .95), cloth=-30, face="shout"), wing=0, squat=-20, F=(0, 20, 0), K=(0, 26, 0))),
+           debuff=airy(sink(dict(wing=16, A=(-30, .9), B=(40, .9), cloth=20), dict(wing=-40, A=(120, .45), B=(10, .95), z={"armA": 5}, cloth=-10))))
+give("erinyes", rig, attack=crack, **ERI)
+
+
+# 본모습: 빛나는 채찍. 한 번 내리치고 되감아 가로로 한 번 더 친다
+def rig(s):
+    a, b = Rod((352, 354), (322, 366)), Rod((290, 372), (250, 392), (225, 415), (212, 465), (245, 515), (310, 530), (375, 545), (390, 605))
+    c = Rod((262, 470), (285, 492), (330, 500), (388, 472), (380, 505), (300, 535), (200, 575), (125, 575), (112, 550), (145, 535), (190, 536))
+    fury(s, [b.strip(0, b.L, 13), c.strip(0, c.L, 11), Rod((262, 392), (246, 430), (258, 480), (290, 500)).strip(0, 125, 11), a.strip(0, 34, 7), [(278, 362), (300, 358), (300, 388), (284, 396)]],
+         [(240, 372), (300, 372), (318, 392), (328, 440), (290, 460), (284, 505), (222, 500), (212, 420)], dict(b=(250, 590), size=1.3, thick=.16),
+         robe=[(190, 318), (300, 318), (318, 380), (332, 466), (300, 458), (290, 480), (286, 530), (228, 512), (208, 484), (208, 440), (180, 440), (188, 380)], legs=((184, 208, 440), (296, 328, 468)),
+         junk=[[(184, 330), (190, 330), (187, 400), (180, 450), (184, 500), (186, 566), (176, 560), (174, 480), (160, 440), (172, 392), (183, 386)], [(215, 372), (284, 372), (292, 395), (318, 470), (336, 476), (336, 502), (292, 520), (292, 545), (222, 545), (204, 500), (206, 410)], [(310, 386), (334, 386), (336, 442), (322, 442)]])
+    by(s)["shinA"].update(cut=[[(180, 574), (214, 570), (214, 600), (176, 600)]], keep=[[(0, 0), (520, 0), (520, 566), (0, 566)]], mend=[[(186, 480), (214, 480), (212, 580), (184, 580)]])
+
+
+twin = airy([*crack[1:5], key(2, "out", x=116, squat=78, body=37, T=-292),
+        key(3, "io", x=130, squat=40, body=4, curl=-8, head=4, twist=-30, wing=20, B=(-420, .8), T=-430, F=(200, 40, 0)),
+        key(3, "in", x=210, squat=84, F=(280, 0, 0), K=(100, 0, 46), pelvis=16, body=30, curl=8, head=-10, twist=40, wing=-44, B=(-264, .98), T=-262),
+        key(5, "out", x=216, body=34, T=-258), key(4, "io", hide={}, x=70, squat=20, F=(90, 24, 0), K=(30, 0, 0), pelvis=2, body=8, curl=2, head=0, twist=0, wing=10, B=(-350, .9), A=(0, .9), cloth=8, face=""), key(0, B=(10, .9)), rest(4)])
+give("erinyes_p1", rig, **{**ERI, "attack": twin, "debuff": [{**k, "B": (74, .7), "cloth": 34} if k.get("squat") == 88 else k for k in ERI["debuff"]]})
+
+
+# ── 헤파이스토스의 자동인형: 피스톤처럼 뚝 당겼다가 주먹을 꽂고, 그 반동으로 몸이 덜컥 밀린다 ──
+def rig(s):
+    B = by(s)
+    B["foreA"].update(hold=[], b=(200, 345), cut=[[(0, 262), (22, 236), (56, 232), (90, 250), (150, 282), (196, 300), (236, 330), (246, 372), (222, 392), (170, 402), (120, 372), (60, 340), (20, 310)]])
+    B["foreB"].update(hold=[], b=(272, 356), cut=[[(300, 262), (330, 244), (369, 260), (369, 310), (346, 350), (320, 380), (290, 400), (256, 382), (246, 340), (262, 312), (292, 304)]])
+
+
+GEAR = {"armA": 5}
+piston = [key(3, "out", x=-16, squat=30, K=(-30, 0, 0), body=6, twist=-16, A=(-30, .7), B=(40, .7)),
+          key(4, "io", x=-40, squat=56, K=(-50, 0, 0), F=(20, 0, 0), pelvis=2, body=-10, curl=-6, head=8, twist=-40, A=(-96, .66), B=(76, .85), face="shout"),
+          key(2, "io", x=-44, A=(-100, .56)),
+          key(3, "in", hit=True, z=GEAR, x=120, squat=90, F=(150, 0, 0), K=(-50, 0, 40), pelvis=14, body=32, curl=10, head=-8, twist=44, A=(82, .98), B=(-20, .8)),
+          key(3, "snap", x=86, body=16, twist=26, A=(78, .72), squat=70), key(4, "io", x=96, squat=78, body=20),
+          key(4, "io", z={}, x=30, squat=30, F=(40, 20, 0), K=(0, 0, 0), pelvis=2, body=8, curl=2, head=0, twist=0, A=(30, .75), B=(-10, .85), face=""), rest(4)]
+clang = [key(4, "io", x=-8, squat=30, body=6, A=(-20, .8), B=(40, .8)),
+         key(3, "in", hit=True, z=GEAR, x=-14, squat=80, K=(-50, 0, 20), F=(30, 0, 0), pelvis=4, body=18, curl=14, head=20, A=(112, .56), B=(-226, .5)),
+         key(2, "snap", x=-24, body=14), key(5, "io", x=-18, squat=84, body=19), key(4, "io", z={}, x=0, squat=20, K=(0, 0, 0), F=(0, 0, 0), pelvis=0, body=4, curl=0, head=0, A=(30, .8), B=(-20, .85)), rest(4)]
+boiler = [key(3, "io", squat=50, body=18, curl=12, head=18, A=(20, .7), B=(-10, .7), puff=.95),
+          key(3, "snap", hit=True, squat=10, body=-8, curl=-8, head=-10, A=(-50, .85), B=(56, .85), puff=1.06, face="shout"),
+          key(2, "snap", squat=24, puff=.98), key(3, "snap", squat=4, puff=1.07, head=-14), key(2, "snap", squat=22, puff=.98), key(3, "snap", squat=6, puff=1.06), key(4, "io", squat=10, body=0, curl=0, head=0, puff=1, A=(10, .8), B=(0, .85), face=""), rest(4)]
+smash = [key(4, "out", x=-10, squat=20, body=-10, curl=-10, head=4, A=(-170, .85), B=(176, .85), bow=(-1, 1), z=GEAR, face="shout"),
+         key(3, "in", hit=True, x=30, squat=110, F=(40, 0, 0), K=(-30, 0, 20), pelvis=14, body=44, curl=20, head=-6, A=(-326, .97), B=(24, .97)), key(5, "out", squat=116, body=47),
+         key(4, "io", z={}, bow=(1, 1), x=10, squat=30, F=(10, 0, 0), K=(0, 0, 0), pelvis=2, body=10, curl=4, head=0, A=(-338, .8), B=(-10, .85), face=""), key(0, A=(22, .8)), rest(5)]
+give("hephaestus_automaton", rig, attack=piston, explosive="attack", guard=clang, hex=smash, power=boiler, cast="power",
+     buff=[key(3, "snap", squat=50, body=16, curl=10, head=14, A=(20, .7), B=(-10, .7), puff=.95), key(3, "snap", squat=6, body=-8, curl=-8, head=-10, A=(-60, .8), B=(64, .8), puff=1.07, face="shout"), key(3, "snap", A=(-162, .8), B=(162, .8), bow=(-1, 1)), key(5, "io", squat=12, puff=1.03), rest(5)],
+     debuff=[key(2, "snap", x=-14, body=-10, head=-16, twist=-14, A=(-20, .8), B=(30, .8), face="pain"), key(2, "snap", x=-4, head=14, twist=10, squat=30), key(5, "io", squat=96, K=(-50, 0, 36), F=(20, 0, 0), body=28, curl=22, head=36, A=(16, .95), B=(-6, .95)), key(5, "io", head=42, body=31), rest(6)])
+
+
+# 본모습: 한 팔은 포신, 한 팔은 날. 포를 겨누어 쏘고 반동에 몸이 튕긴다
+def rig(s):
+    B = by(s)
+    B["foreA"].update(hold=[], b=(196, 390), cut=[[(0, 256), (30, 232), (84, 240), (128, 262), (150, 300), (216, 372), (220, 398), (206, 424), (206, 460), (188, 476), (150, 466), (116, 436), (90, 412), (40, 366), (8, 324)]])
+    B["foreB"].update(hold=[], b=(352, 420), cut=[[(288, 262), (330, 250), (372, 256), (376, 330), (400, 390), (396, 450), (346, 476), (314, 430), (300, 350)]])
+    chip(s, [(108, 225), (150, 225), (172, 290), (160, 318), (140, 322), (120, 290)])
+    B["thighA"]["mend"] = [[(104, 370), (200, 370), (180, 470), (104, 470)]]
+
+
+blast = [key(4, "io", x=-20, squat=40, K=(-50, 0, 0), F=(10, 0, 0), body=10, curl=6, head=4, twist=-20, A=(10, .7), B=(-20, .85)),
+         key(4, "snap", z=GEAR, x=-10, squat=60, K=(-70, 0, 0), F=(40, 0, 0), pelvis=4, body=6, twist=30, head=-2, A=(80, .93), B=(-60, .8)),
+         key(1, "snap", hit=True, x=-50, body=-16, curl=-10, head=10, A=(66, .8)),
+         key(3, "io", x=-40, body=-6, A=(76, .9)), key(1, "snap", x=-70, body=-20, head=12, A=(64, .78)), key(3, "io", x=-56, body=-8, A=(74, .89)), key(1, "snap", x=-84, body=-22, A=(62, .76)),
+         key(4, "out", x=-70, squat=54, body=0, curl=0, A=(72, .88)), key(4, "io", z={}, x=-20, squat=24, K=(-20, 20, 0), F=(6, 0, 0), pelvis=0, body=4, head=0, twist=0, A=(30, .85), B=(6, .95)), rest(4)]
+clang1 = [{**k, "B": (56, .6)} if k.get("hit") else k for k in clang]
+give("hephaestus_automaton_p1", rig, attack=blast, explosive="attack", guard=clang1, hex=smash, power=boiler, cast="power",
+     buff="buff_", debuff="debuff_", buff_=SET["greek_hephaestus_automaton"][1]["buff"], debuff_=SET["greek_hephaestus_automaton"][1]["debuff"])
+for n in ("buff_", "debuff_"):
+    del SET["greek_hephaestus_automaton_p1"][1][n]
+
+
+# ── 하데스: 왕좌는 땅에 서 있고 몸만 움직인다. 앉은 채로 창을 치켜들었다가 반쯤 일어나며 내리꽂는다 ──
+def throne(s, post, *cut):
+    """왕좌: 디딘 뒷발에 붙어 몸이 앞으로 나가도 제자리에 남는다. 몸에 가렸던 등받이와 밑동은 보이는 기둥(post)과 돌을 옮겨 잇는다"""
+    drop(s, "back", "under")
+    by(s)["armA"]["bow"] = -1  # 창을 쥔 팔꿈치는 아래로
+    fan = [(tuple(sum(q[i] for q in p) / len(p) for i in (0, 1)), q, 3) for p in cut for q in p]  # 팔과 창이 갈라 놓은 조각도 왕좌에 남긴다
+    box = lambda x0, x1, y0, y1: [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
+    x0, x1, y0, y1 = post
+    w, h = x1 - x0 - 1, y1 - y0
+    tiles = [(box(x0, x1, y0, min(y1, 334 - 30 - h * j)), (-w * i, 30 + h * j)) for j in range(9) if y0 + 30 + h * j < 330 for i in range(1, (x0 - 70) // w + 1)]
+    tiles += [(box(30, 48, 344, 566), (17 * i, 0)) for i in range(1, 16)]
+    s["bones"].insert(0, dict(hold=fan, name="throne", role="skirt", leg="K", a=(180, -2), b=(180, -1), r=1, z=-4, up="body", cut=list(cut), clone=tiles))
+
+
+def rig(s):
+    throne(s, (282, 308, 108, 240), [(68, 105), (100, 105), (103, 134), (146, 134), (128, 165), (122, 184), (98, 206), (70, 250)], [(240, 134), (278, 134), (280, 105), (314, 105), (314, 264), (302, 250), (280, 204), (256, 180)],
+           [(24, 336), (76, 336), (80, 400), (66, 460), (50, 530), (40, 592), (24, 592)], [(300, 345), (356, 345), (356, 592), (346, 592), (330, 500), (312, 420), (300, 400)])
+    by(s)["skirt"]["hold"] = [((12, 624), (62, 612), 9), ((36, 590), (60, 600), 8)]
+    pole(s, "A", Rod((33, 6), (36, 60), (39, 102), (40, 147), (44, 200), (47, 244), (53, 325), (59, 406), (67, 520), (75, 628)), (47, 244), 6, 23,
+         [[(0, 0), (14, 0), (22, 80), (50, 80), (42, 0), (54, 0), (68, 80), (58, 104), (47, 110), (46, 150), (34, 150), (32, 110), (14, 102), (0, 80)]], behind={"throne": ((52, 330), (66, 500)), "skirt": ((56, 400), (75, 628))})
+
+
+verdict = [key(4, "io", x=-8, squat=8, body=10, curl=12, head=12, twist=-10, A=(-50, .6), T=196, B=(20, .9), cloth=10),
+           key(4, "out", x=16, squat=-50, body=-10, curl=-12, head=8, twist=-30, A=(-165, .92), T=232, B=(-30, .8), cloth=16, face="shout"),
+           key(3, "in", hit=True, x=52, squat=-14, body=36, curl=22, head=-8, twist=34, A=(-292, .97), T=62, B=(-40, .8), cloth=-24),
+           key(4, "out", x=56, body=40, T=56, cloth=12), key(3, "io", squat=-10, body=36),
+           key(4, "io", x=8, squat=0, body=4, curl=2, head=0, twist=0, A=(-400, .7), T=170, B=(26, .98), cloth=4, face=""), key(0, A=(-40, .7)), rest(5)]
+# 창 밑동으로 바닥을 찍는다. 찍을 때마다 몸이 울린다
+knock = [key(4, "out", x=-4, squat=-10, body=-6, curl=-8, head=-6, A=(-120, .8), T=184, cloth=10),
+         key(3, "in", hit=True, x=6, squat=16, body=16, curl=12, head=6, A=(-52, .5), T=182, cloth=-16, face="shout"),
+         key(3, "out", squat=6, body=8, head=12), key(3, "io", squat=12, body=14, cloth=8), key(4, "io", squat=4, body=4, curl=2, head=2, face=""), rest(5)]
+point = [key(4, "io", x=-6, squat=6, body=12, curl=14, head=16, twist=-14, B=(-10, .7), A=(-70, .6), T=188, cloth=10),
+         key(4, "out", hit=True, x=24, squat=-26, body=16, curl=-4, head=-6, twist=-24, B=(88, .98), A=(-80, .8), T=196, cloth=-20, face="shout"),
+         key(3, "io", B=(80, .86), head=4), key(4, "io", B=(92, .98), head=-6, cloth=-8), key(4, "io", x=4, squat=0, body=2, curl=0, head=0, twist=0, B=(34, .98), A=(-60, .6), T=186, face=""), rest(4)]
+inferno = [key(5, "io", x=-8, squat=14, body=20, curl=20, head=24, twist=-16, A=(-40, .55), T=190, B=(10, .8), cloth=10),
+           key(6, "out", x=10, squat=-60, body=-12, curl=-16, head=-18, twist=0, A=(-172, .97), T=184, B=(150, .9), cloth=-30, face="shout"),
+           key(4, "io", squat=-66, body=-16, T=190, cloth=-14),
+           key(3, "in", hit=True, x=26, squat=22, body=34, curl=26, head=8, twist=20, A=(-30, .5), T=176, B=(60, .9), cloth=34),
+           key(3, "snap", squat=8, body=26, head=0), key(5, "out", squat=16, body=30, head=6, cloth=-10), key(5, "io", x=4, squat=2, body=4, curl=2, head=0, twist=0, A=(-56, .56), T=184, B=(32, .98), cloth=0, face=""), rest(5)]
+dread = [key(4, "io", squat=10, body=16, curl=16, head=20, A=(-50, .5), T=186, B=(14, .8), cloth=8),
+         key(4, "out", hit=True, squat=-44, body=-10, curl=-14, head=-16, A=(-110, .92), T=188, B=(116, .92), puff=1.04, cloth=-28, face="shout"),
+         key(4, "io", squat=-36, cloth=-12), key(4, "io", squat=-46, cloth=-26, B=(122, .94)), key(4, "io", squat=0, body=2, curl=0, head=0, A=(-62, .6), T=186, B=(34, .98), puff=1, cloth=0, face=""), rest(4)]
+FEET = dict(F=(0, 0, 0), K=(0, 0, 0))
+give("hades", rig, attack=verdict, curse=point, fire_strong=inferno, hex=knock, power=dread, cast="hex",
+     buff=swell(dict(squat=10, A=(-50, .5), T=186, B=(14, .8), cloth=8), dict(squat=-50, A=(-150, .9), T=186, B=(130, .9), cloth=-28, face="shout"), cloth=-12),
+     debuff=sink(dict(squat=0, A=(-70, .6), T=196, B=(20, .9), cloth=14), dict(FEET, x=6, squat=26, pelvis=0, A=(-40, .5), T=172, B=(150, .45), cloth=-8)))
+
+
+# 본모습: 왕좌에서 걸어 나와 창을 찌른다
+def rig(s):
+    drop(s, "skirt", "cape")
+    leg(s, "A", (150, 350), (155, 480), (160, 572), (155, 604), 24, -1.5)
+    leg(s, "B", (205, 350), (207, 480), (210, 590), (218, 632), 26, -1.2)
+    B = by(s)
+    B["shinA"]["cut"] = [[(140, 482), (174, 482), (176, 580), (148, 580)]]
+    B["footA"]["cut"] = [[(146, 556), (176, 560), (176, 612), (144, 612)]]
+    B["thighB"]["cut"] = [[(184, 380), (224, 330), (232, 500), (184, 500)]]
+    s["bones"] += [bone("tailB", "cloth", (238, 330), (272, 540), 14, -2, "body", [(226, 326), (250, 326), (264, 400), (286, 480), (284, 548), (262, 548), (252, 490), (234, 504), (232, 440)]),
+                   bone("coat", "cloth", (150, 330), (120, 480), 30, -.6, "body", [(122, 322), (212, 322), (204, 372), (182, 400), (160, 468), (128, 474), (92, 494), (70, 508), (92, 430), (110, 360)]),
+                   bone("cape", "cloth", (270, 225), (365, 370), 26, -1.8, "body", [(262, 206), (300, 236), (345, 280), (376, 330), (374, 392), (358, 390), (350, 345), (318, 330), (292, 300), (284, 262), (262, 240)])]
+    throne(s, (268, 297, 104, 150), [(68, 100), (145, 125), (125, 190), (112, 215), (68, 262)], [(222, 125), (300, 100), (300, 244), (250, 195)],
+           [(26, 320), (74, 310), (56, 268), (84, 285), (122, 352), (104, 412), (76, 470), (100, 500), (142, 500), (146, 572), (82, 578), (26, 578)], [(258, 405), (278, 405), (300, 380), (338, 330), (338, 578), (220, 574), (222, 520), (245, 502), (266, 520), (268, 548), (284, 545), (285, 480), (264, 420)])
+    pole(s, "A", Rod((38, 6), (40, 60), (42, 104), (44, 150), (46, 200), (47, 232), (51, 300), (55, 350), (63, 440), (68, 520), (74, 596)), (47, 232), 7, 23,
+         [[(4, 0), (18, 0), (26, 80), (54, 80), (44, 0), (56, 0), (74, 66), (62, 100), (52, 112), (56, 160), (38, 170), (34, 112), (18, 102), (2, 60)]], behind={"throne": ((51, 300), (70, 560))})
+
+
+stride = [key(4, "out", x=-14, squat=30, F=(-14, 40, 0), body=8, curl=8, head=2, twist=-26, A=(-70, .62), T=128, B=(50, .8), cloth=14),
+          key(3, "io", x=-20, squat=36, F=(-6, 60, 0), pelvis=-4, body=-4, twist=-38, A=(-84, .72), T=100, B=(76, .9), cloth=18, face="shout"),
+          key(3, "in", hit=True, x=96, squat=74, F=(170, 0, 0), K=(0, 0, 40), pelvis=14, body=34, curl=6, head=-12, twist=40, A=(82, .97), T=86, B=(-40, .85), cloth=-34),
+          key(3, "out", x=102, squat=80, body=37, cloth=14), key(3, "io", twist=20, A=(70, .7), T=92, body=30), key(2, "in", twist=42, A=(84, .98), T=86, body=38, cloth=-10),
+          key(4, "io", x=30, squat=24, F=(40, 24, 0), K=(0, 0, 0), pelvis=2, body=6, curl=2, head=0, twist=0, A=(-20, .75), T=160, B=(8, .95), cloth=4, face=""), rest(5)]
+seize = [key(4, "io", x=-10, squat=30, body=14, curl=14, head=14, twist=-10, B=(-20, .7), A=(-66, .7), T=188, cloth=12),
+         key(4, "out", hit=True, x=50, squat=44, F=(90, 0, 0), K=(0, 0, 20), pelvis=8, body=22, curl=-4, head=-10, twist=-30, B=(88, .98), A=(-90, .85), T=204, cloth=-32, face="shout"),
+         key(3, "io", B=(74, .7), head=2, cloth=-8), key(4, "io", B=(94, .98), head=-10, cloth=-24), key(4, "io", x=10, squat=10, F=(14, 14, 0), K=(0, 0, 0), pelvis=0, body=2, curl=0, head=0, twist=0, B=(20, .97), A=(-58, .78), T=186, cloth=0, face=""), rest(4)]
+shock = [key(4, "out", x=-6, squat=-10, body=-10, curl=-10, head=-10, A=(-140, .92), T=186, B=(40, .8), cloth=14),
+         key(3, "in", hit=True, x=10, squat=56, F=(24, 0, 0), body=22, curl=16, head=0, A=(-50, .62), T=182, B=(100, .9), cloth=-34, face="shout"),
+         key(3, "snap", squat=40, body=16, head=8), key(4, "io", squat=50, body=20, cloth=-12), key(4, "io", x=0, squat=8, F=(0, 0, 0), body=2, curl=0, head=0, B=(16, .97), cloth=0, face=""), rest(5)]
+give("hades_p1", rig, attack=stride, curse=seize, hex=shock, cast="hex",
+     buff=swell(dict(A=(-50, .6), T=186, B=(20, .8), cloth=12), dict(A=(-150, .95), T=188, B=(136, .95), cloth=-40, face="shout"), cloth=-16),
+     debuff=sink(dict(A=(-70, .7), T=196, B=(20, .9), cloth=20), dict(K=(0, 0, 20), A=(-40, .55), T=174, B=(140, .5), cloth=-14)))
+
+
+# 마지막 모습: 한 손에 영혼의 구체. 내밀고, 치켜들고, 창으로 두 번 찌른다
+def rig(s):
+    pole(s, "A", Rod((27, 6), (28, 50), (31, 92), (34, 150), (37, 207), (42, 280), (46, 330), (52, 400), (58, 470), (63, 530)), (37, 207), 8, 21,
+         [[(0, 0), (10, 0), (18, 75), (34, 80), (34, 30), (44, 0), (54, 26), (56, 100), (42, 122), (46, 150), (28, 156), (26, 118), (4, 98), (0, 60)]], behind={"thighA": ((48, 360), (56, 460))})
+    by(s)["armA"]["bow"] = -1
+    by(s)["head"].update(a=(152, 118), r=12, cut=[[(70, 80), (250, 80), (262, 100), (225, 165), (190, 160), (176, 170), (138, 170), (120, 165), (72, 150)]])
+    for n, *p in (("armA", (62, 150), (100, 150), (108, 185), (98, 212), (60, 225), (56, 190)), ("foreA", (48, 212), (100, 205), (98, 256), (60, 262), (44, 240)),
+                  ("armB", (208, 170), (236, 164), (262, 200), (270, 250), (240, 262), (230, 215)), ("foreB", (228, 238), (272, 235), (268, 288), (238, 300), (226, 290))):
+        by(s)[n]["cut"] = [p]
+    chip(s, [(96, 150), (140, 162), (190, 162), (236, 158), (242, 180), (242, 300), (76, 312), (62, 290), (72, 250), (72, 150)])
+    s["bones"].insert(0, s["bones"].pop())  # 구체의 빛이 묻은 옷은 버리고 둘레의 어두운 천으로 메운다
+    f = by(s)["foreB"]
+    f["cut"] += [[(144, 272), (158, 266), (172, 262), (168, 246), (178, 240), (194, 256), (202, 250), (204, 232), (214, 232), (226, 262), (226, 290), (204, 304), (170, 302), (148, 290)]]
+    thing(s, "orb", "U", "B", (190, 288), (160, 225), oval(162, 226, 66, 70), z=4.3)
+    s["bones"].insert([b["name"] for b in s["bones"]].index("foreB"), s["bones"].pop())
+    s["bones"] += [bone("tailB", "cloth", (246, 335), (286, 490), 14, -1.7, "body", [(236, 326), (262, 350), (286, 404), (302, 450), (292, 504), (276, 504), (270, 446), (254, 440), (252, 380)]),
+                   bone("cape", "cloth", (246, 160), (325, 165), 20, -1, "body", [(244, 146), (262, 136), (304, 100), (296, 140), (332, 158), (300, 200), (262, 194), (246, 178)])]
+
+
+impale = [key(4, "io", x=-14, squat=36, K=(-40, 0, 0), F=(16, 0, 0), pelvis=6, body=14, curl=12, head=8, twist=-16, A=(-60, .6), T=142, B=(40, .7), cloth=14),
+          key(3, "out", x=-30, squat=30, F=(16, 40, 0), pelvis=0, body=-4, head=2, twist=-36, A=(-84, .72), T=104, cloth=20),
+          key(3, "in", x=80, squat=56, F=(130, 0, 0), K=(-40, 0, 30), pelvis=12, body=28, curl=4, head=-8, twist=30, A=(84, .97), T=88, B=(-10, .8), cloth=-24, hit=True, face="shout"),
+          key(3, "out", x=86, squat=62, body=31), key(3, "io", x=76, twist=-24, A=(-70, .66), T=98, body=14, B=(50, .75), cloth=16),
+          key(3, "in", x=150, squat=84, F=(210, 0, 0), K=(40, 0, 44), pelvis=16, body=38, twist=40, A=(80, .98), T=82, B=(-30, .85), cloth=-30), key(5, "out", x=156, squat=90, body=41, cloth=12),
+          key(4, "io", x=50, squat=26, F=(60, 26, 0), K=(20, 0, 0), pelvis=2, body=6, curl=2, head=0, twist=0, A=(-10, .75), T=150, B=(6, .86), cloth=4, face=""), rest(5)]
+souls = [key(4, "io", x=-24, squat=46, K=(-50, 0, 0), F=(4, 0, 0), pelvis=4, body=-6, curl=6, head=10, twist=24, B=(-14, .6), A=(-70, .8), T=192, cloth=16),
+         key(4, "out", hit=True, x=70, squat=54, F=(120, 0, 0), K=(-40, 0, 24), pelvis=10, body=26, curl=2, head=-14, twist=-34, B=(84, .97), U=170, A=(-86, .9), T=214, cloth=-40, face="shout"),
+         key(3, "io", x=62, body=20, B=(76, .82), U=184, cloth=-14), key(4, "io", x=74, body=28, B=(88, .98), U=166, cloth=-34),
+         key(4, "io", x=16, squat=14, F=(24, 20, 0), K=(0, 0, 0), pelvis=0, body=4, curl=0, head=0, twist=0, B=(10, .86), U=205, A=(-50, .72), T=186, cloth=0, face=""), rest(4)]
+wail = [key(4, "io", squat=50, body=20, curl=18, head=22, B=(20, .6), A=(-40, .6), T=184, cloth=14),
+        key(4, "out", hit=True, squat=-10, K=(-20, 0, 0), F=(20, 0, 0), body=-12, curl=-16, head=-18, B=(140, .92), U=196, A=(-110, .92), T=192, cloth=-44, face="shout"),
+        key(3, "io", cloth=-20, B=(134, .86)), key(3, "io", cloth=-42, B=(142, .94)), key(4, "io", squat=10, K=(0, 0, 0), F=(0, 0, 0), body=2, curl=0, head=0, B=(10, .84), U=206, A=(-48, .7), T=186, cloth=0, face=""), rest(5)]
+give("hades_p2", rig, attack=impale, curse=souls, hex=wail, cast="hex",
+     buff=swell(dict(B=(20, .65), A=(-40, .6), T=184, cloth=14), dict(B=(130, .8), U=200, A=(-150, .95), T=188, cloth=-44, face="shout"), cloth=-18),
+     debuff=sink(dict(B=(20, .9), A=(-60, .8), T=196, cloth=20), dict(B=(30, .8), U=200, A=(-36, .62), T=172, cloth=-14)))
+
+
+# ── 크로노스: 두 손으로 큰 낫을 어깨 뒤까지 돌렸다가 베어 내린다. 시간의 마법은 느리게 조이고 갑자기 푼다 ──
+def scythe(s, rod, grip, *head):
+    """tip 이 위를 보면 날은 뒤쪽에 있다. 앞으로 벨 때는 날이 아래로 오게 자루를 돌려 쥔 flip 을 쓴다"""
+    pole(s, "B", rod, grip, 11, 36, list(head), second=(279, 300), z=4.7)
+    B = by(s)
+    s["bones"].insert(-1, dict({q: v for q, v in B["pole"].items() if q not in ("cut", "clone")}, name="flip", copy="pole", hidden=True, thick=-1))
+
+
+GEARS = [(296, 10), (328, 12), (328, 30), (346, 30), (346, 64), (332, 112), (312, 130), (280, 124), (278, 98), (292, 84), (296, 60)]
+LATCH, SPIKE = [(250, 415), (284, 425), (284, 448), (256, 472), (248, 440)], [(258, 558), (276, 552), (294, 600), (262, 638)]
+BLADE = [(24, 82), (100, 16), (190, 0), (302, 6), (302, 60), (290, 72), (275, 84), (262, 62), (200, 40), (120, 44)]
+
+
+def rig(s):
+    by(s)["foreB"].update(b=(286, 232), cut=[[(222, 244), (240, 200), (264, 196), (308, 202), (314, 228), (304, 260), (270, 278), (238, 272)]])
+    scythe(s, Rod((312, 14), (308, 60), (301, 105), (294, 160), (286, 232), (278, 290), (271, 345), (265, 400), (260, 450), (260, 510), (263, 550), (272, 598)), (286, 232), BLADE, GEARS, LATCH, SPIKE)
+
+
+EDGE, BACKHAND = {"pole": True, "flip": False}, {}
+reap = [key(4, "out", x=-20, squat=40, K=(-44, 0, 0), F=(10, 0, 0), pelvis=2, body=6, curl=6, head=4, twist=-20, B=(100, .6), T=216, grab=1),
+        key(4, "io", x=-40, squat=50, K=(-60, 0, 0), F=(16, 30, 0), pelvis=-6, body=-18, curl=-14, head=10, twist=-44, B=(168, .7), T=258, face="shout"),
+        key(1, "lin", x=-10, squat=56, body=-6, twist=-20, B=(150, .62), T=196), key(2, "in", hit=True, hide=EDGE, x=100, squat=96, F=(156, 0, 0), K=(-50, 0, 40), pelvis=16, body=40, curl=20, head=-8, twist=40, B=(74, .96), T=70),
+        key(5, "out", x=108, squat=104, body=44, T=52, B=(56, .94)), key(4, "io", hide=BACKHAND, x=36, squat=36, F=(50, 26, 0), K=(0, 0, 0), pelvis=4, body=10, curl=4, head=0, twist=0, B=(44, .8), T=150, face=""), rest(5)]
+aeon = [key(5, "io", x=-20, squat=60, K=(-40, 0, 0), F=(16, 0, 0), pelvis=4, body=18, curl=18, head=16, twist=-24, B=(70, .55), T=206, grab=1),
+        key(5, "out", x=-34, squat=-6, K=(-50, 0, 10), F=(20, 0, 0), pelvis=-8, body=-20, curl=-18, head=-6, twist=-40, B=(172, .74), T=246, face="shout"),
+        key(5, "io", x=-40, squat=6, body=-24, T=262),
+        key(1, "lin", x=0, squat=40, body=-8, twist=-20, B=(150, .62), T=196), key(2, "in", hit=True, hide=EDGE, x=130, squat=128, F=(200, 0, 0), K=(-30, 0, 50), pelvis=18, body=50, curl=26, head=-10, twist=44, B=(62, .97), T=58),
+        key(2, "snap", x=122, squat=114, body=44), key(6, "out", x=132, squat=130, body=51, T=52), key(5, "io", hide=BACKHAND, x=44, squat=40, F=(64, 28, 0), K=(0, 0, 0), pelvis=4, body=12, curl=4, head=0, twist=0, B=(44, .8), T=150, face=""), rest(5)]
+# 손을 비틀어 시간을 조인다
+wind = [key(4, "io", x=-14, squat=36, K=(-30, 0, 0), body=12, curl=12, head=14, twist=-26, A=(20, .5), z={"armA": 5}, B=(40, .85), T=182),
+        key(4, "out", hit=True, x=30, squat=30, F=(56, 0, 0), K=(-30, 0, 14), pelvis=4, body=14, curl=-6, head=-8, twist=30, A=(86, .97), B=(66, .7), T=166, face="shout"),
+        key(3, "io", A=(74, .74), twist=16, head=4), key(4, "io", A=(94, .98), twist=32, head=-8), key(4, "io", z={}, x=6, squat=8, F=(8, 14, 0), K=(0, 0, 0), pelvis=0, body=2, curl=0, head=0, twist=0, A=(10, .95), B=(28, .9), T=176, face=""), rest(4)]
+halt = [key(4, "out", x=-8, squat=-4, body=-8, curl=-10, head=-6, B=(110, .8), T=178, A=(-40, .8)),
+        key(3, "in", hit=True, x=8, squat=56, F=(20, 0, 0), K=(-24, 0, 0), body=20, curl=16, head=0, B=(48, .7), T=176, A=(-80, .9), face="shout"),
+        key(3, "snap", squat=42, body=14, head=8), key(4, "io", squat=52, body=18), key(4, "io", x=0, squat=8, F=(0, 0, 0), K=(0, 0, 0), body=2, curl=0, head=0, B=(32, .9), A=(-10, .95), face=""), rest(5)]
+KRO = dict(cast=halt, power="cast", hex=wind, holy_fire="hex",
+           buff=swell(dict(B=(50, .7), T=178, A=(10, .6)), dict(B=(124, .8), T=182, A=(-130, .9), face="shout")),
+           debuff=sink(dict(B=(40, .85), T=182, A=(-30, .9)), dict(B=(56, .62), T=160, A=(110, .5), z={"armA": 5})))
+give("kronos", rig, attack=reap, holy_strike="attack", holy_arrow_strong=aeon, **KRO)
+
+
+# 본모습: 베어 내린 낫을 그대로 되돌려 올려 벤다
+def rig(s):
+    by(s)["foreB"].update(b=(289, 230), cut=[oval(288, 226, 56, 50), [(232, 200), (250, 190), (260, 270), (236, 266), (222, 240)]])
+    by(s)["foreA"]["cut"] = [oval(55, 352, 54, 52), [(6, 250), (74, 250), (80, 330), (20, 330)]]
+    scythe(s, Rod((316, 14), (312, 60), (304, 105), (296, 160), (289, 230), (281, 290), (275, 340), (266, 400), (261, 450), (262, 510), (266, 550), (279, 598)), (289, 230), BLADE, [(x + 3, y) for x, y in GEARS], LATCH, [(260, 558), (278, 552), (300, 600), (264, 638)])
+
+
+reap2 = [*reap[:4], key(3, "out", x=108, squat=104, body=45, T=40, B=(50, .94)),
+         key(3, "in", hide=BACKHAND, x=170, squat=40, F=(240, 0, 0), K=(40, 0, 30), pelvis=0, body=-8, curl=-12, head=-6, twist=-30, B=(112, .97), T=140),
+         key(5, "out", x=176, squat=34, body=-13, T=164, B=(120, .9)), key(4, "io", x=60, squat=26, F=(80, 26, 0), K=(20, 0, 0), pelvis=2, body=6, curl=2, head=0, twist=0, B=(50, .8), T=178, face=""), rest(5)]
+give("kronos_p1", rig, attack=reap2, holy_strike="attack", **KRO)
+
+
+# 마지막 모습: 배에서 도는 시간의 소용돌이와 매달린 시계들. 낫을 한 바퀴 돌려 벤다
+def rig(s):
+    drop(s, "skirt")
+    by(s)["foreB"].update(b=(286, 222), cut=[oval(286, 222, 54, 50)])
+    by(s)["foreA"]["cut"] = [oval(60, 345, 57, 54), [(6, 240), (74, 240), (80, 320), (20, 320)]]
+    chip(s, [(262, 262), (312, 262), (312, 362), (262, 374), (286, 300)])
+    s["bones"] += [bone("clock", "ground", (213, 292), (213, 350), 40, 1, "body", oval(213, 294, 74, 74)),
+                   bone("watchA", "cloth", (62, 382), (30, 440), 6, 4.9, "foreA", [(54, 378), (66, 384), (48, 416), (50, 446), (30, 458), (12, 446), (14, 424), (36, 416)]),
+                   bone("watchB", "cloth", (178, 350), (160, 440), 6, 1.2, "body", [(172, 344), (186, 344), (170, 424), (176, 444), (158, 462), (144, 446), (150, 426), (164, 420)])]
+    scythe(s, Rod((308, 14), (304, 60), (297, 110), (292, 160), (286, 222), (277, 290), (270, 350), (264, 380), (258, 420), (257, 510), (262, 550), (270, 598)), (286, 222), [(24, 82), (100, 16), (190, 0), (298, 6), (296, 60), (272, 84), (258, 62), (200, 40), (120, 44)],
+           [(x - 3, y) for x, y in GEARS], [(x - 2, y - 10) for x, y in LATCH], [(256, 548), (274, 542), (290, 590), (256, 618)])
+
+
+whirl = [key(4, "out", x=-24, squat=50, K=(-50, 0, 0), F=(10, 0, 0), pelvis=6, body=14, curl=10, head=4, twist=-30, B=(90, .55), T=214, grab=1, cloth=16),
+         key(4, "io", x=-40, squat=20, K=(-60, 0, 0), F=(20, 40, 0), pelvis=-6, body=-20, curl=-16, head=10, twist=-46, B=(168, .7), T=258, cloth=30, face="shout"),
+         key(1, "lin", x=0, squat=50, body=-6, twist=-20, B=(150, .62), T=196), key(2, "in", hit=True, hide=EDGE, x=110, squat=100, F=(170, 0, 0), K=(-40, 0, 44), pelvis=16, body=42, curl=20, head=-8, twist=42, B=(72, .97), T=66, cloth=-40),
+         # 멈추지 않고 등 뒤로 돌려 다시 내리친다
+         key(3, "lin", x=130, squat=60, body=10, twist=0, pelvis=0, F=(190, 50, 0), B=(-10, .7), T=-60, cloth=20),
+         key(2, "lin", x=150, squat=50, body=-8, curl=-6, twist=-40, F=(210, 80, 0), B=(-150, .45), T=-140, cloth=30),
+         key(3, "in", x=220, squat=116, F=(290, 0, 0), K=(90, 0, 50), pelvis=18, body=48, curl=22, twist=44, B=(-294, .97), T=-300, cloth=-40),
+         key(5, "out", x=228, squat=124, body=51, T=-310, cloth=16), key(0, T=50, B=(66, .97)), key(4, "io", hide=BACKHAND, x=90, squat=40, F=(110, 28, 0), K=(40, 0, 0), pelvis=4, body=10, curl=4, head=0, twist=0, B=(46, .7), T=150, cloth=4, face=""), rest(5)]
+unwind = [{**k, "cloth": c} for k, c in zip(wind, (16, -30, -8, -26, 6))] + wind[5:]
+give("kronos_p2", rig, attack=whirl, holy_arrow="attack", **{**KRO, "hex": unwind, "cast": [{**k, "cloth": c} for k, c in zip(halt, (14, -30, 12, -10, 0))] + halt[5:]})
