@@ -116,4 +116,5 @@ MOVES = {
         key(6, "io", rest=True)],
 }
 MOVES["attack"] = MOVES["slash"]
+MOVES["strong"] = MOVES["slash_strong"]  # 속성이 달라도 비싼 공격은 크게 벤다
 MOVES["command"] = MOVES["power"]
