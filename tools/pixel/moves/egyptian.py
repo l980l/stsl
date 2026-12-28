@@ -1269,6 +1269,12 @@ ISIS1 = {
 }
 
 
+for m in (*ISIS.values(), *ISIS1.values()):  # 오른쪽 윗날개는 다 접으면 머리 위에서 부채처럼 뭉친다
+    for k in m:
+        if "wing" in k:
+            k.setdefault("w2", max(0, k["wing"] - 10))
+
+
 # ── 오벨리스크 수호자: 옥좌에서 일어나지 않는다. 옥좌째 뛰고, 돌주먹으로 내리찍는다 ──
 def statue(s, foot, A, B, head, legs, throne, tower, holes):
     """옥좌·오벨리스크·두 다리를 저마다 단단한 한 덩이로: 옥좌는 두 발의 가운데를, 다리는 제 발을 따라간다"""
