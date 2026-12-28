@@ -6,7 +6,7 @@
 import copy
 import math
 import numpy as np
-from choreo import ZERO, key, letter_arms, arm_weapons
+from choreo import CTRL, EASE, ZERO, key, mix, letter_arms, arm_weapons
 from flex import Flex, ik
 from skeleton import ang, near
 
@@ -200,19 +200,58 @@ def ready(rig, table, hang=(), wrist=()):
             d = G - S["A"]
             g = math.degrees(math.atan2(d[0], d[1]))
             return v["A"][0] + near(g - v["A"][0]), min(np.hypot(*d) / L["A"], .99)
+        def droop(v, n, side, upper):
+            r = swing(side, v, upper) if side in arms else home[side] - v[side]
+            return (360 * round(r / 360) - r) * (.62 if by[n]["role"] == "cloth" else .95)
+
+        def finer(keys, autos):
+            """자세 사이의 그림에서도 소매가 늘어지고 두 손이 자루를 놓지 않게, 그릴 그림마다 자세를 하나씩 적는다. 그림 수와 때는 그대로다"""
+            out, now, was = [], {**{b: 0 for b in by}, **home}, {}
+            for k, auto in zip(keys, autos):
+                to = {**now, **{a: v for a, v in k.items() if a not in CTRL}}
+                n, ease = k["tick"], EASE[k["ease"]]
+                if k.get("arc"):  # 칼빛은 한 자세 안에서 지나온 길로 그린다
+                    out.append({**now, **k} if not out else k)
+                    now, was = to, auto
+                    continue
+                step, i = 2 if n > 3 else 1, 0
+                while i < n:
+                    j = min(i + step, n)
+                    e = ease(j / n)
+                    v = {a: mix(now.get(a, q), q, e) for a, q in to.items()}
+                    for name, side, *upper in hang:
+                        if name in auto and j < n:
+                            v[name] = droop(v, name, side, upper) + mix(was.get(name, 0), auto[name], e)
+                    for name, side in wrist:
+                        if name in auto and j < n:
+                            v[name] += near(home[name] - swing(side, v) - v[name])
+                    if "both" in auto and "both" in was and j < n:
+                        v["A"] = grasp(v, mix(was["both"], auto["both"], e))
+                    v.update(tick=1, ease="lin", hold=j - i - 1)
+                    if j == n:
+                        v["hold"] += max(0, k.get("hold", 0))
+                        v["hit"] = k.get("hit", False)
+                    out.append(v)
+                    i = j
+                now, was = to, auto
+            return out
+
         flip = tuple(by.get("arm" + c, {}).get("bow", 1) for c in "AB")
         for keys in table.values():
             now = dict(home)
             if any(keys is d for d in done):
                 continue
             done.append(keys)
+            autos = []
             at = next((i for i, k in enumerate(keys) if k.get("hit")), None)
             if at is not None:  # 맞는 순간이 0.3초보다 이르면 읽히지 않는다: 첫 준비 자세를 늘린다
                 keys[0]["tick"] += max(0, 9 - sum(k["tick"] + max(0, k.get("hold", 0)) for k in keys[:at]) - keys[at]["tick"])
             turns = [*arms, *(b["key"] for b in by.values() if b["role"] == "tool")]
             carry, most = dict.fromkeys(turns, 0), 185 if keys is table.get("debuff") else 255
             for k in keys:
+                auto = {}
                 if k.pop("rest", False):  # 돌아올 때도 가까운 쪽으로
+                    auto = {n: 0 for n, *_ in [*hang, *wrist] if n not in k}
                     k.update({a: turned(v, 360 * round((angle(now[a]) - angle(v)) / 360) - carry[a]) if a in turns else v for a, v in home.items() if a not in k and a != "bow"})
                     k.update({a: 0 for a in now if a in by and a not in k and a not in home})  # 천과 날개도 처음 그림으로
                 k.update({d: k[b] for d, b in twins if b in k})
@@ -224,16 +263,22 @@ def ready(rig, table, hang=(), wrist=()):
                         k[n] = turned(k[n], carry[n])
                 now.update(k)
                 if "both" in k:
-                    now["A"] = k["A"] = grasp(now, k.pop("both"))
+                    auto["both"] = k.pop("both")
+                    now["A"] = k["A"] = grasp(now, auto["both"])
                 # 굽힌 채 그려진 팔은 처음 자리에서만 그 굽이를 지키고, 움직이면 팔꿈치가 뒤·아래로 온다 (bow 를 적으면 그쪽)
                 now["bow"] = k["bow"] = tuple(b * f if c in home and not np.allclose(turned(now[c], -360 * round((angle(now[c]) - angle(home[c])) / 360)), home[c]) else 1 for b, f, c in zip(k.get("bow", (1, 1)), flip, "AB"))
                 for n, side, *upper in hang:
                     if n not in k:
-                        r = swing(side, now, upper) if side in arms else home[side] - now[side]
-                        k[n] = (360 * round(r / 360) - r) * (.62 if by[n]["role"] == "cloth" else .95) + k.pop(n + "_", 0)
+                        auto[n] = k.pop(n + "_", 0)
+                        k[n] = droop(now, n, side, upper) + auto[n]
                 for n, side in wrist:
                     if n not in k and side in k:
                         now[n] = k[n] = now[n] + near(home[n] - swing(side, now) - now[n])
+                        auto[n] = 0
+                now.update(k)
+                autos.append(auto)
+            if hang or wrist or any("both" in a for a in autos):
+                keys[:] = finer(keys, autos)
     return go, table
 
 
@@ -1616,7 +1661,7 @@ DEVA = share({
         key(4, "io", squat=10, body=-6, curl=-8, twist=10, B=(120, .9), T=230),
         key(3, "out", hit=True, hold=3, squat=6, body=-8, curl=-12, head=-12, twist=0, B=(100, .84), T=360, A=(-60, .9), O=200, hide=FLARE, Q=200, puff=1.04, sleeveB=-30),
         key(6, "io", squat=12, body=-5, O=188, Q=188, sleeveB=-10),
-        key(5, "io", rest=True, hide={}, T=394.0)],
+        key(5, "io", rest=True, hide={})],
     "buff": swell(dict(squat=36, B=(30, .7), T=40), dict(squat=4, B=(100, .8), T=0, A=(-40, .9), hide=FLARE, Q=196)),
     "debuff": sag(dict(B=(40, .8), T=20, A=(60, .7)), dict(squat=76, B=(50, .7), T=4, A=(20, .8), F=(10, 0, 0), K=(-10, 0, 0)), dict(squat=82)),
 }, attack="holy_strike", cast="power")
