@@ -1,7 +1,5 @@
 """그리스 신화의 적. 앞쪽은 뼈를 고치는 도구와 여럿이 나눠 쓰는 자세, 뒤쪽은 적마다 한 묶음(rig 과 동작)이다."""
-import io
 import math
-from PIL import Image, ImageChops, ImageDraw
 from choreo import key
 from skeleton import ang
 
@@ -1258,29 +1256,6 @@ give("hades_p1", rig, attack=stride, curse=seize, hex=shock, cast="hex",
      debuff=sink(dict(A=(-70, .7), T=196, B=(20, .9), cloth=20), dict(K=(0, 0, 20), A=(-40, .55), T=174, B=(140, .5), cloth=-14)))
 
 
-class Borrow:
-    """같은 인물의 다른 그림에서 오려 온 조각. flex 는 image 를 `무기 폴더 / 이름` 으로 여는데, 이 값은 그 자리에서 바로 그림을 건넨다"""
-    def __init__(self, src, size, at, poly, over=(), tone=(1, 1, 1)):
-        self.args = src, size, at, poly, over, tone
-
-    def __rtruediv__(self, folder):
-        src, size, (dx, dy), poly, over, tone = self.args
-        im = Image.open(folder.parent / src).convert("RGBA")
-        for piece, by_ in over:  # 가슴에 드리운 머리카락은 곁의 옷자락을 옮겨 덮는다
-            m = Image.new("L", im.size)
-            ImageDraw.Draw(m).polygon([(x + by_[0], y + by_[1]) for x, y in piece], fill=255)
-            im.paste(ImageChops.offset(im, *by_), (0, 0), m)
-        im = Image.merge("RGBA", [c.point(lambda v, g=g: min(255, round(v * g))) for c, g in zip(im.split(), (*tone, 1))])  # 옮겨 갈 그림의 밝기에 맞춘다
-        m = Image.new("L", im.size)
-        ImageDraw.Draw(m).polygon(poly, fill=255)
-        out = Image.new("RGBA", size)
-        out.paste(im, (dx, dy), ImageChops.multiply(m, im.getchannel("A")))
-        f = io.BytesIO()
-        out.save(f, "PNG")
-        f.seek(0)
-        return f
-
-
 # 마지막 모습: 한 손에 영혼의 구체. 내밀고, 치켜들고, 창으로 두 번 찌른다
 def rig(s):
     pole(s, "A", Rod((27, 6), (28, 50), (31, 92), (34, 150), (37, 207), (42, 280), (46, 330), (52, 400), (58, 470), (63, 530)), (37, 207), 8, 21,
@@ -1293,9 +1268,7 @@ def rig(s):
     chip(s, [(62, 60), (262, 60), (262, 306), (62, 312)])
     s["bones"].insert(0, s["bones"].pop())  # 구체의 빛이 묻은 옷은 버리고 둘레의 어두운 천으로 메운다
     # 구체에 가려 그림에 없는 가슴: 앞 모습의 같은 자리(목과 허리가 겹친다)에서 갑옷과 허리띠를 옮겨 온다
-    chest = Borrow("greek_hades_p1.webp", (330, 593), (-29, -28),
-                   [(128, 176), (150, 172), (212, 172), (236, 182), (240, 215), (240, 250), (240, 262), (240, 350), (122, 350), (124, 325), (124, 235), (122, 200)],
-                   [([(171, 186), (195, 186), (195, 206), (171, 206)], (-24, 0)), ([(138, 206), (152, 206), (152, 230), (138, 230)], (13, 0)), ([(219, 172), (245, 172), (245, 224), (219, 224)], (-26, 0))], (1.2, 1.32, 1.4))
+    chest = "greek_hades_p2_chest.png"  # 앞 모습(p1)의 가슴을 오려 마지막 모습의 밝기에 맞춘 조각
     s["bones"].append(dict(bone("chest", "head", (0, 0), (0, 9), 1, .05, "body"), image=chest, face=False))
     f = by(s)["foreB"]
     f["cut"] += [[(144, 272), (158, 266), (172, 262), (168, 246), (178, 240), (194, 256), (202, 250), (204, 232), (214, 232), (226, 262), (226, 290), (204, 304), (170, 302), (148, 290)]]
