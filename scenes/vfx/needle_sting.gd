@@ -63,6 +63,7 @@ var _base := Vector2.ZERO
 var _tip := Vector2.ZERO
 var _curl: float = 0.3
 
+var tail_shown := true  # 몸이 달려가 제 꼬리로 찌르면 꼬리를 따로 그리지 않고 상처만 남긴다
 var _particles: Array = []
 var _puncture_age: float = -1.0
 var _puncture_pos := Vector2.ZERO
@@ -158,13 +159,14 @@ func _process(delta: float) -> void:
 
 func _draw() -> void:
 	# 각 ghost 자체 age 로 alpha 결정 (오래된 잔상부터 자연 사라짐)
-	for g in _ghosts:
+	for g in _ghosts if tail_shown else []:
 		var age: float = float(g["age"])
 		var life_k: float = age / GHOST_LIFETIME
 		var op: float = (1.0 - life_k) * 0.4
 		if op > 0.01:
 			_draw_tail(g["tip"], g["curl"], op, 0.95)
-	_draw_tail(_tip, _curl, 1.0, 1.0)
+	if tail_shown:
+		_draw_tail(_tip, _curl, 1.0, 1.0)
 	_draw_particles()
 	if _puncture_age >= 0.0:
 		_draw_puncture()

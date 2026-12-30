@@ -453,7 +453,7 @@ func _check_foe_shots(sc: Node) -> void:
 		if id == "greek.charon":
 			_check(absf(far) < 60.0, "배를 탄 적은 자리를 뜨지 않는다 (%.0fpx)" % far)
 		else:
-			_check(left > 0.0 and shown >= left - 0.02, "근접 이펙트는 몸이 출발한 뒤에 보인다 (출발 %.2f초, 이펙트 %.2f초)" % [left, shown])
+			_check(left > 0.0 and shown >= left - 0.02, "근접 이펙트는 몸이 절반 넘게 다가온 뒤에 보인다 (다가옴 %.2f초, 이펙트 %.2f초)" % [left, shown])
 			_check(node.global_position.x + far < hero.global_position.x + 420.0 and absf(node.pixel.global_position.x - node.global_position.x) < 60.0, "가까이 치는 적은 영웅 앞까지 갔다가 돌아온다 (%.0fpx)" % far)
 	node.set_enemy_id("enemy.egyptian.serqet")
 	var sting: Resource = intents.new()
@@ -468,7 +468,18 @@ func _check_foe_shots(sc: Node) -> void:
 		for c in sc.get_children():
 			if tail == null and not c in had and "_base" in c and "_caster" in c:
 				tail = c
-	_check(tail != null and tail._caster.distance_to(node.global_position) < 4.0, "독침 꼬리는 손끝이 아니라 몸에서 자란다")
+	_check(tail != null and tail._caster.distance_to(node.global_position) < 4.0 and tail.tail_shown, "제자리에서 거는 독은 꼬리가 몸에서 뻗는다")
+	await create_timer(1.5).timeout
+	sting.action_type = 0
+	had = sc.get_children()
+	tail = null
+	sc._on_intent_vfx_start(0, sting, "napoleon")
+	for i in 60:
+		await process_frame
+		for c in sc.get_children():
+			if tail == null and not c in had and "_base" in c and "_caster" in c:
+				tail = c
+	_check(tail != null and not tail.tail_shown, "달려가 찌르면 꼬리를 따로 그리지 않는다")
 	await create_timer(1.5).timeout
 	node.set_enemy_id("enemy." + was.replace("greek_", "greek."))
 

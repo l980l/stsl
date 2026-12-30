@@ -28,7 +28,7 @@ var _spot := Vector2.ZERO  # 지금 제자리에서 나가 있는 거리(점)
 var _slide := Vector2.ZERO  # 달려간 채 다음 동작을 시작하면 그 거리를 이만큼 남겨 두고 미끄러져 돌아온다
 var _held: Array = []  # 손에 쥔 이펙트
 var _veiled: Array = []  # 달려들 때까지 숨겨 둔 근접 이펙트
-var _off := false  # 표적으로 달려 나가기 시작했는지
+var _off := false  # 표적까지 절반 넘게 달려왔는지
 var take := 0  # 몇 번째 동작인지
 var _next := ""  # 하던 동작을 마친 뒤 이어서 할 버프·디버프 동작
 
@@ -190,7 +190,7 @@ func _place() -> void:
 		var last: float = go[int(a["hits"][-1])]
 		var then: float = go[mini(_frame + 1, go.size() - 1)]
 		var along := lerpf(go[_frame], then, clampf(1.0 - _left * a["fps"] / minf(a["holds"][_frame], 2.0), 0.0, 1.0))
-		if along > 0.0 and not _off:
+		if along >= last * 0.5 and not _off:
 			_off = true
 			_unveil()
 		at = (_rush * minf(along / last, 1.0) + Vector2(maxf(0.0, along - last), 0.0) - Vector2(go[_frame], 0.0)).round()
@@ -293,8 +293,10 @@ func _move_held() -> void:
 	if not _before_hit():
 		_held.clear()
 
-# 근접 이펙트는 몸이 출발할 때까지 숨긴다. 제자리에서 힘을 모으는 동안 표적 앞에 먼저 뜨지 않게 한다.
+# 근접 이펙트는 몸이 절반 넘게 다가올 때까지 숨긴다. 제자리에서 힘을 모으는 동안 표적 앞에 먼저 뜨지 않게 한다.
 func veil(fx: Node2D) -> void:
+	if _rush != Vector2.ZERO and "tail_shown" in fx:
+		fx.tail_shown = false
 	if _rush != Vector2.ZERO and not _off and _before_hit():
 		fx.visible = false
 		_veiled.append(fx)
