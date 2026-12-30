@@ -60,6 +60,7 @@ const HERO_ACCENT := {
 }
 
 var _all: Array = []
+var _art_before: Array = []  # 열기 전에 이미 읽어 둔 카드 그림
 
 static var _tab: String = "card"   # "card" | "relic" — 세션 내 유지
 
@@ -90,6 +91,7 @@ static var _m_sort: String = "name"
 static var _m_dir: int = 1
 static var _m_group: String = "myth"
 
+const CardFront := preload("res://scenes/card/card_scene_v2.gd")
 const SETTINGS_OVERLAY := preload("res://scenes/ui/settings_overlay.tscn")
 
 var _gray_mat: ShaderMaterial = null
@@ -115,6 +117,7 @@ var _tally_bar: ColorRect
 var _search_edit: LineEdit
 
 func _ready() -> void:
+	_art_before = CardFront.art_paths()
 	layer = 50  # 설정 버튼(9)/설정 오버레이(10) 위
 	var sh := Shader.new()
 	sh.code = _GRAY_SHADER
@@ -129,7 +132,7 @@ func _load_all() -> void:
 	match _tab:
 		"relic":   _all = RelicCatalog.get_all_relics()
 		"monster": _all = MonsterCatalog.get_all_monsters()
-		_:         _all = CardCatalog.get_all_cards()
+		_:         _all = CardCatalog.shown_cards()
 
 # 본문 UI 전체 재생성 (탭 전환/언어 변경 공용) — 설정 오버레이 자식은 보존
 func _rebuild_view() -> void:
@@ -1223,6 +1226,7 @@ func _exit_tree() -> void:
 		WorkerThreadPool.wait_for_task_completion(tid)
 	_thumb_inflight.clear()
 	_free_orphan_cells()
+	CardFront.trim_art(_art_before)
 
 # 셀 프레임 — 크기는 미리 확정(레이아웃·스크롤 정확). 보유/발견 카드 비주얼은
 # 뷰포트에 들어올 때 _realize_cell 로 지연 생성(가상 스크롤). 미발견 카드백은 경량이라 즉시.
@@ -1569,6 +1573,8 @@ func _update_visible_cells() -> void:
 	# 프레임당 realize 수 제한 — 몬스터는 썸네일을 비동기 로딩하므로 realize 자체는 가벼움(높게).
 	# 카드는 CardScene 동기 인스턴스화라 낮게 유지.
 	var budget := 12 if _tab == "monster" else 6
+	var waiting := false
+	var from := Time.get_ticks_usec()
 	for cell in _cell_cache.values():
 		if budget <= 0:
 			break
@@ -1581,10 +1587,32 @@ func _update_visible_cells() -> void:
 		var cy: float = cell.global_position.y - content_top  # 콘텐츠 내 상대 y
 		var ch: float = cell.size.y
 		if (cy + ch) >= top and cy <= bot:
+			if not _art_ready(cell):
+				waiting = true
+				continue
 			_realize_cell(cell)
+			cell.remove_meta("art")  # 카드가 제 그림을 들고 있다
 			budget -= 1
-	if budget <= 0:
+			if Time.get_ticks_usec() - from > 6000:  # 한 프레임을 넘기지 않게
+				budget = 0
+	if budget <= 0 or waiting:
 		_schedule_more_realize()  # 남은 가시 셀은 다음 프레임에 이어서
+
+# 카드 그림은 다른 스레드에서 읽는다. 다 읽은 칸만 카드를 만든다.
+func _art_ready(cell: Control) -> bool:
+	if cell.get_meta("kind", "card") != "card" or cell.has_meta("art"):
+		return true
+	var card: Resource = cell.get_meta("card")
+	var path: String = CardFront._art_path(card)
+	if path == "" or CardFront.has_art(card) or not ResourceLoader.exists(path):
+		return true
+	if not cell.has_meta("art_asked"):
+		cell.set_meta("art_asked", true)
+		ResourceLoader.load_threaded_request(path)
+	if ResourceLoader.load_threaded_get_status(path) == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+		return false
+	cell.set_meta("art", ResourceLoader.load_threaded_get(path))
+	return true
 
 # 점진 realize — 다음 프레임에 _update_visible_cells 재실행 (중복 예약 방지)
 func _schedule_more_realize() -> void:

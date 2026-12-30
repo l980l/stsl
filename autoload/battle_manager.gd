@@ -12,39 +12,94 @@ const Mechanics = preload("res://autoload/enemy_mechanic_system.gd")
 const EliteCounters = preload("res://resources/enemies/elite_counters.gd")
 
 # VFX 임팩트 지연 조회 — 각 VFX 스크립트의 IMPACT_DELAY 상수 참조 (단일 진실)
-const _VFX_LIGHTNING_BEAM = preload("res://scenes/vfx/lightning_beam_gpu.gd")
-const _VFX_ICE_SHARDS     = preload("res://scenes/vfx/ice_shards_gpu.gd")
-const _VFX_FIRE_BLAST     = preload("res://scenes/vfx/fire_blast_gpu.gd")
-const _VFX_POISON_SPLASH  = preload("res://scenes/vfx/poison_splash_gpu.gd")
-const _VFX_ACID_SPRAY     = preload("res://scenes/vfx/acid_spray_gpu.gd")
-const _VFX_NEEDLE_STING   = preload("res://scenes/vfx/needle_sting_gpu.gd")
-const _VFX_BITE_ATTACK    = preload("res://scenes/vfx/bite_attack_gpu.gd")
-const _VFX_CLAW_ATTACK    = preload("res://scenes/vfx/claw_attack_gpu.gd")
-const _VFX_ARROW_SHOT     = preload("res://scenes/vfx/arrow_shot_gpu.gd")
-const _VFX_EXPLOSION_BLAST = preload("res://scenes/vfx/explosion_blast_gpu.gd")
-const _VFX_BLUNT_SMASH    = preload("res://scenes/vfx/blunt_smash_gpu.gd")
-const _VFX_BULLET_SHOT    = preload("res://scenes/vfx/bullet_shot_gpu.gd")
-const _VFX_HOLY_STRIKE    = preload("res://scenes/vfx/holy_strike_gpu.gd")
-const _VFX_HOLY_SLASH     = preload("res://scenes/vfx/holy_slash_gpu.gd")
-const _VFX_HOLY_ARROW     = preload("res://scenes/vfx/holy_arrow_gpu.gd")
-const _VFX_HOLY_FIRE      = preload("res://scenes/vfx/holy_fire_gpu.gd")
-const _VFX_HOLY_BLUNT     = preload("res://scenes/vfx/holy_blunt_gpu.gd")
-const _VFX_DEBUFF_HEX     = preload("res://scenes/vfx/debuff_hex_gpu.gd")
-const _VFX_VULNERABLE     = preload("res://scenes/vfx/vulnerable_debuff_gpu.gd")
-const _VFX_WEAKEN         = preload("res://scenes/vfx/weaken_debuff_gpu.gd")
-const _VFX_CHARM_KISS     = preload("res://scenes/vfx/charm_kiss_gpu.gd")
-const _VFX_INFATUATION    = preload("res://scenes/vfx/infatuation_gpu.gd")
-const _VFX_HOLY_BUFF      = preload("res://scenes/vfx/holy_buff_gpu.gd")
-const _VFX_WARRIOR_BUFF   = preload("res://scenes/vfx/warrior_buff_gpu.gd")
-const _VFX_DEFENSE_BUFF   = preload("res://scenes/vfx/defense_buff.gd")
-const _VFX_HEAL_BLESSING  = preload("res://scenes/vfx/heal_blessing_gpu.gd")
-const _VFX_POWER_UP       = preload("res://scenes/vfx/power_up_gpu.gd")
-const _VFX_SUMMON_CIRCLE  = preload("res://scenes/vfx/summon_circle_gpu.gd")
-const _VFX_TARGET_MARKING = preload("res://scenes/vfx/target_marking_gpu.gd")
-const _VFX_MIMIC          = preload("res://scenes/vfx/mimic_gpu.gd")
-const _VFX_SACRIFICE      = preload("res://scenes/vfx/sacrifice_gpu.gd")
-const _VFX_COUNTER_PREPARE = preload("res://scenes/vfx/counter_prepare.gd")
-const _VFX_STEAL_CARD     = preload("res://scenes/vfx/steal_card_gpu.gd")
+# 이펙트는 전투 화면이 들고 있다. 여기서는 시간표만 읽으므로 처음 쓸 때 불러온다 (시작이 빨라진다).
+static var _vfx_cache: Dictionary = {}
+static func _vfx(path: String) -> GDScript:
+	if not _vfx_cache.has(path):
+		_vfx_cache[path] = load(path)
+	return _vfx_cache[path]
+var _VFX_LIGHTNING_BEAM:
+	get: return _vfx("res://scenes/vfx/lightning_beam_gpu.gd")
+var _VFX_ICE_SHARDS:
+	get: return _vfx("res://scenes/vfx/ice_shards_gpu.gd")
+var _VFX_FIRE_BLAST:
+	get: return _vfx("res://scenes/vfx/fire_blast_gpu.gd")
+var _VFX_POISON_SPLASH:
+	get: return _vfx("res://scenes/vfx/poison_splash_gpu.gd")
+var _VFX_ACID_SPRAY:
+	get: return _vfx("res://scenes/vfx/acid_spray_gpu.gd")
+var _VFX_NEEDLE_STING:
+	get: return _vfx("res://scenes/vfx/needle_sting_gpu.gd")
+var _VFX_BITE_ATTACK:
+	get: return _vfx("res://scenes/vfx/bite_attack_gpu.gd")
+var _VFX_CLAW_ATTACK:
+	get: return _vfx("res://scenes/vfx/claw_attack_gpu.gd")
+var _VFX_ARROW_SHOT:
+	get: return _vfx("res://scenes/vfx/arrow_shot_gpu.gd")
+var _VFX_EXPLOSION_BLAST:
+	get: return _vfx("res://scenes/vfx/explosion_blast_gpu.gd")
+var _VFX_BLUNT_SMASH:
+	get: return _vfx("res://scenes/vfx/blunt_smash_gpu.gd")
+var _VFX_BULLET_SHOT:
+	get: return _vfx("res://scenes/vfx/bullet_shot_gpu.gd")
+var _VFX_HOLY_STRIKE:
+	get: return _vfx("res://scenes/vfx/holy_strike_gpu.gd")
+var _VFX_HOLY_SLASH:
+	get: return _vfx("res://scenes/vfx/holy_slash_gpu.gd")
+var _VFX_HOLY_ARROW:
+	get: return _vfx("res://scenes/vfx/holy_arrow_gpu.gd")
+var _VFX_HOLY_FIRE:
+	get: return _vfx("res://scenes/vfx/holy_fire_gpu.gd")
+var _VFX_HOLY_BLUNT:
+	get: return _vfx("res://scenes/vfx/holy_blunt_gpu.gd")
+var _VFX_DEBUFF_HEX:
+	get: return _vfx("res://scenes/vfx/debuff_hex_gpu.gd")
+var _VFX_VULNERABLE:
+	get: return _vfx("res://scenes/vfx/vulnerable_debuff_gpu.gd")
+var _VFX_WEAKEN:
+	get: return _vfx("res://scenes/vfx/weaken_debuff_gpu.gd")
+var _VFX_CHARM_KISS:
+	get: return _vfx("res://scenes/vfx/charm_kiss_gpu.gd")
+var _VFX_INFATUATION:
+	get: return _vfx("res://scenes/vfx/infatuation_gpu.gd")
+var _VFX_HOLY_BUFF:
+	get: return _vfx("res://scenes/vfx/holy_buff_gpu.gd")
+var _VFX_WARRIOR_BUFF:
+	get: return _vfx("res://scenes/vfx/warrior_buff_gpu.gd")
+var _VFX_DEFENSE_BUFF:
+	get: return _vfx("res://scenes/vfx/defense_buff.gd")
+var _VFX_HEAL_BLESSING:
+	get: return _vfx("res://scenes/vfx/heal_blessing_gpu.gd")
+var _VFX_POWER_UP:
+	get: return _vfx("res://scenes/vfx/power_up_gpu.gd")
+var _VFX_SUMMON_CIRCLE:
+	get: return _vfx("res://scenes/vfx/summon_circle_gpu.gd")
+var _VFX_TARGET_MARKING:
+	get: return _vfx("res://scenes/vfx/target_marking_gpu.gd")
+var _VFX_MIMIC:
+	get: return _vfx("res://scenes/vfx/mimic_gpu.gd")
+var _VFX_SACRIFICE:
+	get: return _vfx("res://scenes/vfx/sacrifice_gpu.gd")
+var _VFX_COUNTER_PREPARE:
+	get: return _vfx("res://scenes/vfx/counter_prepare.gd")
+var _VFX_STEAL_CARD:
+	get: return _vfx("res://scenes/vfx/steal_card_gpu.gd")
+var _VFX_SPEED_BUFF:
+	get: return _vfx("res://scenes/vfx/speed_buff_gpu.gd")
+var _VFX_SLOW_DEBUFF:
+	get: return _vfx("res://scenes/vfx/slow_debuff_gpu.gd")
+var _VFX_MORALE_BOOST:
+	get: return _vfx("res://scenes/vfx/morale_boost_gpu.gd")
+var _VFX_PURGE_STATUS:
+	get: return _vfx("res://scenes/vfx/purge_status_gpu.gd")
+var _VFX_SUMMON_BURST:
+	get: return _vfx("res://scenes/vfx/summon_burst_gpu.gd")
+var _VFX_TAUNT:
+	get: return _vfx("res://scenes/vfx/taunt.gd")
+var _VFX_DISPEL:
+	get: return _vfx("res://scenes/vfx/dispel_gpu.gd")
+var _VFX_FORM_CHANGE:
+	get: return _vfx("res://scenes/vfx/form_change_gpu.gd")
 
 const TOKEN_DMG_PER_STACK: int = 25
 const TOKEN_MAX_STACK: int = 6
@@ -300,9 +355,30 @@ func _vfx_impact_delay_for_status(stype: String) -> float:
 		base = _VFX_INFATUATION.IMPACT_DELAY
 	elif stype == "poison":
 		base = _VFX_POISON_SPLASH.IMPACT_DELAY
+	elif stype in HEX_STATUSES:
+		base = _VFX_DEBUFF_HEX.IMPACT_DELAY
 	elif stype.begins_with("power."):
 		base = _VFX_HOLY_BUFF.IMPACT_DELAY  # holy_buff / warrior_buff 동일 차지
 	return base * _vfx_speed_mul()
+
+# 전용 연출이 없어 저주 빔을 함께 쓰는 상태이상
+const HEX_STATUSES := ["heal_block", "silence", "stun"]
+
+# 몸에 거는 연출이 터지기까지의 시간(초, 속도 설정을 곱하기 전)
+func _look_delay(look: String) -> float:
+	match look:
+		"power":     return _VFX_WARRIOR_BUFF.IMPACT_DELAY
+		"block":     return _VFX_DEFENSE_BUFF.IMPACT_DELAY
+		"heal":      return _VFX_HEAL_BLESSING.IMPACT_DELAY
+		"speed":     return _VFX_SPEED_BUFF.IMPACT_DELAY
+		"slow":      return _VFX_SLOW_DEBUFF.IMPACT_DELAY
+		"morale":    return _VFX_MORALE_BOOST.IMPACT_DELAY
+		"sacrifice": return _VFX_SACRIFICE.IMPACT_DELAY
+		"purge":     return _VFX_PURGE_STATUS.IMPACT_DELAY
+		"summon":    return _VFX_SUMMON_BURST.IMPACT_DELAY
+		"taunt":     return _VFX_TAUNT.IMPACT_DELAY
+		"mark":      return _VFX_TARGET_MARKING.IMPACT_DELAY
+	return 0.0
 
 # 적 인텐트 차지 시간
 func _intent_vfx_impact_delay(intent: Resource) -> float:
@@ -311,9 +387,14 @@ func _intent_vfx_impact_delay(intent: Resource) -> float:
 			return _vfx_impact_delay_for_damage_type(intent.vfx_type())
 		IntentRes.ActionType.BUFF:
 			# 적 자기 강화 — block(defense_buff) / power.*(warrior_buff)
-			var base: float = _VFX_DEFENSE_BUFF.IMPACT_DELAY if intent.status_type == "block" else _VFX_WARRIOR_BUFF.IMPACT_DELAY
-			return base * _vfx_speed_mul()
+			return _look_delay({"block": "block", "speed_bonus": "speed"}.get(intent.status_type, "power")) * _vfx_speed_mul()
 		IntentRes.ActionType.DEBUFF:
+			if intent.status_type in ["speed_penalty", "taunt"]:
+				return _look_delay("slow" if intent.status_type == "speed_penalty" else "taunt") * _vfx_speed_mul()
+			# 침처럼 공격 연출로 거는 상태이상은 그 공격이 닿을 때
+			var hit := _vfx_impact_delay_for_damage_type(intent.damage_type)
+			if hit > 0.0:
+				return hit
 			return _vfx_impact_delay_for_status(intent.status_type)
 		IntentRes.ActionType.CHARGE_UP:
 			return _VFX_POWER_UP.IMPACT_DELAY * _vfx_speed_mul()
@@ -340,79 +421,260 @@ func _intent_vfx_impact_delay(intent: Resource) -> float:
 			var v: String = intent.status_type
 			if v == "" or v == "weak" or v == "remove_card":
 				return _VFX_STEAL_CARD.IMPACT_DELAY * _vfx_speed_mul()
-			return 0.0
+			var look := special_look(v)
+			return (_VFX_DEBUFF_HEX.IMPACT_DELAY if look == "hex" else _look_delay(look)) * _vfx_speed_mul()
+		IntentRes.ActionType.DISPEL:
+			return _VFX_DISPEL.IMPACT_DELAY * _vfx_speed_mul()
+		IntentRes.ActionType.FORM_SWITCH:
+			return _VFX_FORM_CHANGE.IMPACT_DELAY * _vfx_speed_mul()
 		_:
 			return 0.0
 
-# 영웅 카드 차지 시간 — 첫 effect 기준
-# damage_type 이 명시된 effect 는 모두 ATTACK 처리 (CONDITIONAL_DMG, DAMAGE_PER_*, SACRIFICE_PAYOFF 등)
-# 단일 effect 의 VFX impact delay (해당 VFX screen_effect 시점 근사). 0 = 전용 VFX 없음.
-func _effect_vfx_impact_delay(effect: Resource, target_enemy_index: int = -1) -> float:
-	if effect.damage_type != "":
-		return _vfx_impact_delay_for_damage_type(effect.vfx_type())
-	match effect.effect_type:
-		EffectRes.EffectType.APPLY_STATUS:
-			return _vfx_impact_delay_for_status(effect.status_type)
-		EffectRes.EffectType.CHARM:
-			# CHARM effect_type — enthrall 발동 예정이면 infatuation 빔(긴 차지) 딜레이로 동기
-			if target_enemy_index >= 0 and will_enthrall_enemy(target_enemy_index, effect.value):
-				return _VFX_INFATUATION.IMPACT_DELAY * _vfx_speed_mul()
-			return _VFX_CHARM_KISS.IMPACT_DELAY * _vfx_speed_mul()
-		EffectRes.EffectType.HEAL, EffectRes.EffectType.HEAL_ALL, EffectRes.EffectType.HEAL_PER_DEAD_ALLY:
-			return _VFX_HEAL_BLESSING.IMPACT_DELAY * _vfx_speed_mul()
-		EffectRes.EffectType.BLOCK, EffectRes.EffectType.BLOCK_ALL, EffectRes.EffectType.FORMATION_BLOCK, EffectRes.EffectType.COUNTER_BLOCK, EffectRes.EffectType.BLOCK_PER_CARDS_PLAYED, EffectRes.EffectType.MORALE_TO_BLOCK:
-			return _VFX_DEFENSE_BUFF.IMPACT_DELAY * _vfx_speed_mul()
-	return 0.0
-
-# 효과가 속한 VFX 그룹 키 — battle_scene._on_card_vfx_start 의 dedup 그룹과 일치.
-# 같은 그룹의 여러 효과는 VFX 1개를 공유(첫 효과가 spawn, 나머지는 흡수) → 같은 impact 시점에 적용.
-func _effect_vfx_group(effect: Resource) -> String:
-	if effect.damage_type != "":
-		return "attack"
-	match effect.effect_type:
-		EffectRes.EffectType.APPLY_STATUS:
-			if effect.status_type.begins_with("power.") or effect.target == "SELF":
-				return "buff"
-			return "debuff"  # 적 디버프 + taunt (battle_scene did_debuff 그룹)
-		EffectRes.EffectType.CHARM, EffectRes.EffectType.DEBUFF_SPEED:
-			return "debuff"
-		EffectRes.EffectType.MARK_ENEMY:
+# 카드 빼앗기 말고 다른 SPECIAL 의 연출. hex = 영웅 모두에게 거는 저주, mark = 노린 영웅, 나머지는 자기 몸
+func special_look(variant: String) -> String:
+	if variant.begins_with("cleanse_"):
+		return "purge"
+	match variant.get_slice(":", 1) + ":" + variant.get_slice(":", 2):
+		"riddle:", "hero_weakness:inflict":
+			return "hex"
+		"hero_weakness:shift":
+			return "power"
+		"doom:":
 			return "mark"
-		EffectRes.EffectType.HEAL, EffectRes.EffectType.HEAL_ALL, EffectRes.EffectType.HEAL_PER_DEAD_ALLY, EffectRes.EffectType.BLOCK, EffectRes.EffectType.BLOCK_ALL, EffectRes.EffectType.FORMATION_BLOCK, EffectRes.EffectType.COUNTER_BLOCK, EffectRes.EffectType.BLOCK_PER_CARDS_PLAYED, EffectRes.EffectType.MORALE_TO_BLOCK, EffectRes.EffectType.SUMMON_TOKEN, EffectRes.EffectType.PURGE_STATUS:
-			return "self_aoe"
-		EffectRes.EffectType.BUFF_SPEED, EffectRes.EffectType.SACRIFICE_HP, EffectRes.EffectType.GAIN_MORALE:
-			return "buff"
-	return "none"  # 전용 VFX 없음 (DRAW/ENERGY 등) — 첫 스테이지에서 적용
+	return ""
 
-# 이 효과의 결과 폰트(데미지/상태)가 표시돼야 할 VFX impact delay.
-# 효과가 속한 VFX 그룹의 '첫 효과' delay 를 반환 (그룹 내 효과는 VFX 1개 공유 → 같은 시점에 표시).
-# ATTACK 빔은 디버프 rider(weak/vulnerable/charm 등)를 흡수 → 데미지와 같은 시점
-# (battle_scene 이 attack 발동 시 did_debuff=true 로 디버프 빔을 따로 안 띄움). 단, BLOCK/buff/heal
-# 등 별도 VFX 그룹은 자기 impact 시점에 따로 표시.
-func _effect_stage_delay(card: Resource, effect: Resource, target_enemy_index: int = -1) -> float:
-	var g := _effect_vfx_group(effect)
-	if _card_has_damage(card) and (g == "attack" or g == "debuff"):
-		for e in card.effects:
-			if e.damage_type != "":
-				return _vfx_impact_delay_for_damage_type(e.vfx_type())
+# ── 카드 연출 순서표 ──
+# 화면(battle_scene)이 띄우는 것과 효과가 들어가는 시각이 모두 card_vfx_steps 하나에서 나온다.
+# 규칙 효과의 연출: rule_id → [묶음, 연출, 누구에게(self/ally/heroes/others/target/enemies)]
+const RULE_LOOKS := {
+	"ally_attack_discount": ["ally", "power", "ally"],
+	"ally_next_card_free": ["ally", "power", "ally"],
+	"allies_next_turn_energy": ["ally", "power", "others"],
+	"heal_ally_if_owner_hp_below": ["heal", "heal", "ally"],
+	"heal_if_enemy_debuff": ["heal", "heal", "self"],
+	"overflow_heal": ["heal", "heal", "ally"],
+	"block_to_heal": ["heal", "heal", "ally"],
+	"block_transfer": ["block", "block", "ally"],
+	"block_ally_if_owner_survives": ["block", "block", "ally"],
+	"block_if_target_survives": ["block", "block", "self"],
+	"block_per_prior_card": ["block", "block", "self"],
+	"formation_block": ["block", "block", "self"],
+	"discard_up_to_one_for_block": ["block", "block", "self"],
+	"charm_to_block": ["block", "block", "self"],
+	"formation_drill": ["block", "block", "heroes"],
+	"team_block_consume_morale": ["block", "block", "heroes"],
+	"sacrifice_bank_team_block": ["block", "block", "heroes"],
+	"morale_if_survives": ["buff", "morale", "self"],
+	"marked_scout": ["mark", "mark", "target"],
+	"purge_to_poison": ["debuff", "poison", "enemies"],
+	"poison_by_debuff": ["debuff", "poison", "enemies"],
+	"poison_existing_all_bonus": ["debuff", "poison", "enemies"],
+	"extend_enemy_debuffs": ["debuff", "weak", "enemies"],
+}
+# 패·기력·비용만 바꾸는 규칙. 몸에 걸리는 것이 없으니 연출을 기다리지 않고 바로 들어간다.
+const _HAND_RULES := ["add_card_to_hand", "target_low_hp_draw", "discard_for_draw", "bank_draw", "combo_energy_once", "third_card_draw_once", "hand_empty_energy_once", "next_cards_cost_reduction", "next_attack_cost_reduction", "guard_attack_discount", "weak_enemy_draw", "morale_attack_discount",
+	# 바로 이어 내는 카드가 쓰는 장부. 연출을 기다리면 다음 카드가 놓친다.
+	"next_attack_first_hit_bonus", "duel_preparation", "cleanse_self_weak_vulnerable_if_hand_empty", "raise_token_cap"]
+# 맞은 적이 살아남았는지는 공격이 닿은 순간에 정해진다. 연출을 기다리는 사이 다른 카드가 처치해도 그대로 준다.
+const _SURVIVE_RULES := ["block_if_target_survives", "morale_if_survives"]
+var _lived_at_hit := false
+
+# 효과 하나의 연출 {"group", "look", "units"} — 없으면 빈 사전. 같은 묶음은 한 번만 뜬다.
+func _effect_look(card: Resource, e: Resource, target_enemy_index: int, target_hero_id: String) -> Dictionary:
+	var owner: String = card.owner_id
+	var ally: String = target_hero_id if target_hero_id != "" else owner
+	var foe: Array = ["enemy_%d" % target_enemy_index]
+	if e.damage_type != "":
+		var hit: Array = foe
+		if e.target == "ALL":
+			hit = _units_of("enemies", owner)
+		elif e.effect_type == EffectRes.EffectType.MULTI_HIT_RANDOM:
+			hit = []
+			for i: int in vfx_picks:
+				if not "enemy_%d" % i in hit:
+					hit.append("enemy_%d" % i)
+		return {"group": "attack", "look": "hit", "units": hit}
+	# 지금 상태로는 회복·방어가 생기지 않는 규칙은 그 연출을 띄우지 않는다
+	match e.rule_id:
+		"heal_if_enemy_debuff":
+			if target_enemy_index < 0 or target_enemy_index >= _enemy_status.size() or int(_enemy_status[target_enemy_index].get(e.rule_params.status, 0)) <= 0:
+				return {}
+		"block_to_heal":
+			if int(_hero_block.get(ally, 0)) <= 0:
+				return {"group": "buff", "look": "power", "units": [owner]}
+		"block_per_prior_card":
+			if deck_mgr == null or deck_mgr.get_cards_played_this_turn(owner) <= 1:
+				return {"group": "buff", "look": "power", "units": [owner]}
+	if RULE_LOOKS.has(e.rule_id):
+		var r: Array = RULE_LOOKS[e.rule_id]
+		return {"group": r[0], "look": r[1], "units": [ally] if r[2] == "ally" else foe if r[2] == "target" else _units_of(r[2], owner)}
+	match e.rule_id:
+		"resource_to_block":
+			return {"group": "block", "look": "block", "units": _units_of("heroes" if e.target == "ALL" else "self", owner)}
+		"curse_weave":
+			var cursed: bool = target_enemy_index >= 0 and target_enemy_index < _enemy_status.size() and _enemy_status[target_enemy_index].get("vulnerable", 0) > 0
+			return {"group": "debuff", "look": "weak" if cursed else "vulnerable", "units": foe}
+		"revive_or_heal":
+			if team_mgr != null and team_mgr.get_living_heroes().size() == team_mgr.heroes.size():
+				return {"group": "heal", "look": "heal", "units": [ally]}
+		"duel_counts_solo":
+			return {}
+		"poison_seed_spread":
+			if target_enemy_index >= 0 and target_enemy_index < _enemy_status.size() and int(_enemy_status[target_enemy_index].get("poison_dmg", 0)) > 0:
+				return {"group": "debuff", "look": "poison", "units": _units_of("enemies", owner).filter(func(u: String) -> bool: return u != foe[0])}
+			return {"group": "debuff", "look": "poison", "units": foe}
+		"recruit_or_draw":
+			if int(_hero_status.get(owner, {}).get("tokens", 0)) < TOKEN_MAX_STACK:
+				return {"group": "summon", "look": "summon", "units": [owner]}
+	match e.effect_type:
+		EffectRes.EffectType.APPLY_STATUS:
+			if e.status_type.begins_with("power.") or e.target == "SELF":
+				return {"group": "buff", "look": "power", "units": [owner]}
+			if e.status_type == "duel_lock":
+				return {"group": "mark", "look": "mark", "units": foe}
+			if e.status_type in ["weak", "vulnerable", "charm", "enthrall", "poison", "taunt"]:
+				return {"group": "debuff", "look": e.status_type, "units": _units_of("enemies", owner) if e.target == "ALL" else foe}
+		EffectRes.EffectType.CHARM:
+			return {"group": "debuff", "look": "charm", "units": _units_of("enemies", owner) if e.target == "ALL" else foe}
+		EffectRes.EffectType.DEBUFF_SPEED:
+			return {"group": "debuff", "look": "slow", "units": _units_of("enemies", owner) if e.target == "ALL" else foe}
+		EffectRes.EffectType.MARK_ENEMY:
+			return {"group": "mark", "look": "mark", "units": foe}
+		EffectRes.EffectType.HEAL:
+			return {"group": "heal", "look": "heal", "units": [_heal_target(e, owner, target_hero_id)]}
+		EffectRes.EffectType.HEAL_ALL:
+			return {"group": "heal", "look": "heal", "units": _units_of("heroes", owner)}
+		EffectRes.EffectType.HEAL_PER_DEAD_ALLY:
+			if team_mgr != null and team_mgr.get_living_heroes().size() < team_mgr.heroes.size():
+				return {"group": "heal", "look": "heal", "units": _units_of("heroes" if e.target == "ALL" else "self", owner)}
+		EffectRes.EffectType.BLOCK:
+			return {"group": "block", "look": "block", "units": [ally if e.target == "ALLY" else owner]}
+		EffectRes.EffectType.FORMATION_BLOCK, EffectRes.EffectType.BLOCK_PER_CARDS_PLAYED:
+			return {"group": "block", "look": "block", "units": [owner]}
+		EffectRes.EffectType.MORALE_TO_BLOCK:
+			if _hero_status.get(owner, {}).get("morale", 0) > 0 or _card_gives_morale(card):
+				return {"group": "block", "look": "block", "units": [owner]}
+		EffectRes.EffectType.BLOCK_ALL, EffectRes.EffectType.CONSUME_TEAM_MORALE:
+			return {"group": "block", "look": "block", "units": _units_of("heroes", owner)}
+		EffectRes.EffectType.SUMMON_TOKEN:
+			var cap := get_token_cap(owner)
+			for other: Resource in card.effects:  # 이 카드가 먼저 늘리는 상한
+				if other.rule_id == "raise_token_cap":
+					cap = maxi(cap, int(other.rule_params.cap))
+			if int(_hero_status.get(owner, {}).get("tokens", 0)) < cap:
+				return {"group": "summon", "look": "summon", "units": [owner]}
+		EffectRes.EffectType.PURGE_STATUS:
+			return {"group": "purge", "look": "purge", "units": _units_of("heroes" if e.target in ["ALL", "ALL_ALLIES"] else "self", owner)}
+		EffectRes.EffectType.BUFF_SPEED:
+			return {"group": "buff", "look": "speed", "units": _units_of("heroes", owner) if e.target == "ALL_ALLIES" else [ally if e.target == "ALLY" else owner]}
+		EffectRes.EffectType.SACRIFICE_HP:
+			return {"group": "buff", "look": "sacrifice", "units": [owner]}
+		EffectRes.EffectType.GAIN_MORALE:
+			return {"group": "buff", "look": "morale", "units": [owner]}
+	return {}
+
+func _card_gives_morale(card: Resource) -> bool:
+	return card.effects.any(func(e: Resource) -> bool: return e.effect_type == EffectRes.EffectType.GAIN_MORALE)
+
+func _units_of(who: String, owner: String) -> Array:
+	if who == "self" or team_mgr == null:
+		return [owner]
+	if who == "enemies":
+		return range(_enemies.size()).filter(func(i: int) -> bool: return _enemy_alive[i]).map(func(i: int) -> String: return "enemy_%d" % i)
+	var ids: Array = team_mgr.get_living_heroes().map(func(h: Resource) -> String: return h.hero_id)
+	if who == "others":
+		ids.erase(owner)
+	return ids
+
+# HEAL 이 회복시킬 영웅
+func _heal_target(effect: Resource, owner: String, target_hero_id: String) -> String:
+	if effect.target != "LOWEST_HP":
+		return target_hero_id if effect.target != "SELF" and target_hero_id != "" else owner
+	var min_ratio: float = 2.0
+	var heal_id := owner
+	for hero in team_mgr.get_living_heroes():
+		var ratio: float = float(team_mgr.get_current_hp(hero.hero_id)) / float(max(1, hero.max_hp))
+		if ratio < min_ratio:
+			min_ratio = ratio
+			heal_id = hero.hero_id
+	return heal_id
+
+# 연출이 뜬 뒤 터지기까지의 시간(초, 속도 설정을 곱하기 전)
+func _step_delay(e: Resource, look: String, target_enemy_index: int) -> float:
+	var mul := _vfx_speed_mul()
+	if mul <= 0.0:
 		return 0.0
-	for e in card.effects:
-		if _effect_vfx_group(e) == g:
-			return _effect_vfx_impact_delay(e, target_enemy_index)
-	return _effect_vfx_impact_delay(effect, target_enemy_index)
+	if look == "hit":
+		return _vfx_impact_delay_for_damage_type(e.vfx_type()) / mul
+	# 반하게 될 적에게는 매혹 빔(긴 차지)이 간다
+	if look == "charm" and e.effect_type == EffectRes.EffectType.CHARM:
+		var foes: Array = range(_enemies.size()) if e.target == "ALL" else [target_enemy_index]
+		if foes.any(func(i: int) -> bool: return will_enthrall_enemy(i, e.value)):
+			look = "enthrall"
+	var body := _look_delay(look)
+	return body if body > 0.0 else _vfx_impact_delay_for_status(look) / mul
+
+# 이 카드가 차례로 띄우는 연출. [{"group", "look", "units", "effect", "start": 뜨는 시각, "at": 터지는 시각}]
+# 효과는 적힌 순서대로 들어가므로, 뒤에 적힌 연출이 앞의 것보다 먼저 터지지 않게 늦춰 띄운다.
+func card_vfx_steps(card: Resource, target_enemy_index: int = -1, target_hero_id: String = "") -> Array:
+	var steps: Array = []
+	var groups := {}
+	var last := 0.0
+	for e: Resource in card.effects:
+		if e.condition != "" and e.damage_type == "" and not _evaluate_condition(e.condition, card):
+			continue
+		var step := _effect_look(card, e, target_enemy_index, target_hero_id)
+		if step.is_empty() or groups.has(step["group"]):
+			continue
+		# 공격에 딸린 저주는 공격이 닿을 때 함께 걸린다. 공격이 가지 않는 적에게만 따로 띄운다.
+		var beside: bool = step["group"] == "debuff" and groups.has("attack")
+		if beside:
+			step["units"] = step["units"].filter(func(u: String) -> bool: return not u in groups["attack"])
+			if step["units"].is_empty():
+				continue
+		groups[step["group"]] = step["units"]
+		var delay := _step_delay(e, step["look"], target_enemy_index)
+		step["effect"] = e
+		if e.rule_id in _SURVIVE_RULES:
+			step["foe"] = target_enemy_index
+		step["start"] = 0.0 if steps.is_empty() else maxf(0.0 if beside else steps.size() * VFX_STEP_DELAY, last - delay)
+		step["at"] = step["start"] + delay
+		last = step["at"]
+		steps.append(step)
+	return steps
+
+# 효과가 속한 연출 묶음 ("none" = 연출 없음)
+func _effect_vfx_group(effect: Resource, card: Resource = null) -> String:
+	if card == null:
+		card = CardRes.new()
+		card.effects.append(effect)
+	return _effect_look(card, effect, 0, "").get("group", "none")
+
+# 이 효과가 들어갈 연출. 없으면 빈 사전
+func _step_of(steps: Array, card: Resource, effect: Resource, target_enemy_index: int, target_hero_id: String) -> Dictionary:
+	if effect.rule_id in _HAND_RULES and effect.damage_type == "":
+		return {}
+	var group: String = _effect_look(card, effect, target_enemy_index, target_hero_id).get("group", "")
+	for want: String in [group, "attack"] if group == "debuff" else [group]:
+		for step: Dictionary in steps:
+			if step["group"] == want:
+				return step
+	return {}
 
 # 한 카드에 연출이 여럿이면 화면은 0.25초 간격으로 차례로 띄운다. 이 효과의 연출이 뜨기까지의 시간.
 const VFX_STEP_DELAY := 0.25
 # 무기가 닿는 순간에 맞추려고 화면이 이펙트를 늦춘 시간(초). battle_scene 이 *_vfx_charge_start 를 받는 즉시 적는다.
 var motion_wait := 0.0
+# 지금 내는 카드의 연출 순서표와, 무작위 연타가 맞힐 적 번호. card_vfx_charge_start 를 보내기 직전에 정한다.
+var vfx_steps: Array = []
+var vfx_picks: Array = []
 
 # 카드를 낸 뒤 동작이 맞출 이펙트가 닿기까지의 시간. 공격이 있으면 공격, 다음은 날아가는 저주, 없으면 처음 뜨는 이펙트.
-func card_impact_delay(card: Resource, target_enemy_index: int = -1) -> float:
-	var shown: Array = card.effects.filter(func(e: Resource) -> bool: return _effect_vfx_group(e) != "none")
-	var hits: Array = shown.filter(func(e: Resource) -> bool: return e.damage_type != "")
-	var thrown: Array = shown.filter(func(e: Resource) -> bool: return e.thrown() != "")
-	for e in hits + thrown + shown:
-		return _effect_stage_delay(card, e, target_enemy_index) + _effect_stage_start(card, e) * _vfx_speed_mul()
+func card_impact_delay(steps: Array) -> float:
+	var hits: Array = steps.filter(func(s: Dictionary) -> bool: return s["look"] == "hit")
+	var thrown: Array = steps.filter(func(s: Dictionary) -> bool: return s["look"] in ["weak", "vulnerable", "poison", "enthrall", "charm", "mark"])
+	for s: Dictionary in hits + thrown + steps:
+		return s["at"] * _vfx_speed_mul()
 	return 0.0
 
 func intent_impact_delay(intent: Resource) -> float:
@@ -431,30 +693,6 @@ func is_heavy_intent(enemy_index: int, intent: Resource) -> bool:
 				low = mini(low, it.value)
 				high = maxi(high, it.value)
 	return intent.value >= high and high >= low * 1.4
-
-func _effect_stage_start(card: Resource, effect: Resource) -> float:
-	var groups := _shown_vfx_groups(card)
-	var mine := _effect_vfx_group(effect)
-	if mine == "debuff" and _card_has_damage(card):
-		mine = "attack"
-	return maxi(0, groups.find(mine)) * VFX_STEP_DELAY
-
-# 화면에 실제로 뜨는 연출 그룹을 뜨는 순서대로 — battle_scene._on_card_vfx_start 와 맞춘다.
-func _shown_vfx_groups(card: Resource) -> Array[String]:
-	var groups: Array[String] = []
-	for e in card.effects:
-		var g := _effect_vfx_group(e)
-		if g == "none" or groups.has(g) or (g == "debuff" and groups.has("attack")):
-			continue
-		if e.damage_type == "":
-			match e.effect_type:
-				EffectRes.EffectType.APPLY_STATUS:
-					if g == "debuff" and not e.status_type in ["weak", "vulnerable", "charm", "enthrall", "poison", "taunt"]:
-						continue
-				EffectRes.EffectType.HEAL_PER_DEAD_ALLY, EffectRes.EffectType.BLOCK_ALL, EffectRes.EffectType.FORMATION_BLOCK, EffectRes.EffectType.COUNTER_BLOCK, EffectRes.EffectType.BLOCK_PER_CARDS_PLAYED, EffectRes.EffectType.MORALE_TO_BLOCK:
-					continue
-		groups.append(g)
-	return groups
 
 # 차지 중 카드의 예측 데미지 — UI 가 사망 예정 적을 즉시 dim/비활성화 + 추가 ATTACK 거부
 signal pending_damage_changed(enemy_index: int)
@@ -1796,7 +2034,7 @@ func _apply_revision_effect(card: Resource, effect: Resource, target: int, ally:
 				if not _in_echo_replay and team_mgr.is_alive(hid):
 					_trigger_damage_rhythm(card, effect, target)
 		"morale_if_survives":
-			if target_alive:
+			if target_alive or _lived_at_hit:
 				_apply_status_to_hero(hid, "morale", p.amount)
 				morale_changed.emit(hid, _hero_status[hid].morale)
 		"resource_to_block":
@@ -2113,7 +2351,7 @@ func _apply_revision_effect(card: Resource, effect: Resource, target: int, ally:
 			_gain_block(hid, p.amount)
 			_trigger_discard_pick(0, 0, hid, true)
 		"block_if_target_survives":
-			if target_alive:
+			if target_alive or _lived_at_hit:
 				_gain_block(hid, p.amount)
 		"hand_empty_energy_once":
 			if deck_mgr and deck_mgr.get_hand(hid).is_empty() and _use_turn_effect(hid, "empty_hand_energy"):
@@ -2406,6 +2644,16 @@ func get_enemy_counter(enemy_index: int) -> Dictionary:
 		"tooltip_key": trigger.get("tooltip_key", ""),
 	}
 
+# 무작위 연타가 맞힐 적을 미리 고른다 — 연출이 실제로 맞을 적에게 가도록. 그 사이에 쓰러진 적은 맞힐 때 다시 고른다.
+func _roll_random_hits(card: Resource) -> Array:
+	var out: Array = []
+	for e: Resource in card.effects:
+		if e.effect_type == EffectRes.EffectType.MULTI_HIT_RANDOM and out.is_empty():
+			var living: Array = range(_enemies.size()).filter(func(i: int) -> bool: return _enemy_alive[i])
+			for _h in range(e.hit_count if not living.is_empty() else 0):
+				out.append(living[randi() % living.size()])
+	return out
+
 func _apply_card_effects(card: Resource, target_enemy_index: int, target_hero_id: String = "") -> void:
 	# 카드 소유 영웅이 사망 상태면 효과 없음
 	if team_mgr and not team_mgr.is_alive(card.owner_id):
@@ -2425,6 +2673,10 @@ func _apply_card_effects(card: Resource, target_enemy_index: int, target_hero_id
 	var ping_power: Dictionary = _active_powers.get("power.card_play_ping:" + card.owner_id, {})
 	# VFX 차지 시작 — battle_scene 이 받아 owner→target VFX 재생
 	motion_wait = 0.0
+	vfx_picks = _roll_random_hits(card)
+	var _picks := vfx_picks
+	var _steps := card_vfx_steps(card, target_enemy_index, target_hero_id)
+	vfx_steps = _steps
 	card_vfx_charge_start.emit(card, target_enemy_index, target_hero_id)
 	var _wait := motion_wait
 	# 차지 중 카드의 예측 데미지 즉시 누적 — 다음 카드 입력 시 사망 예정 적 차단/UI 갱신
@@ -2437,19 +2689,19 @@ func _apply_card_effects(card: Resource, target_enemy_index: int, target_hero_id
 	# 테스트 환경(_vfx_speed_mul()==0)에서는 모든 delay 0 → 대기 없이 즉시 일괄 적용.
 	# 화면의 연출은 속도 설정과 상관없이 같은 빠르기로 뜬다. 그래서 설정을 곱하지 않은 시간으로 기다린다.
 	var _mul := _vfx_speed_mul()
-	var _several := _shown_vfx_groups(card).size() > 1
+	var _several := _steps.size() > 1
 	var _clock: SceneTreeTimer = get_tree().create_timer(60.0) if _mul > 0.0 else null
 	var _ordered: Array = []
 	for _oi in range(card.effects.size()):
-		var _sd: float = _effect_stage_delay(card, card.effects[_oi], target_enemy_index)
-		if _sd > 0.0:
-			_sd = _sd / _mul + _effect_stage_start(card, card.effects[_oi]) + _wait
-			_ordered.append([_sd, _oi, card.effects[_oi], true])
-			continue
+		var _step := _step_of(_steps, card, card.effects[_oi], target_enemy_index, target_hero_id) if _mul > 0.0 else {}
 		# 베기처럼 이펙트가 따로 없는 공격은 무기가 닿는 순간까지만 기다린다
-		if _wait > 0.0 and _effect_vfx_group(card.effects[_oi]) != "none":
-			_sd = _wait
-		_ordered.append([_sd, _oi, card.effects[_oi], false])
+		var _sd: float = _step["at"] + _wait if not _step.is_empty() else 0.0
+		var _entry := [_sd, _oi, card.effects[_oi], not _step.is_empty() and _step["at"] > _step["start"]]
+		# 다음 공격 강화는 방어 연출을 기다리지 않는다. 바로 이어 낸 공격이 쓸 수 있어야 한다.
+		if card.card_type != CardRes.CardType.ATTACK and card.effects[_oi].rule_id in ["next_attack_first_hit_bonus", "duel_preparation"]:
+			_ordered.push_front(_entry)
+		else:
+			_ordered.append(_entry)
 	# Effects resolve in authored order; VFX timing must not reorder sacrifice/payoff.
 	_kills_this_card = 0
 	_enthralls_this_card = 0
@@ -2481,7 +2733,7 @@ func _apply_card_effects(card: Resource, target_enemy_index: int, target_hero_id
 			break
 		var _stage_d: float = _op[0]
 		var effect = _op[2]
-		if _stage_d > _stage_elapsed:
+		if _stage_d > _stage_elapsed + 0.02:
 			# 이 효과 VFX 그룹의 impact 까지 대기 (다음 vfx_impact_resolved 신호 = 이 그룹 빔).
 			_mech_source_hint = _prev_hint
 			_mech_card_ctx = _prev_card
@@ -2489,6 +2741,7 @@ func _apply_card_effects(card: Resource, target_enemy_index: int, target_hero_id
 			var _own_kills: int = _kills_this_card
 			var _own_enthralls: int = _enthralls_this_card
 			var _left: float = _stage_d - (60.0 - _clock.time_left)
+			var _lived: bool = effect.rule_id in _SURVIVE_RULES and target_enemy_index >= 0 and target_enemy_index < _enemy_alive.size() and _enemy_alive[target_enemy_index]
 			if _left > 0.0:
 				# 연출이 여럿이면 제 차례보다 이른 신호는 다른 연출의 것이다. 무기가 아직 닿지 않았을 때의 신호도 그렇다.
 				if _op[3]:
@@ -2514,6 +2767,7 @@ func _apply_card_effects(card: Resource, target_enemy_index: int, target_hero_id
 			_thorns_attacker = _own_thorns
 			_kills_this_card = _own_kills
 			_enthralls_this_card = _own_enthralls
+			_lived_at_hit = _lived
 		# 첫 실제 적용 직전 1회 pending(예측 데미지) 차감 → 실제 데미지 시그널이 hp 갱신
 		if not _pending_cleared:
 			for _ei in _pending_estimate:
@@ -2524,6 +2778,7 @@ func _apply_card_effects(card: Resource, target_enemy_index: int, target_hero_id
 			continue
 		if effect.rule_id != "":
 			_apply_revision_effect(card, effect, target_enemy_index, target_hero_id, next_hit_bonus if first_damage_effect else 0)
+			_lived_at_hit = false
 			if effect.effect_type == EffectRes.EffectType.DAMAGE:
 				first_damage_effect = false
 			continue
@@ -2638,17 +2893,7 @@ func _apply_card_effects(card: Resource, target_enemy_index: int, target_hero_id
 					deck_mgr.add_energy_h(card.owner_id, effect.value)
 			EffectRes.EffectType.HEAL:
 				if team_mgr:
-					var heal_id: String
-					if effect.target == "LOWEST_HP":
-						var min_ratio: float = 2.0
-						heal_id = card.owner_id
-						for hero in team_mgr.get_living_heroes():
-							var ratio: float = float(team_mgr.get_current_hp(hero.hero_id)) / float(max(1, hero.max_hp))
-							if ratio < min_ratio:
-								min_ratio = ratio
-								heal_id = hero.hero_id
-					else:
-						heal_id = target_hero_id if effect.target != "SELF" and target_hero_id != "" else card.owner_id
+					var heal_id := _heal_target(effect, card.owner_id, target_hero_id)
 					_heal_hero_safe(heal_id, effect.value)
 					# 성녀의 방패 (잔다르크×이순신): 잔다르크 힐 시 대상 방어구 +40
 					if card.owner_id == "joan_of_arc" and team_mgr.is_alive("yi_sun_sin"):
@@ -2718,7 +2963,6 @@ func _apply_card_effects(card: Resource, target_enemy_index: int, target_hero_id
 						if team_mgr.is_alive(hero.hero_id):
 							_hero_block[hero.hero_id] = _hero_block.get(hero.hero_id, 0) + effect.value
 							hero_block_gained.emit(hero.hero_id, effect.value)
-							hero_block_vfx.emit(hero.hero_id)
 			EffectRes.EffectType.HEAL_ALL:
 				if team_mgr:
 					var heal_amt: int = effect.value
@@ -2983,7 +3227,6 @@ func _apply_card_effects(card: Resource, target_enemy_index: int, target_hero_id
 							if team_mgr.is_alive(h2.hero_id):
 								_hero_block[h2.hero_id] = _hero_block.get(h2.hero_id, 0) + _ctm_block
 								hero_block_gained.emit(h2.hero_id, _ctm_block)
-								hero_block_vfx.emit(h2.hero_id)
 			EffectRes.EffectType.HEAL_PER_DEAD_ALLY:
 				if team_mgr:
 					var dead_count: int = 0
@@ -3058,7 +3301,7 @@ func _apply_card_effects(card: Resource, target_enemy_index: int, target_hero_id
 				for _h in range(effect.hit_count):
 					if _mhr_living.is_empty():
 						break
-					var _rand_e: int = _mhr_living[randi() % _mhr_living.size()]
+					var _rand_e: int = _picks[_h] if _h < _picks.size() and _picks[_h] in _mhr_living else _mhr_living[randi() % _mhr_living.size()]
 					_deal_damage_to_enemy(_rand_e, _with_attack_bonus(card, effect.value), effect.damage_type)
 					_last_attacker[_rand_e] = card.owner_id
 					_mhr_living.clear()
@@ -3358,12 +3601,9 @@ func _deal_damage_to_hero(hero_id: String, incoming_amount: float, damage_type: 
 			_mech_card_ctx = _prev_card
 		_hero_status[hero_id]["counter_pending"] = 0
 		status_applied.emit(hero_id, "counter_pending", 0)
-		# 적 공격 VFX 의 hit reaction 후 counter VFX 발동 (시각 분리)
-		var _ct_hid: String = hero_id
-		var _ct_ei: int = from_enemy_index
+		# 반사 피해가 이미 들어갔으므로 베는 연출도 같은 순간에 시작한다
 		if is_inside_tree():
-			get_tree().create_timer(0.2).timeout.connect(func() -> void:
-				counter_triggered.emit(_ct_hid, _ct_ei, false))
+			counter_triggered.emit(hero_id, from_enemy_index, false)
 	# 독침 반격 (이순신×클레오파트라): 파티원 피격 시 클레오파트라가 공격한 적에 독 30 반격.
 	# 적 공격 impact 이후 — 클레오 → 적 독 VFX, VFX 임팩트 시점에 poison 적용 (battle_scene).
 	if from_enemy_index >= 0 and from_enemy_index < _enemies.size() and _enemy_alive[from_enemy_index] and team_mgr.is_alive("yi_sun_sin") and team_mgr.is_alive("cleopatra"):
@@ -3870,6 +4110,12 @@ func _execute_intent(enemy_index: int, intent: Resource, dying: bool = false) ->
 	await _execute_intent_effects(enemy_index, intent, action_block, dying)
 	_expire_action_block(action_block)
 
+# 동료에게 거는 행동의 대상
+func _pick_enemy_ally(enemy_index: int, intent: Resource) -> int:
+	if intent.target == IntentRes.TargetType.LOWEST_HP:
+		return InteractionSys.pick_lowest_hp_ally(self, enemy_index)
+	return InteractionSys.pick_random_ally(self, enemy_index)
+
 # 적 행동 하나가 시작될 때 행동당 1회짜리 효과를 되돌린다 (시뮬레이션용 전투 관리자도 이 함수를 쓴다).
 func _begin_enemy_action() -> void:
 	_full_block_counter_fired = false
@@ -3905,7 +4151,17 @@ func _execute_intent_effects(enemy_index: int, intent: Resource, action_block: D
 			IntentRes.ActionType.MARK_TARGET:
 				pre_target_id = _pick_hero_target(intent.target, enemy_index, IntentRes.ActionType.MARK_TARGET)
 			IntentRes.ActionType.MIMIC:
-				pre_target_id = _pick_hero_target(intent.target, enemy_index, IntentRes.ActionType.MIMIC)
+				pre_target_id = _pick_hero_target(intent.target, enemy_index, IntentRes.ActionType.ATTACK)
+			IntentRes.ActionType.DISPEL:
+				pre_target_id = _pick_hero_target(intent.target, enemy_index, IntentRes.ActionType.DEBUFF)
+			IntentRes.ActionType.SPECIAL:
+				if special_look(intent.status_type) == "mark" and team_mgr:  # 장치와 같은 기준으로 고른다 (mechanics/doom.gd)
+					pre_target_id = _pick_highest_hp(team_mgr.get_living_heroes().map(func(h: Resource) -> String: return h.hero_id).filter(func(id: String) -> bool: return _hero_status.get(id, {}).get("exiled", 0) <= 0))
+	# 동료에게 거는 행동도 누구에게 걸지 미리 고른다 ("enemy_번호")
+	var pre_ally := -1
+	if intent.action_type in [IntentRes.ActionType.HEAL_ALLY, IntentRes.ActionType.BUFF_ALLY]:
+		pre_ally = _pick_enemy_ally(enemy_index, intent)
+		pre_target_id = "enemy_%d" % pre_ally if pre_ally >= 0 else ""
 	# VFX 차지 시작 — battle_scene 이 받아 caster→target VFX 재생
 	motion_wait = 0.0
 	intent_vfx_charge_start.emit(enemy_index, intent, pre_target_id)
@@ -4048,21 +4304,13 @@ func _execute_intent_effects(enemy_index: int, intent: Resource, action_block: D
 						if payoff != null:
 							await _execute_intent_effects(enemy_index, payoff, action_block)
 		IntentRes.ActionType.HEAL_ALLY:
-			# 동료 1명 HP 회복 (target=LOWEST_HP 우선, 그 외 무작위)
-			var target_idx: int = -1
-			if intent.target == IntentRes.TargetType.LOWEST_HP:
-				target_idx = InteractionSys.pick_lowest_hp_ally(self, enemy_index)
-			else:
-				target_idx = InteractionSys.pick_random_ally(self, enemy_index)
+			# 동료 1명 HP 회복 (target=LOWEST_HP 우선, 그 외 무작위). 고른 동료가 그 사이에 쓰러졌으면 다시 고른다
+			var target_idx: int = pre_ally if is_enemy_alive(pre_ally) else _pick_enemy_ally(enemy_index, intent)
 			if target_idx >= 0:
 				InteractionSys.heal_ally(self, enemy_index, target_idx, intent.value)
 		IntentRes.ActionType.BUFF_ALLY:
 			# 동료 1명에게 status 부여 (strength/block/weak 무관 status_type 따름)
-			var target_idx: int = -1
-			if intent.target == IntentRes.TargetType.LOWEST_HP:
-				target_idx = InteractionSys.pick_lowest_hp_ally(self, enemy_index)
-			else:
-				target_idx = InteractionSys.pick_random_ally(self, enemy_index)
+			var target_idx: int = pre_ally if is_enemy_alive(pre_ally) else _pick_enemy_ally(enemy_index, intent)
 			if target_idx >= 0:
 				InteractionSys.buff_ally(self, enemy_index, target_idx, intent.status_type, intent.value)
 		IntentRes.ActionType.COUNTER_PREPARE:
@@ -4071,7 +4319,9 @@ func _execute_intent_effects(enemy_index: int, intent: Resource, action_block: D
 			_enemy_status[enemy_index]["counter_pool"] = 0
 		IntentRes.ActionType.MARK_TARGET:
 			# T3-MARK: 한 영웅 마킹 — 마킹 동안 그 enemy의 ATTACK +50% 데미지
-			var mark_target: String = _pick_hero_target(intent.target, enemy_index, IntentRes.ActionType.MARK_TARGET)
+			var mark_target: String = pre_target_id
+			if mark_target == "" or (team_mgr and not team_mgr.is_alive(mark_target)):
+				mark_target = _pick_hero_target(intent.target, enemy_index, IntentRes.ActionType.MARK_TARGET)
 			if mark_target != "" and team_mgr:
 				if not _hero_status.has(mark_target):
 					_hero_status[mark_target] = {}
@@ -4115,7 +4365,9 @@ func _execute_intent_effects(enemy_index: int, intent: Resource, action_block: D
 			var ratio: float = float(intent.value) / 100.0
 			var dmg: int = int(_player_damage_this_turn * ratio)
 			if dmg > 0:
-				var target_id: String = _pick_hero_target(intent.target, enemy_index, IntentRes.ActionType.ATTACK)
+				var target_id: String = pre_target_id
+				if target_id == "" or (team_mgr and not team_mgr.is_alive(target_id)):
+					target_id = _pick_hero_target(intent.target, enemy_index, IntentRes.ActionType.ATTACK)
 				if target_id != "":
 					if not action_block.has(target_id):
 						action_block[target_id] = _hero_block.get(target_id, 0)
@@ -4130,7 +4382,9 @@ func _execute_intent_effects(enemy_index: int, intent: Resource, action_block: D
 					for hero in team_mgr.get_living_heroes():
 						targets.append(hero.hero_id)
 			else:
-				var tid: String = _pick_hero_target(intent.target, enemy_index, IntentRes.ActionType.DEBUFF)
+				var tid: String = pre_target_id
+				if tid == "" or (team_mgr and not team_mgr.is_alive(tid)):
+					tid = _pick_hero_target(intent.target, enemy_index, IntentRes.ActionType.DEBUFF)
 				if tid != "":
 					targets.append(tid)
 			for tid in targets:

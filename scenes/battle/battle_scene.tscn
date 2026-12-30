@@ -4,7 +4,6 @@
 [ext_resource type="Environment" path="res://resources/environment/battle_env.tres" id="env"]
 [ext_resource type="Script" uid="uid://wu4sy8k572ia" path="res://scenes/battle/battle_slot_preview.gd" id="preview"]
 [ext_resource type="PackedScene" path="res://scenes/ui/settings_button.tscn" id="sb"]
-[ext_resource type="PackedScene" path="res://scenes/ui/settings_overlay.tscn" id="so"]
 [ext_resource type="PackedScene" path="res://scenes/ui/codex_button.tscn" id="cb"]
 
 [node name="BattleScene" type="Node2D" unique_id=2021987535]
@@ -51,4 +50,3 @@ script = ExtResource("preview")
 
 [node name="SettingsButton" parent="." unique_id=19073087 instance=ExtResource("sb")]
 
-[node name="SettingsOverlay" parent="." unique_id=229958174 instance=ExtResource("so")]

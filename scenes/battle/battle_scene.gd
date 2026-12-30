@@ -14,6 +14,7 @@ const BattleDots := preload("res://scenes/battle/battle_dots.gd")
 const _PixelFx := preload("res://scenes/vfx/pixel_fx.gd")
 const _PIXEL_PASS_SHADER := preload("res://assets/shaders/pixel_pass.gdshader")
 const _Z_VFX := 1150  # 이펙트 — 캐릭터(~1080) 위, 화면 픽셀화(1199)와 캐릭터 UI(1200) 아래
+const CardSceneV2 := preload("res://scenes/card/card_scene_v2.gd")
 func _make_card() -> Control:
 	return CARD_SCENE.instantiate()
 const ARROW_CHEVRON_TEX := preload("res://assets/art/ui/arrow_chevron.svg")
@@ -256,6 +257,11 @@ func _ready() -> void:
 	_connect_signals()
 	_start_battle()
 	_profile_cpu_span("battle.setup_actors", stage_started)
+	GpuParticleHelpers.warm_up()
+	BattleDots.warm_fonts()
+	for hit: PackedScene in [_VFX_SCENES["slash"], _VFX_BLOCK]:  # 처음 만들 때 입자 셰이더를 준비한다
+		hit.instantiate().free()
+	_warm_card_art()
 	_play_battle_bgm()
 	# 언어 변경 시 적 이름 갱신 (카드/intent 는 자체 갱신).
 	LocaleManager.locale_changed.connect(_on_locale_changed_battle)
@@ -267,6 +273,20 @@ func _ready() -> void:
 		_debug_badge.visible = false
 		add_child(_debug_badge)
 	_profile_cpu_span("battle.ready", profile_started)
+
+# 덱의 카드 그림을 한 프레임에 하나씩 미리 읽는다. 뽑을 때 읽으면 새 손패가 깔리는 순간 멈춘다.
+func _warm_card_art() -> void:
+	for hero_id: String in DeckManager._heroes.keys():
+		for pile: String in ["hand", "draw", "discard"]:
+			for card: Resource in (DeckManager._heroes.get(hero_id, {}).get(pile, []) as Array).duplicate():
+				if not DeckManager._heroes.has(hero_id):  # 튜토리얼에서 바로 나갔다
+					return
+				if card.art != null or CardSceneV2.has_art(card):
+					continue
+				await get_tree().process_frame
+				if not is_inside_tree():
+					return
+				CardSceneV2._resolve_card_art(card)
 
 func _profile_cpu_span(stage: String, started_usec: int) -> void:
 	if OS.get_environment("STSL_PROFILE_CPU") == "1":
@@ -2399,9 +2419,16 @@ func _refresh_hand(force_rebuild: bool = false) -> void:
 			_card_buttons[i].setup(hand[i], _card_buttons[i].Mode.HAND)
 			_apply_card_state(_card_buttons[i], hand[i])
 		return
+	# 손에 남은 카드의 노드는 다시 쓴다. 노드 하나를 만드는 데 2~4ms 가 들어 카드를 낼 때마다 화면이 끊긴다.
+	var kept := {}  # 카드 → 노드
 	for n in _card_buttons:
-		if is_instance_valid(n):
+		if not is_instance_valid(n) or n.is_queued_for_deletion():
+			continue
+		var res: Resource = n.get_meta("_card_res", null)
+		if force_rebuild or kept.has(res) or not hand.has(res):
 			n.queue_free()
+		else:
+			kept[res] = n
 	_card_buttons.clear()
 
 	# 본인 차례 영웅의 핸드만 표시 (적 차례 / 차례 사이엔 빈 핸드)
@@ -2422,7 +2449,14 @@ func _refresh_hand(force_rebuild: bool = false) -> void:
 
 	for i in range(n_cards):
 		var card: Resource = hand[i]
-		var node: Control = _make_card()
+		var node: Control = kept.get(card)
+		var reused := node != null
+		if reused:
+			kept.erase(card)
+			_stop_fan_tween(node)
+			node.modulate = Color.WHITE
+		else:
+			node = _make_card()
 		var angle: float = (i - (n_cards - 1) / 2.0) * step
 		var arc_pos: Vector2 = fan_pivot + Vector2(sin(angle), -cos(angle)) * radius
 		GameSettings.apply_card_transform(node, arc_pos - half_card, Vector2(70, 100), BASE_CARD_SCALE)
@@ -2434,6 +2468,13 @@ func _refresh_hand(force_rebuild: bool = false) -> void:
 		node.set_meta("_fan_center", arc_pos)
 		node.set_meta("_fan_title_pos", arc_pos + Vector2(0, -70.0 * BASE_CARD_SCALE).rotated(angle))
 		node.set_meta("_card_res", card)
+		if reused:
+			node.set_target_enemy_index(-1)
+			node.get_parent().move_child(node, -1)  # 새로 만든 카드와 같은 앞뒤 차례
+			node.setup(card, node.Mode.HAND)
+			_apply_card_state(node, card)
+			_card_buttons.append(node)
+			continue
 		node.setup(card, node.Mode.HAND)
 		node.card_clicked.connect(_on_card_clicked)
 		node.card_drag_started.connect(_on_card_drag_started)
@@ -2446,6 +2487,11 @@ func _refresh_hand(force_rebuild: bool = false) -> void:
 		# _apply_card_state 는 add_child 후 (_ready 발동 후) 호출 — _glow_mat 셋업 후 show_glow 가 작동
 		_apply_card_state(node, card)
 		_card_buttons.append(node)
+	# 다시 쓴 카드에는 마우스가 올라왔다는 신호가 새로 오지 않으므로, 올려 둔 카드를 다시 키운다
+	var under := get_viewport().gui_get_hovered_control()
+	for node: Control in _card_buttons:
+		if _drag_card == null and under != null and (node == under or node.is_ancestor_of(under)):
+			_raise_card(node)
 
 # ─────────────────────────────────────────────
 # 인터랙션 핸들러 (Task 4~5에서 구현)
@@ -2532,6 +2578,10 @@ func _on_card_hovered(_card: Resource, card_node: Control) -> void:
 		return
 	_show_card_readout(_card)
 	AudioManager.play_sfx("card_hover", -10.0)  # 호버 사운드 -10dB (시끄러움 완화)
+	_raise_card(card_node)
+
+# 마우스가 올라간 카드를 키우고 옆 카드를 벌린다.
+func _raise_card(card_node: Control) -> void:
 	var hover_idx: int = card_node.get_meta("_fan_idx", -1)
 	if hover_idx < 0:
 		return
@@ -2541,7 +2591,9 @@ func _on_card_hovered(_card: Resource, card_node: Control) -> void:
 		var idx: int = btn.get_meta("_fan_idx", 0)
 		var base_pos: Vector2 = btn.get_meta("_fan_pos")
 		var base_rot: float = btn.get_meta("_fan_rot")
+		_stop_fan_tween(btn)
 		var tw := create_tween().set_parallel(true).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
+		btn.set_meta("_fan_tween", tw)
 		if idx == hover_idx:
 			var hover_scale_vec := GameSettings.get_card_scale(BASE_CARD_SCALE * 1.4)
 			# 카드 하단 screen y = pos.y + pivot.y + scale.y*(높이 - pivot.y).
@@ -2625,12 +2677,19 @@ func _refresh_card_readout() -> void:
 	if _readout_card != null:
 		_show_card_readout(_readout_card, _readout_target)
 
+# 부채꼴 자리로 가던 움직임을 멈춘다. 다시 쓰는 카드를 옛 자리로 끌고 가지 않게 한다.
+func _stop_fan_tween(btn: Control) -> void:
+	if btn.has_meta("_fan_tween"):
+		(btn.get_meta("_fan_tween") as Tween).kill()
+
 func _reset_hand_fan() -> void:
 	for btn in _card_buttons:
 		if not is_instance_valid(btn):
 			continue
 		var idx: int = btn.get_meta("_fan_idx", 0)
+		_stop_fan_tween(btn)
 		var tw := create_tween().set_parallel(true).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
+		btn.set_meta("_fan_tween", tw)
 		tw.tween_property(btn, "position", btn.get_meta("_fan_pos"), 0.12)
 		tw.tween_property(btn, "rotation", btn.get_meta("_fan_rot"), 0.12)
 		tw.tween_property(btn, "scale", GameSettings.get_card_scale(BASE_CARD_SCALE), 0.12)
@@ -3511,7 +3570,7 @@ func _spawn_revive_blessing(pos: Vector2) -> void:
 
 # 회복 VFX — 회복 대상 위치에 나뭇잎·반짝임·고리·십자
 # screen_effect 시점(차지 끝)에 heal SFX 발동
-func _spawn_heal_blessing(pos: Vector2, foot_pos: Vector2 = Vector2.ZERO) -> void:
+func _spawn_heal_blessing(pos: Vector2, foot_pos: Vector2 = Vector2.ZERO) -> Node2D:
 	var fx := _VFX_HEAL_BLESSING.new()
 	add_child(fx)
 	fx.z_index = _Z_VFX
@@ -3523,10 +3582,11 @@ func _spawn_heal_blessing(pos: Vector2, foot_pos: Vector2 = Vector2.ZERO) -> voi
 		AudioManager.play_sfx("heal")
 	)
 	fx.play(pos, pos)
+	return fx
 
 # 신성 버프 VFX — Joan 의 POWER 카드 발동 시 시전자 위치에 룬링·빛기둥·황금 깃털
 # "buff" SFX 자원 없음 → impact_divine 재활용 (신성·강력 톤)
-func _spawn_holy_buff(pos: Vector2, foot_pos: Vector2 = Vector2.ZERO) -> void:
+func _spawn_holy_buff(pos: Vector2, foot_pos: Vector2 = Vector2.ZERO) -> Node2D:
 	var fx := _VFX_HOLY_BUFF.new()
 	add_child(fx)
 	fx.z_index = _Z_VFX
@@ -3539,10 +3599,11 @@ func _spawn_holy_buff(pos: Vector2, foot_pos: Vector2 = Vector2.ZERO) -> void:
 		AudioManager.play_sfx("impact_divine")
 	)
 	fx.play(pos, pos)
+	return fx
 
 # 전사 버프 VFX — Joan 외 영웅의 POWER 카드 발동 시 분노/주황 가시링·오라·잔불
 # "buff" SFX 자원 없음 → impact_blunt 재활용 (분노·강한 충격 톤)
-func _spawn_warrior_buff(pos: Vector2, foot_pos: Vector2 = Vector2.ZERO) -> void:
+func _spawn_warrior_buff(pos: Vector2, foot_pos: Vector2 = Vector2.ZERO) -> Node2D:
 	var fx := _VFX_WARRIOR_BUFF.new()
 	add_child(fx)
 	fx.z_index = _Z_VFX
@@ -3555,6 +3616,7 @@ func _spawn_warrior_buff(pos: Vector2, foot_pos: Vector2 = Vector2.ZERO) -> void
 		AudioManager.play_sfx("warrior_buff")
 	)
 	fx.play(pos, pos)
+	return fx
 
 # 임팩트 위치를 약간 흔들어 두 발 이상의 VFX 가 같은 점에 겹치지 않게
 func _impact_jitter() -> Vector2:
@@ -3778,27 +3840,26 @@ func _on_intent_vfx_start(enemy_index: int, intent: Resource, target_hero_id: St
 				var st_pos: Vector2 = _first_living_hero_pos()
 				if st_pos != Vector2.ZERO:
 					_spawn_steal_card(caster_pos, st_pos)
+			else:
+				var look: String = BattleManager.special_look(sp_v)
+				if look == "hex":
+					for hpos in _all_living_hero_positions():
+						_spawn_debuff_beam_simple(_VFX_DEBUFF_HEX, caster_pos, hpos, look, hpos + Vector2(0.0, _CHAR_FOOT_Y_OFFSET), caster_node)
+				elif look == "mark":
+					var doomed := _unit_node(target_hero_id) if target_hero_id != "" else null
+					if doomed != null:
+						_spawn_target_marking(caster_pos, doomed.global_position, _foot_pos(doomed), caster_node)
+				elif look != "":
+					_spawn_body_vfx(look, caster_node, _is_holy_enemy(enemy_index))
 		ir.ActionType.PREPARE:
 			# 효과 없는 빈 턴 — 절제된 차분 VFX (가슴 orb + 발치 ring + 머리 위 glyph)
 			_spawn_prepare(caster_pos, caster_foot)
 		ir.ActionType.HEAL_ALLY:
-			# 동료 1마리 회복 — 가장 HP 낮은 적 위치에 heal_blessing
-			var ally_idx: int = EnemyInteractionSystem.pick_lowest_hp_ally(BattleManager, enemy_index)
-			if ally_idx >= 0 and ally_idx < _enemy_char_nodes.size():
-				var ally_node: Node2D = _enemy_char_nodes[ally_idx]
-				if ally_node:
-					_spawn_heal_blessing(ally_node.global_position, _foot_pos(ally_node))
+			# 동료 1마리 회복 — battle_manager 가 고른 동료에게
+			_spawn_body_vfx("heal", _unit_node(target_hero_id))
 		ir.ActionType.BUFF_ALLY:
 			# 동료 1마리 강화 — status_type=="block" 이면 defense_buff, 그 외 warrior_buff
-			var b_ally_idx: int = EnemyInteractionSystem.pick_lowest_hp_ally(BattleManager, enemy_index) if intent.target == ir.TargetType.LOWEST_HP else EnemyInteractionSystem.pick_random_ally(BattleManager, enemy_index)
-			if b_ally_idx >= 0 and b_ally_idx < _enemy_char_nodes.size():
-				var b_ally_node: Node2D = _enemy_char_nodes[b_ally_idx]
-				if b_ally_node:
-					var b_foot: Vector2 = _foot_pos(b_ally_node)
-					if intent.status_type == "block":
-						_spawn_defense_buff(b_ally_node.global_position, b_foot)
-					else:
-						_spawn_warrior_buff(b_ally_node.global_position, b_foot)
+			_spawn_body_vfx("block" if intent.status_type == "block" else "power", _unit_node(target_hero_id))
 
 # 독 DoT tick — 가스 VFX + impact_poison SFX
 func _on_poison_tick(target: String, _amount: int) -> void:
@@ -3818,7 +3879,6 @@ func _on_poison_tick(target: String, _amount: int) -> void:
 	fx.z_index = _Z_VFX
 	fx.position = Vector2.ZERO
 	fx.set_ground_anchor(pos + Vector2(0.0, _CHAR_FOOT_Y_OFFSET))
-	fx.screen_effect.connect(func() -> void: BattleManager.vfx_impact_resolved.emit(), CONNECT_ONE_SHOT)
 	fx.screen_effect.connect(func() -> void:
 		AudioManager.play_sfx("impact_poison")
 	)
@@ -3838,10 +3898,9 @@ func _on_card_vfx_start(card: Resource, target_enemy_index: int, target_hero_id:
 	var owner_node: Node2D = _hero_char_nodes.get(owner_id)
 	if owner_node == null:
 		return
-	var caster_pos: Vector2 = owner_node.global_position
-	var caster_foot: Vector2 = _foot_pos(owner_node)
-	var dtype := MotionPick.card_damage_type(card)
-	var wait := _play_motion(owner_node, owner_id, MotionPick.for_card(owner_id, card), MotionPick.flight_key(card), BattleManager.card_impact_delay(card, target_enemy_index), MotionPick.is_strong(card), _rush_target(card, target_enemy_index))
+	# 무엇이 누구에게 언제 뜨는지는 battle_manager 가 정한다. 효과도 같은 표의 시각에 들어간다.
+	var steps: Array = BattleManager.vfx_steps
+	var wait := _play_motion(owner_node, owner_id, MotionPick.for_card(owner_id, card), MotionPick.flight_key(card), BattleManager.card_impact_delay(steps), MotionPick.is_strong(card), _rush_target(card, target_enemy_index))
 	var origin := _attack_origin(owner_node, INF)  # 적은 늘 오른쪽에 선다
 	var take: int = owner_node.pixel.take if owner_node.get("pixel") != null else 0
 	if wait > 0.0:
@@ -3849,172 +3908,92 @@ func _on_card_vfx_start(card: Resource, target_enemy_index: int, target_hero_id:
 		_card_motions += 1
 		await get_tree().create_timer(wait).timeout
 		_card_motions -= 1
-	# 카드의 모든 effect 에 대해 적절한 VFX 시작 — 단, 같은 효과군은 한 번만 표시.
-	# damage_type 이 명시된 effect 는 모두 ATTACK 처리 (CONDITIONAL_DMG, DAMAGE_PER_*, SACRIFICE_PAYOFF 등)
-	# 효과 적용/폰트 동기화는 battle_manager._apply_card_effects 가 VFX 그룹별 impact 시점에 맞춰 처리.
-	# 여러 효과군 (예: BUFF + DEBUFF) 은 순차 spawn — VFX 사이 짧은 delay.
-	var _VFX_STEP_DELAY: float = BattleManager.VFX_STEP_DELAY
-	var _vfx_spawn_count: int = 0
-	var did_attack: bool = false   # ATTACK 빔 한 번만 (모래폭풍 = DMG ALL curse + WEAK ALL → 빔 중복 방지)
-	var did_buff: bool = false     # POWER 버프 한 번만
-	var did_self_aoe: bool = false # heal/block 한 번만
-	var did_debuff: bool = false   # 디버프 빔 한 번만 (ATTACK 이 이미 있으면 status 추가 표시 안 함)
-	for effect in card.effects:
-		var spawned_this: bool = false
-		if effect.damage_type != "":
-			if did_attack:
-				continue
-			did_attack = true
-			# ATTACK 이 발동되면 같은 카드의 status 빔(weak/vulnerable 등)은 중복으로 안 띄움
-			did_debuff = true
-			spawned_this = true
-			dtype = effect.vfx_type()
-			if effect.target == "ALL":
-				for i in range(_enemy_char_nodes.size()):
-					if BattleManager.is_enemy_alive(i) and _enemy_char_nodes[i]:
-						_spawn_attack_beam_simple(dtype, origin, _enemy_char_nodes[i].global_position + _impact_jitter(), _foot_pos(_enemy_char_nodes[i]), _still_acting(owner_node, take))
-			elif target_enemy_index >= 0 and target_enemy_index < _enemy_char_nodes.size() and BattleManager.is_enemy_alive(target_enemy_index):
-				_spawn_attack_beam_simple(dtype, origin, _enemy_char_nodes[target_enemy_index].global_position + _impact_jitter(), _foot_pos(_enemy_char_nodes[target_enemy_index]), _still_acting(owner_node, take))
-		else:
-			var et = effect.effect_type
-			if et == EffectResource.EffectType.APPLY_STATUS:
-				if effect.status_type.begins_with("power."):
-					if not did_buff:
-						if owner_id == "joan_of_arc":
-							_spawn_holy_buff(caster_pos, caster_foot)
-						else:
-							_spawn_warrior_buff(caster_pos, caster_foot)
-						did_buff = true
-						spawned_this = true
+	var clock := get_tree().create_timer(60.0)
+	for step: Dictionary in steps:
+		var left: float = step["start"] - (60.0 - clock.time_left)
+		if left > 0.0:
+			await get_tree().create_timer(left).timeout
+		_spawn_card_step(step, owner_node, origin, take)
+
+# 카드 연출 하나를 대상마다 띄운다.
+func _spawn_card_step(step: Dictionary, owner_node: Node2D, origin: Vector2, take: int) -> void:
+	if not is_instance_valid(owner_node):
+		return
+	var effect: Resource = step["effect"]
+	if step.has("foe") and not BattleManager.is_enemy_alive(step["foe"]):
+		return  # 살아남아야 얻는 효과인데 쓰러졌다
+	var from: Vector2 = owner_node.global_position
+	# 반하는 적과 매혹만 걸리는 적이 섞이면, 짧은 연출을 늦게 띄워 함께 닿게 한다
+	if step["look"] == "charm" and effect.effect_type == EffectResource.EffectType.CHARM and step["units"].size() > 1:
+		var soon: Array = step["units"].filter(func(u: String) -> bool: return not BattleManager.will_enthrall_enemy(u.trim_prefix("enemy_").to_int(), effect.value))
+		if soon.size() > 0 and soon.size() < step["units"].size():
+			var late := step.duplicate()
+			late["units"] = soon
+			step = step.duplicate()
+			step["units"] = step["units"].filter(func(u: String) -> bool: return not u in soon)
+			get_tree().create_timer(_VFX_INFATUATION.IMPACT_DELAY - _VFX_CHARM_KISS.IMPACT_DELAY).timeout.connect(_spawn_card_step.bind(late, owner_node, origin, take))
+	for unit: String in step["units"]:
+		var index := unit.trim_prefix("enemy_").to_int() if unit.begins_with("enemy_") else -1
+		var node := _unit_node(unit)
+		if node == null or (unit.begins_with("enemy_") and not BattleManager.is_enemy_alive(index)):
+			continue
+		var at := node.global_position
+		var foot := _foot_pos(node)
+		match step["look"]:
+			"hit":
+				_spawn_attack_beam_simple(effect.vfx_type(), origin, at + _impact_jitter(), foot, _still_acting(owner_node, take))
+			"charm":
+				if effect.effect_type == EffectResource.EffectType.CHARM:
+					_spawn_charm_or_infatuation(from, at, index, effect.value, foot, _still_acting(owner_node, take))
 				else:
-					# 자신 강화 (strength 등 SELF 타깃 버프) — 적 디버프 빔이 아닌 시전자 버프 VFX
-					if effect.target == "SELF":
-						if not did_buff:
-							if owner_id == "joan_of_arc":
-								_spawn_holy_buff(caster_pos, caster_foot)
-							else:
-								_spawn_warrior_buff(caster_pos, caster_foot)
-							did_buff = true
-							spawned_this = true
-					# 도발 — 시전 영웅(caster_pos) 에서 chest impact + 영웅→적 화살표
-					elif effect.status_type == "taunt":
-						if not did_debuff:
-							did_debuff = true
-							spawned_this = true
-							if effect.target == "ALL":
-								for i in range(_enemy_char_nodes.size()):
-									if BattleManager.is_enemy_alive(i) and _enemy_char_nodes[i]:
-										_spawn_taunt(caster_pos, caster_foot, _enemy_char_nodes[i].global_position)
-							elif target_enemy_index >= 0 and target_enemy_index < _enemy_char_nodes.size() and BattleManager.is_enemy_alive(target_enemy_index):
-								_spawn_taunt(caster_pos, caster_foot, _enemy_char_nodes[target_enemy_index].global_position)
-					elif not did_debuff:
-						var fx_script: GDScript = _debuff_script_for_status(effect.status_type)
-						if fx_script:
-							did_debuff = true
-							spawned_this = true
-							if effect.target == "ALL":
-								for i in range(_enemy_char_nodes.size()):
-									if BattleManager.is_enemy_alive(i) and _enemy_char_nodes[i]:
-										_spawn_debuff_beam_simple(fx_script, caster_pos, _enemy_char_nodes[i].global_position, effect.status_type, _foot_pos(_enemy_char_nodes[i]), _still_acting(owner_node, take))
-							elif target_enemy_index >= 0 and target_enemy_index < _enemy_char_nodes.size() and BattleManager.is_enemy_alive(target_enemy_index):
-								_spawn_debuff_beam_simple(fx_script, caster_pos, _enemy_char_nodes[target_enemy_index].global_position, effect.status_type, _foot_pos(_enemy_char_nodes[target_enemy_index]), _still_acting(owner_node, take))
-			elif et == EffectResource.EffectType.MARK_ENEMY:
-				# 마킹 — 시전 영웅(caster) → 적(target) 방향 target_marking VFX 재활용
-				if target_enemy_index >= 0 and target_enemy_index < _enemy_char_nodes.size() and BattleManager.is_enemy_alive(target_enemy_index):
-					var _me_pos: Vector2 = _enemy_char_nodes[target_enemy_index].global_position
-					_spawn_target_marking(caster_pos, _me_pos, _me_pos + Vector2(0.0, _CHAR_FOOT_Y_OFFSET), _still_acting(owner_node, take))
-					spawned_this = true
-			elif et == EffectResource.EffectType.CHARM:
-				if not did_debuff:
-					did_debuff = true
-					spawned_this = true
-					var charm_stacks: int = effect.value
-					if effect.target == "ALL":
-						for i in range(_enemy_char_nodes.size()):
-							if BattleManager.is_enemy_alive(i) and _enemy_char_nodes[i]:
-								_spawn_charm_or_infatuation(caster_pos, _enemy_char_nodes[i].global_position, i, charm_stacks, _foot_pos(_enemy_char_nodes[i]), _still_acting(owner_node, take))
-					elif target_enemy_index >= 0 and target_enemy_index < _enemy_char_nodes.size() and BattleManager.is_enemy_alive(target_enemy_index):
-						_spawn_charm_or_infatuation(caster_pos, _enemy_char_nodes[target_enemy_index].global_position, target_enemy_index, charm_stacks, _foot_pos(_enemy_char_nodes[target_enemy_index]), _still_acting(owner_node, take))
-			elif et == EffectResource.EffectType.HEAL or et == EffectResource.EffectType.HEAL_ALL:
-				if not did_self_aoe:
-					_spawn_heal_blessing(caster_pos, caster_foot)
-					did_self_aoe = true
-					spawned_this = true
-			elif et == EffectResource.EffectType.BLOCK:
-				if not did_self_aoe:
-					_spawn_defense_buff(caster_pos, caster_foot)
-					did_self_aoe = true
-					spawned_this = true
-			elif et == EffectResource.EffectType.SUMMON_TOKEN:
-				if not did_self_aoe:
-					_spawn_summon_burst(owner_id, caster_pos, effect.value)
-					did_self_aoe = true
-					spawned_this = true
-			elif et == EffectResource.EffectType.BUFF_SPEED:
-				if not did_buff:
-					# 대상 영웅 위치마다 spawn. SELF(card.owner) / ALLY(target_hero_id) / ALL_ALLIES
-					var bs_targets: Array = []
-					if effect.target == "ALL_ALLIES":
-						for h in TeamManager.get_living_heroes():
-							bs_targets.append(h.hero_id)
-					elif effect.target == "ALLY":
-						bs_targets.append(target_hero_id if target_hero_id != "" else owner_id)
-					else:
-						bs_targets.append(owner_id)
-					for bs_hid in bs_targets:
-						var bs_node: Node2D = _hero_char_nodes.get(bs_hid)
-						if bs_node:
-							_spawn_speed_buff(bs_node.global_position, _foot_pos(bs_node))
-					did_buff = true
-					spawned_this = true
-			elif et == EffectResource.EffectType.SACRIFICE_HP:
-				# 잔다르크 순교 카드 — 시전자 위치에 자해 강화 VFX (POWER buff 와 함께 자주 묶임)
-				if not did_buff:
-					_spawn_sacrifice(caster_pos, caster_foot)
-					did_buff = true
-					spawned_this = true
-			elif et == EffectResource.EffectType.GAIN_MORALE:
-				# 사기 진작 (이순신·나폴레옹·칭기즈칸) — 시전자 위치에 깃발 + trumpet VFX
-				if not did_buff:
-					_spawn_morale_boost(caster_pos, caster_foot)
-					did_buff = true
-					spawned_this = true
-			elif et == EffectResource.EffectType.PURGE_STATUS:
-				# 디버프 정화 — SELF / ALL (ALL_ALLIES) 대상별 spawn. self_aoe 그룹 차지
-				if not did_self_aoe:
-					var pg_targets: Array = []
-					if effect.target == "ALL" or effect.target == "ALL_ALLIES":
-						for h in TeamManager.get_living_heroes():
-							pg_targets.append(h.hero_id)
-					else:
-						pg_targets.append(owner_id)
-					for pg_hid in pg_targets:
-						var pg_node: Node2D = _hero_char_nodes.get(pg_hid)
-						if pg_node:
-							_spawn_purge_status(pg_node.global_position, _foot_pos(pg_node))
-					did_self_aoe = true
-					spawned_this = true
-			elif et == EffectResource.EffectType.DEBUFF_SPEED:
-				if not did_debuff:
-					# 대상 적 위치마다 spawn. SINGLE(target_enemy_index) / ALL
-					var ds_targets: Array = []
-					if effect.target == "ALL":
-						for i in range(_enemy_char_nodes.size()):
-							if BattleManager.is_enemy_alive(i):
-								ds_targets.append(i)
-					elif target_enemy_index >= 0 and target_enemy_index < _enemy_char_nodes.size() and BattleManager.is_enemy_alive(target_enemy_index):
-						ds_targets.append(target_enemy_index)
-					for ds_ei in ds_targets:
-						var ds_node: Node2D = _enemy_char_nodes[ds_ei]
-						if ds_node:
-							_spawn_slow_debuff(ds_node.global_position, _foot_pos(ds_node))
-					did_debuff = true
-					spawned_this = true
-		# 순차 spawn — 첫 spawn 은 즉시, 이후 spawn 은 _VFX_STEP_DELAY 만큼 지연
-		if spawned_this:
-			_vfx_spawn_count += 1
-			if _vfx_spawn_count < 4:  # 최대 4 종 (attack/buff/debuff/self_aoe). 마지막엔 delay 불필요하지만 단순화.
-				await get_tree().create_timer(_VFX_STEP_DELAY).timeout
+					_spawn_debuff_beam_simple(_VFX_CHARM_KISS, from, at, "charm", foot, _still_acting(owner_node, take))
+			"weak", "vulnerable", "poison", "enthrall":
+				_spawn_debuff_beam_simple(_debuff_script_for_status(step["look"]), from, at, step["look"], foot, _still_acting(owner_node, take))
+			"mark":
+				_spawn_target_marking(from, at, foot, _still_acting(owner_node, take))
+			"taunt":
+				_spawn_taunt(from, _foot_pos(owner_node), at)
+			"slow":
+				_spawn_slow_debuff(at, foot)
+			"summon":
+				_spawn_summon_burst(unit, from, int(effect.rule_params.get("tokens", effect.value)))
+			_:
+				_spawn_body_vfx(step["look"], node, unit == "joan_of_arc")
+	if effect.rule_id == "purge_to_poison":  # 아군의 저주가 씻기는 순간과 독이 닿는 순간을 맞춘다
+		await get_tree().create_timer(step["at"] - step["start"] - _VFX_PURGE_STATUS.IMPACT_DELAY).timeout
+		for hero: Resource in TeamManager.get_living_heroes():
+			_spawn_body_vfx("purge", _unit_node(hero.hero_id))
+
+# "enemy_번호" 또는 영웅 id 의 캐릭터 노드. 없으면 null
+func _unit_node(unit: String) -> Node2D:
+	var node: Variant = null
+	if unit.begins_with("enemy_"):
+		var i := unit.trim_prefix("enemy_").to_int()
+		node = _enemy_char_nodes[i] if i >= 0 and i < _enemy_char_nodes.size() else null
+	else:
+		node = _hero_char_nodes.get(unit)
+	return node if is_instance_valid(node) else null
+
+# 몸에 거는 연출. 적에게 달려가 있으면 몸을 따라다닌다.
+func _spawn_body_vfx(look: String, node: Node2D, holy := false) -> void:
+	if node == null:
+		return
+	var at := node.global_position
+	var foot := _foot_pos(node)
+	var fx: Node2D
+	match look:
+		"heal":      fx = _spawn_heal_blessing(at, foot)
+		"block":     fx = _spawn_defense_buff(at, foot)
+		"speed":     fx = _spawn_speed_buff(at, foot)
+		"morale":    fx = _spawn_morale_boost(at, foot)
+		"sacrifice": fx = _spawn_sacrifice(at, foot)
+		"purge":     fx = _spawn_purge_status(at, foot)
+		"power":     fx = _spawn_holy_buff(at, foot) if holy else _spawn_warrior_buff(at, foot)
+	_ride(fx, node)
+
+func _ride(fx: Node2D, node: Node2D) -> void:
+	if fx != null and node.get("pixel") != null:
+		node.pixel.ride(fx)
 
 # 살아있는 적 인덱스 카운트 (target=ALL 영웅 카드의 visible 적 갯수)
 func _enemy_alive_visible() -> int:
@@ -4051,6 +4030,8 @@ func _debuff_script_for_status(stype: String) -> GDScript:
 		return _VFX_INFATUATION
 	elif stype == "poison":
 		return _VFX_POISON_SPLASH
+	elif stype in BattleManager.HEX_STATUSES or stype == "hex":
+		return _VFX_DEBUFF_HEX
 	return null
 
 # dtype → 명중 SFX 키 (VFX 에 SFX_IMPACT 상수가 없을 때의 폴백).
@@ -4301,7 +4282,7 @@ func _on_hero_block_vfx(hero_id: String) -> void:
 	var node: Node2D = _hero_char_nodes.get(hero_id)
 	if node == null:
 		return
-	_spawn_defense_buff(node.global_position, _foot_pos(node))
+	_ride(_spawn_defense_buff(node.global_position, _foot_pos(node), true), node)
 
 # 시너지 데미지/상태이상 — 지정 시전자 영웅에서 적에게 VFX 빔 발사
 func _on_synergy_effect_vfx(caster_hero_id: String, vfx_status: String, enemy_indices: Array) -> void:
@@ -4411,18 +4392,22 @@ func _spawn_synergy_self_vfx(vfx_script: GDScript, pos: Vector2, foot: Vector2, 
 
 # 방어도 버프 VFX — BLOCK 획득 시 6각 dome + barrier + 룬링
 # screen_effect 시점(차지 끝)에 block SFX 발동
-func _spawn_defense_buff(pos: Vector2, foot_pos: Vector2 = Vector2.ZERO) -> void:
+func _spawn_defense_buff(pos: Vector2, foot_pos: Vector2 = Vector2.ZERO, at_once := false) -> Node2D:
 	var fx := _VFX_DEFENSE_BUFF.new()
 	add_child(fx)
 	fx.z_index = _Z_VFX
 	fx.position = Vector2.ZERO
 	if foot_pos != Vector2.ZERO:
 		fx.set_ground_anchor(foot_pos)
-	fx.screen_effect.connect(func() -> void: BattleManager.vfx_impact_resolved.emit(), CONNECT_ONE_SHOT)
+	if at_once:  # 이미 얻은 방어에 뒤따르는 연출 — 모으는 동작 없이 숫자와 함께 뜬다. 다른 카드의 신호로 세지도 않는다
+		fx.charge = 0.0
+	else:
+		fx.screen_effect.connect(func() -> void: BattleManager.vfx_impact_resolved.emit(), CONNECT_ONE_SHOT)
 	fx.screen_effect.connect(func() -> void:
 		AudioManager.play_sfx("block")
 	)
 	fx.play(pos, pos)
+	return fx
 
 # 병사 소환 VFX — 영웅 위치 callRing + 새 토큰 슬롯들에 spawnPillar + 병사 등장 모션
 # count = 이번 카드로 소환되는 토큰 수. 현재 토큰 수 다음 슬롯부터 배치.
@@ -4498,7 +4483,7 @@ func _spawn_prepare(target_pos: Vector2, foot_pos: Vector2 = Vector2.ZERO) -> vo
 	fx.play(target_pos, target_pos)
 
 # 영웅 카드 GAIN_MORALE — 자기 위치에 깃대 + flag + 3겹 trumpet ring + 머리 위 sigil
-func _spawn_morale_boost(target_pos: Vector2, foot_pos: Vector2 = Vector2.ZERO) -> void:
+func _spawn_morale_boost(target_pos: Vector2, foot_pos: Vector2 = Vector2.ZERO) -> Node2D:
 	var fx: Node2D = _VFX_MORALE_BOOST.new()
 	add_child(fx)
 	fx.z_index = _Z_VFX
@@ -4511,9 +4496,10 @@ func _spawn_morale_boost(target_pos: Vector2, foot_pos: Vector2 = Vector2.ZERO) 
 		AudioManager.play_sfx("impact_divine")
 	)
 	fx.play(target_pos, target_pos)
+	return fx
 
 # 영웅 카드 PURGE_STATUS — 자기/팀 위치에 정화 core + 3겹 wave + 머리 위 halo
-func _spawn_purge_status(target_pos: Vector2, foot_pos: Vector2 = Vector2.ZERO) -> void:
+func _spawn_purge_status(target_pos: Vector2, foot_pos: Vector2 = Vector2.ZERO) -> Node2D:
 	var fx: Node2D = _VFX_PURGE_STATUS.new()
 	add_child(fx)
 	fx.z_index = _Z_VFX
@@ -4526,6 +4512,7 @@ func _spawn_purge_status(target_pos: Vector2, foot_pos: Vector2 = Vector2.ZERO) 
 		AudioManager.play_sfx("impact_divine")
 	)
 	fx.play(target_pos, target_pos)
+	return fx
 
 # 적 DISPEL intent — caster(적) → target(영웅) hook tendril 로 buff orb 부숨.
 # screen_effect = windup 끝(impact). SFX = impact_curse (디버프 톤).
@@ -4569,6 +4556,8 @@ func _spawn_counter(caster_pos: Vector2, target_pos: Vector2, is_major: bool) ->
 	fx.z_index = _Z_VFX
 	fx.position = Vector2.ZERO
 	fx.set_is_major(is_major)
+	if not is_major:
+		fx.lead = fx.HIT_DELAY - 0.1  # 반사 피해와 거의 동시에 벤다
 	fx.screen_effect.connect(func() -> void:
 		if is_major:
 			_play_screen_flash()
@@ -4607,7 +4596,7 @@ func _spawn_counter_prepare(target_pos: Vector2, foot_pos: Vector2 = Vector2.ZER
 	fx.play(target_pos, target_pos)
 
 # 적 SACRIFICE intent + 영웅(잔다르크) SACRIFICE_HP 카드 — 자기 위치에 자해 강화 VFX
-func _spawn_sacrifice(target_pos: Vector2, foot_pos: Vector2 = Vector2.ZERO) -> void:
+func _spawn_sacrifice(target_pos: Vector2, foot_pos: Vector2 = Vector2.ZERO) -> Node2D:
 	var fx: Node2D = _VFX_SACRIFICE.new()
 	add_child(fx)
 	fx.z_index = _Z_VFX
@@ -4620,6 +4609,7 @@ func _spawn_sacrifice(target_pos: Vector2, foot_pos: Vector2 = Vector2.ZERO) -> 
 		AudioManager.play_sfx("impact_slash")
 	)
 	fx.play(target_pos, target_pos)
+	return fx
 
 # 적 MIMIC — 시전자(적) ↔ 영웅(반사 원본) mirror arc + 적 ripple + 황동 burst
 func _spawn_mimic(caster_pos: Vector2, target_pos: Vector2, target_foot: Vector2 = Vector2.ZERO) -> void:
@@ -4653,7 +4643,7 @@ func _spawn_target_marking(caster_pos: Vector2, target_pos: Vector2, target_foot
 	_carry_fx(fx, shooter)
 
 # 적 WARD (1턴 무적) — defense_buff 재사용 + 청록 modulate (BUFF.block 파랑과 구분)
-func _spawn_ward_dome(pos: Vector2, foot_pos: Vector2 = Vector2.ZERO) -> void:
+func _spawn_ward_dome(pos: Vector2, foot_pos: Vector2 = Vector2.ZERO) -> Node2D:
 	var fx := _VFX_DEFENSE_BUFF.new()
 	add_child(fx)
 	fx.z_index = _Z_VFX
@@ -4666,6 +4656,7 @@ func _spawn_ward_dome(pos: Vector2, foot_pos: Vector2 = Vector2.ZERO) -> void:
 		AudioManager.play_sfx("block")
 	)
 	fx.play(pos, pos)
+	return fx
 
 # speed_penalty 부여 시 — 타겟 위치에 goop puddle + 역chevron ring + spiral motes (감속).
 func _spawn_slow_debuff(target_pos: Vector2, foot_pos: Vector2 = Vector2.ZERO) -> void:
@@ -4682,7 +4673,7 @@ func _spawn_slow_debuff(target_pos: Vector2, foot_pos: Vector2 = Vector2.ZERO) -
 	fx.play(target_pos, target_pos)
 
 # speed_bonus 부여 시 — 타겟 위치에 chevron ring + sonic shock + sparks (캐릭터 뒤/앞 분리).
-func _spawn_speed_buff(target_pos: Vector2, foot_pos: Vector2 = Vector2.ZERO) -> void:
+func _spawn_speed_buff(target_pos: Vector2, foot_pos: Vector2 = Vector2.ZERO) -> Node2D:
 	var fx: Node2D = _VFX_SPEED_BUFF.new()
 	add_child(fx)
 	fx.z_index = _Z_VFX
@@ -4695,6 +4686,7 @@ func _spawn_speed_buff(target_pos: Vector2, foot_pos: Vector2 = Vector2.ZERO) ->
 		AudioManager.play_sfx("speed_bonus")
 	)
 	fx.play(target_pos, target_pos)
+	return fx
 
 # 적 SUMMON intent — 시전자 발치에 마법진 + 빛기둥 + 솟는 motes/rune. peak 시 SFX/플래시.
 func _spawn_summon_circle(caster_pos: Vector2, foot_pos: Vector2 = Vector2.ZERO) -> void:
@@ -4801,6 +4793,7 @@ func _spawn_sig_karma(caster_pos: Vector2, foot_pos: Vector2 = Vector2.ZERO) -> 
 	if heroes.is_empty():
 		heroes = [_first_living_hero_pos()]
 	fx.set_hero_positions(heroes)
+	fx.lead = fx.BEAMS_DELAY  # 피해는 이미 들어갔다. 모으는 동작을 건너뛰고 빛줄기부터 보인다
 	fx.screen_effect.connect(func() -> void:
 		_play_screen_flash()
 		AudioManager.play_sfx("impact_divine")
@@ -4841,6 +4834,7 @@ func _spawn_sig_kekkai(target_pos: Vector2, foot_pos: Vector2 = Vector2.ZERO) ->
 		_play_screen_flash()
 		AudioManager.play_sfx("impact_divine")
 	)
+	fx.lead = fx.BARRIER_DELAY  # 공격을 막은 그 순간에 결계가 서 있어야 한다
 	fx.play(target_pos, target_pos)
 
 # 도발 VFX — 시전 적 가슴에서 chest impact + shockwave + glyph + 한글 word + 파티클.
@@ -4853,6 +4847,7 @@ func _spawn_taunt(caster_pos: Vector2, foot_pos: Vector2 = Vector2.ZERO, target_
 	fx.position = Vector2.ZERO
 	if foot_pos != Vector2.ZERO:
 		fx.set_ground_anchor(foot_pos)
+	fx.screen_effect.connect(func() -> void: BattleManager.vfx_impact_resolved.emit(), CONNECT_ONE_SHOT)
 	fx.screen_effect.connect(func() -> void:
 		_play_screen_flash()
 		AudioManager.play_sfx("impact_blunt")
@@ -5373,6 +5368,7 @@ func _setup_pixel_pass() -> void:
 	_pixel_fx.setup(_ui_layer if _ui_layer else self)
 	_pixel_pass.add_child(_pixel_fx)
 	add_child(_pixel_pass)
+	_pixel_fx._layer_for(_PixelFx.Z_FRONT, false)  # 이펙트가 처음 나올 때 큰 화면을 만드느라 멈추지 않게 미리 만든다
 	_update_pixel_pass()
 
 # 점 격자를 월드에 붙인다 — 카메라가 움직이거나 커져도 점이 캐릭터의 점과 맞는다.
@@ -6861,7 +6857,7 @@ func _card_target_type(card: Resource) -> String:
 		# rule_id 효과는 기존 EffectType을 확장한다. 표적이 필요한 규칙은 여기서
 		# 일반 효과와 같은 선택 흐름으로 합친다.
 		match effect.rule_id:
-			"heal_ally_if_owner_hp_below", "block_ally_if_owner_survives", "ally_attack_discount", "ally_next_card_free":
+			"heal_ally_if_owner_hp_below", "block_ally_if_owner_survives", "ally_attack_discount", "ally_next_card_free", "block_transfer", "overflow_heal", "block_to_heal":
 				has_ally_target = true
 			"revive_or_heal":
 				for entry in _hero_nodes:
@@ -6871,7 +6867,7 @@ func _card_target_type(card: Resource) -> String:
 				if not has_dead_ally_target:
 					has_ally_target = true
 		match effect.effect_type:
-			EffectRes.EffectType.DAMAGE:
+			EffectRes.EffectType.DAMAGE, EffectRes.EffectType.PER_DRAW_DMG:
 				if effect.target == "SINGLE":
 					has_enemy_target = true
 			EffectRes.EffectType.APPLY_STATUS:
@@ -6898,8 +6894,11 @@ func _card_target_type(card: Resource) -> String:
 			EffectRes.EffectType.STATUS_DOUBLE:
 				if effect.target != "ALL":
 					has_enemy_target = true
-			EffectRes.EffectType.HEAL, EffectRes.EffectType.BLOCK:
+			EffectRes.EffectType.HEAL:
 				if effect.target == "SINGLE" or effect.target == "ALLY":
+					has_ally_target = true
+			EffectRes.EffectType.BLOCK:  # SINGLE 은 낸 영웅이 얻는다 — 묻지 않는다
+				if effect.target == "ALLY":
 					has_ally_target = true
 			EffectRes.EffectType.REVIVE:
 				has_dead_ally_target = true

@@ -71,12 +71,21 @@ func vfx_type() -> String:
 func thrown() -> String:
 	if damage_type != "":
 		return vfx_type()
+	match rule_id:
+		"curse_weave":
+			return "vulnerable"
+		"marked_scout":
+			return "mark"
+		"purge_to_poison", "poison_by_debuff", "poison_existing_all_bonus":
+			return "poison"
 	match effect_type:
 		EffectType.CHARM:
 			return "charm"
 		EffectType.MARK_ENEMY:
 			return "mark"
 		EffectType.APPLY_STATUS:
+			if status_type == "duel_lock":
+				return "mark"
 			return status_type if target != "SELF" and status_type in ["weak", "vulnerable", "poison", "enthrall"] else ""
 	return ""
 

@@ -378,6 +378,7 @@ func _check_battle() -> void:
 	var slash: Resource = load("res://resources/card_catalog.gd").get_all_cards().filter(func(c: Resource) -> bool: return c.owner_id == "napoleon" and load("res://characters/motion_pick.gd").for_card("napoleon", c) == "attack")[0]
 	var hero: Node2D = sc._hero_char_nodes["napoleon"]
 	for i in [0, 1]:
+		root.get_node("BattleManager").vfx_steps = root.get_node("BattleManager").card_vfx_steps(slash, i)
 		sc._on_card_vfx_start(slash, i, "")
 		var foe: Vector2 = sc._enemy_char_nodes[i].global_position
 		_check(hero.pixel._rush.x > hero.pixel._meta["anims"]["attack"]["go"].max() and is_equal_approx(hero.global_position.y + hero.pixel.rushed().y, foe.y), "카드를 내면 고른 적(%d번) 앞까지 달려간다" % i)
@@ -497,6 +498,7 @@ func _check_hands(sc: Node) -> void:
 				continue
 			seen[key] = true
 			var before := sc.get_children()
+			root.get_node("BattleManager").vfx_steps = root.get_node("BattleManager").card_vfx_steps(card, 0)
 			sc._on_card_vfx_start(card, 0, "")
 			var fx: Node = null
 			var off := 0.0

@@ -67,6 +67,7 @@ func _targets() -> Array:
 	return _hero_positions
 
 var _age := -1.0
+var lead := 0.0  # 이만큼 지난 때부터 시작한다(초)
 var _impact_emitted := false
 var _particles: Array = []
 var _ground_layer: Node2D
@@ -86,7 +87,7 @@ func _ready() -> void:
 func play(caster_pos: Vector2, target_pos: Vector2) -> void:
 	_caster = caster_pos
 	_target = target_pos
-	_age = 0.0
+	_age = lead
 	set_process(true)
 	await get_tree().create_timer(BEAMS_DELAY + HOLD_TIME + FADE_TIME + 0.1).timeout
 	if is_inside_tree():

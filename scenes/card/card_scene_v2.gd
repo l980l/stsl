@@ -147,9 +147,29 @@ func _refresh_from_card_res() -> void:
 
 # 카드 전용 일러스트 로드 — assets/card_art/<owner>/<slug>.webp (tools/pixel/art.py 가 만든다) (없으면 null → art_base 패널 폴백).
 # slug 은 i18n 키 card.<owner>.<slug>.name 의 중간 세그먼트.
-func _resolve_card_art(card: CardResource) -> Texture2D:
-	if card.owner_id == "":
+static func _resolve_card_art(card: CardResource) -> Texture2D:
+	var path := _art_path(card)
+	if path == "":
 		return null
+	if not _card_art_cache.has(path):
+		_card_art_cache[path] = _smooth(load(path)) if ResourceLoader.exists(path) else null
+	return _card_art_cache[path]
+
+static func has_art(card: CardResource) -> bool:
+	return _card_art_cache.has(_art_path(card))
+
+# 도감이 닫힐 때 부른다: keep 에 없는 그림은 놓아 준다 (216장을 모두 들고 있으면 비디오 메모리 약 200MB).
+static func art_paths() -> Array:
+	return _card_art_cache.keys()
+
+static func trim_art(keep: Array) -> void:
+	for path: String in _card_art_cache.keys():
+		if path not in keep:
+			_card_art_cache.erase(path)
+
+static func _art_path(card: CardResource) -> String:
+	if card.owner_id == "":
+		return ""
 	var parts := String(card.card_name).split(".")
 	var slug := ""
 	if parts.size() >= 4 and parts[1] == card.owner_id:
@@ -157,15 +177,12 @@ func _resolve_card_art(card: CardResource) -> Texture2D:
 	elif parts.size() >= 3:
 		slug = parts[1]
 	if slug == "":
-		return null
+		return ""
 	# 카드 그림은 도트로 바꾸지 않고 원본 일러스트를 쓴다 (2026-12-25 사용자 결정). 틀과 글자만 도트다.
-	var path := "%s%s/%s.webp" % [CARD_ART_DIR, card.owner_id, slug]
-	if not _card_art_cache.has(path):
-		_card_art_cache[path] = _smooth(load(path)) if ResourceLoader.exists(path) else null
-	return _card_art_cache[path]
+	return "%s%s/%s.webp" % [CARD_ART_DIR, card.owner_id, slug]
 
 # 상점처럼 작은 카드에서도 가장자리가 거칠지 않게 줄인 단계(밉맵)를 붙인다. .import 설정은 git 에 없어 여기서 한다.
-func _smooth(tex: Texture2D) -> Texture2D:
+static func _smooth(tex: Texture2D) -> Texture2D:
 	var img := tex.get_image() if tex != null else null
 	if img == null or img.is_empty():
 		return tex
@@ -337,7 +354,13 @@ func _on_mouse_entered() -> void:
 func _on_mouse_exited() -> void:
 	card_unhovered.emit(_card_res)
 
+# 앞면을 정하는 값 전부. 지난번과 같으면 다시 놓지 않는다.
+func _look() -> Array:
+	return [_pose(), _cost, _card_name, _desc, _art_texture, _card_type, _hero_key, _rarity_key, TranslationServer.get_locale()]
+
 func refresh() -> void:
+	if PixelSprite.enabled and _decor_pixel and _look() == _laid_with:
+		return
 	var hero: String = _hero_key if _HERO_PALETTES.has(_hero_key) else "napoleon"
 	var rarity: String = _rarity_key if _GEM_COLORS.has(_rarity_key) else "common"
 	if _decor_hero != hero or _decor_rarity != rarity or _decor_pixel != PixelSprite.enabled:
@@ -364,6 +387,7 @@ func refresh() -> void:
 var _face: Control = null
 var _plain := {}            # 노드 → 원래 자리·크기·글꼴 (도트를 껐을 때 되돌린다)
 var _laid_for := []         # 마지막으로 놓은 배율·기울기·자리의 소수점
+var _laid_with := []        # 마지막으로 놓은 글·그림 (같으면 다시 놓지 않는다)
 var _settling := false
 
 ## SacredTheme 이 도트 켜고 끄기(Shift+J)를 알릴 때 부른다.
@@ -395,6 +419,7 @@ func _settle() -> void:
 
 func _layout_pixel() -> void:
 	_laid_for = _pose()
+	_laid_with = _look()
 	var k: float = maxf(get_global_transform().get_scale().x, 0.05)  # 반올림하지 않은 값이라야 글자가 번지지 않는다
 	var sharp: bool = not _laid_for[1]
 	CardFace.place(_face, Rect2(0, 0, 196, 280), self, k, sharp)
@@ -508,6 +533,7 @@ func _show_pixel(on: bool) -> void:
 	if on:
 		return
 	_laid_for = []
+	_laid_with = []
 	for node: Control in _plain:
 		node.scale = Vector2.ONE
 		if node is Label:

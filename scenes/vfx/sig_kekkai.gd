@@ -69,6 +69,7 @@ func _barrier_ctr() -> Vector2:
 	return _target + Vector2(0.0, -10.0)
 
 var _age := -1.0
+var lead := 0.0  # 이만큼 지난 때부터 시작한다(초)
 var _impact_emitted := false
 var _ground_layer: Node2D
 var _paper_layer: Node2D
@@ -92,7 +93,7 @@ func _ready() -> void:
 
 func play(_caster_pos: Vector2, target_pos: Vector2) -> void:
 	_target = target_pos
-	_age = 0.0
+	_age = lead
 	set_process(true)
 	await get_tree().create_timer(BARRIER_DELAY + HOLD_TIME + FADE_TIME + 0.1).timeout
 	if is_inside_tree():
