@@ -2844,7 +2844,8 @@ func _play_motion(node: Node2D, id: String, anim: String, dtype: String, impact:
 		_play_pixel(node, anim)
 		return 0.0
 	var at := MotionPick.sync(id, anim, dtype, impact / vfx_speed, GameSettings.anim_speed_multiplier)
-	if dtype == "projectile" and PixelSprite.SHEETS.get(id, {"anims": {}})["anims"].get(anim, {}).has("hand"):
+	var held: Dictionary = PixelSprite.SHEETS.get(id, {"anims": {}})["anims"].get(anim, {})
+	if dtype == "projectile" and (held.has("hand") or held.has("tip")):
 		at["hit"] += 0.05  # 놓는 자세는 화살이 떠날 때 release() 가 넘긴다. 먼저 놓지 않게 조금 늦춰 둔다
 	if target.is_finite():
 		node.play_pixel(anim, at["hit"], strong, target)
@@ -2864,6 +2865,19 @@ func _rush_target(card: Resource, enemy_index: int) -> Vector2:
 		if node.global_position.x < front.x:
 			front = node.global_position
 	return front if MotionPick.card_damage_type(card) != "" else Vector2.INF
+
+# 몬스터가 달려들 영웅의 자리. 전체 공격은 가장 앞에 선 영웅에게 간다. 공격이 아니면 INF
+func _foe_target(intent: Resource, target_hero_id: String) -> Vector2:
+	if intent.action_type != BattleManager.IntentRes.ActionType.ATTACK:
+		return Vector2.INF
+	if intent.target != BattleManager.IntentRes.TargetType.ALL:
+		var at := _hero_pos_or_first(target_hero_id)
+		return at if at != Vector2.ZERO else Vector2.INF
+	var front := Vector2.INF
+	for at: Vector2 in _all_living_hero_positions():
+		if not front.is_finite() or at.x > front.x:
+			front = at
+	return front
 
 # 공격 이펙트가 나오는 자리 — 몸이 앞으로 나가면 내민 손과 무기 쪽으로 옮긴다.
 const _HAND_SHARE := 0.6  # 무기 끝까지 거리에서 손이 있는 곳
@@ -3647,8 +3661,11 @@ func _on_intent_vfx_start(enemy_index: int, intent: Resource, target_hero_id: St
 	var strong: bool = intent.action_type == ir.ActionType.ATTACK and BattleManager.is_heavy_intent(enemy_index, intent)
 	var wait := 0.0  # 죽으면서 쓰는 행동은 쓰러지는 동작과 함께 이펙트만 나온다
 	if BattleManager.is_enemy_alive(enemy_index):
-		wait = _play_motion(caster_node, sheet, MotionPick.for_intent(sheet, intent, strong), intent.damage_type, BattleManager.intent_impact_delay(intent), strong)
+		wait = _play_motion(caster_node, sheet, MotionPick.for_intent(sheet, intent, strong), MotionPick.intent_flight_key(sheet, intent), BattleManager.intent_impact_delay(intent), strong, _foe_target(intent, target_hero_id))
 	var origin := _attack_origin(caster_node, -INF)
+	if caster_node.get("pixel") != null and caster_node.pixel.tip().is_finite():
+		origin = caster_node.pixel.tip()
+		caster_pos = origin
 	if wait > 0.0:
 		BattleManager.motion_wait = wait
 		await get_tree().create_timer(wait).timeout
@@ -3656,14 +3673,14 @@ func _on_intent_vfx_start(enemy_index: int, intent: Resource, target_hero_id: St
 			return
 	match intent.action_type:
 		ir.ActionType.ATTACK:
-			var dtype: String = intent.damage_type
+			var dtype: String = intent.vfx_type()
 			if intent.target == ir.TargetType.ALL:
 				for hpos in _all_living_hero_positions():
-					_spawn_attack_beam_simple(dtype, origin, hpos + _impact_jitter(), hpos + Vector2(0.0, _CHAR_FOOT_Y_OFFSET))
+					_spawn_attack_beam_simple(dtype, origin, hpos + _impact_jitter(), hpos + Vector2(0.0, _CHAR_FOOT_Y_OFFSET), caster_node)
 			else:
 				var hpos: Vector2 = _hero_pos_or_first(target_hero_id)
 				if hpos != Vector2.ZERO:
-					_spawn_attack_beam_simple(dtype, origin, hpos + _impact_jitter(), hpos + Vector2(0.0, _CHAR_FOOT_Y_OFFSET))
+					_spawn_attack_beam_simple(dtype, origin, hpos + _impact_jitter(), hpos + Vector2(0.0, _CHAR_FOOT_Y_OFFSET), caster_node)
 		ir.ActionType.BUFF:
 			if intent.status_type == "block":
 				_spawn_defense_buff(caster_pos, caster_foot)
@@ -3688,30 +3705,34 @@ func _on_intent_vfx_start(enemy_index: int, intent: Resource, target_hero_id: St
 				# 도발 — 시전 적 위치에 chest impact + 영웅 화살표 + stamp
 				if intent.target == ir.TargetType.ALL:
 					for hpos_t in _all_living_hero_positions():
-						_spawn_taunt(caster_pos, caster_foot, hpos_t)
+						_spawn_taunt(caster_node.global_position, caster_foot, hpos_t)
 				else:
 					var thpos: Vector2 = _hero_pos_or_first(target_hero_id)
-					_spawn_taunt(caster_pos, caster_foot, thpos)
+					_spawn_taunt(caster_node.global_position, caster_foot, thpos)
 			elif intent.damage_type != "" and _caster_beam_script(intent.damage_type) != null:
 				# DEBUFF 에 damage_type 지정 + 대응 빔 존재 → 그 공격 VFX 로 전달 (전갈류: poison 부여를 needle_sting 침으로).
 				# 상태 적용은 vfx_impact_resolved 동기 → splash 경로와 동일.
+				# 꼬리 침은 손이 아니라 몸에서 자란다.
+				var from_body: bool = intent.damage_type == "needle_sting"
+				var from: Vector2 = caster_node.global_position if from_body else caster_pos
+				var holder: Node2D = null if from_body else caster_node
 				if intent.target == ir.TargetType.ALL:
 					for hpos in _all_living_hero_positions():
-						_spawn_attack_beam_simple(intent.damage_type, caster_pos, hpos + _impact_jitter(), hpos + Vector2(0.0, _CHAR_FOOT_Y_OFFSET))
+						_spawn_attack_beam_simple(intent.damage_type, from, hpos + _impact_jitter(), hpos + Vector2(0.0, _CHAR_FOOT_Y_OFFSET), holder)
 				else:
 					var hpos: Vector2 = _hero_pos_or_first(target_hero_id)
 					if hpos != Vector2.ZERO:
-						_spawn_attack_beam_simple(intent.damage_type, caster_pos, hpos + _impact_jitter(), hpos + Vector2(0.0, _CHAR_FOOT_Y_OFFSET))
+						_spawn_attack_beam_simple(intent.damage_type, from, hpos + _impact_jitter(), hpos + Vector2(0.0, _CHAR_FOOT_Y_OFFSET), holder)
 			else:
 				var fx_script: GDScript = _debuff_script_for_status(stype)
 				if fx_script:
 					if intent.target == ir.TargetType.ALL:
 						for hpos in _all_living_hero_positions():
-							_spawn_debuff_beam_simple(fx_script, caster_pos, hpos, stype, hpos + Vector2(0.0, _CHAR_FOOT_Y_OFFSET))
+							_spawn_debuff_beam_simple(fx_script, caster_pos, hpos, stype, hpos + Vector2(0.0, _CHAR_FOOT_Y_OFFSET), caster_node)
 					else:
 						var hpos: Vector2 = _hero_pos_or_first(target_hero_id)
 						if hpos != Vector2.ZERO:
-							_spawn_debuff_beam_simple(fx_script, caster_pos, hpos, stype, hpos + Vector2(0.0, _CHAR_FOOT_Y_OFFSET))
+							_spawn_debuff_beam_simple(fx_script, caster_pos, hpos, stype, hpos + Vector2(0.0, _CHAR_FOOT_Y_OFFSET), caster_node)
 		ir.ActionType.CHARGE_UP:
 			_spawn_power_up(caster_pos, caster_foot)
 		ir.ActionType.SUMMON:
@@ -3719,6 +3740,8 @@ func _on_intent_vfx_start(enemy_index: int, intent: Resource, target_hero_id: St
 		ir.ActionType.DISPEL:
 			# 적이 영웅 buff 제거 — caster(적) → target(영웅) hook tendril 3가닥
 			# ALL 이면 살아있는 영웅 전체에 spawn, SINGLE 이면 1명
+			if caster_pos == origin:
+				caster_pos += Vector2(30.0, 20.0)  # dispel.gd 가 몸 가운데에서 손까지 더하는 거리를 미리 뺀다
 			if intent.target == ir.TargetType.ALL:
 				for hpos in _all_living_hero_positions():
 					_spawn_dispel(caster_pos, hpos)
@@ -3736,7 +3759,7 @@ func _on_intent_vfx_start(enemy_index: int, intent: Resource, target_hero_id: St
 			# 영웅 1명 마킹 — target_hero_id 위치에 reticle + bracket + mark glyph
 			var mt_pos: Vector2 = _hero_pos_or_first(target_hero_id)
 			if mt_pos != Vector2.ZERO:
-				_spawn_target_marking(caster_pos, mt_pos, mt_pos + Vector2(0.0, _CHAR_FOOT_Y_OFFSET))
+				_spawn_target_marking(caster_pos, mt_pos, mt_pos + Vector2(0.0, _CHAR_FOOT_Y_OFFSET), caster_node)
 		ir.ActionType.MIMIC:
 			# 영웅(반사 원본) ↔ 적(시전자) 사이 mirror arc + ripple + 황동 burst
 			var mim_pos: Vector2 = _hero_pos_or_first(target_hero_id)
@@ -4111,8 +4134,12 @@ func _spawn_attack_beam_simple(dtype: String, caster_pos: Vector2, target_pos: V
 		_play_screen_shake()
 		AudioManager.play_sfx(sfx_key)
 	)
+	if "at_mouth" in fx and shooter != null and shooter.get("pixel") != null:
+		fx.at_mouth = shooter.pixel.hand().is_finite()
 	fx.play(caster_pos, target_pos)
 	_carry_fx(fx, shooter)
+	if shooter != null and shooter.get("pixel") != null:
+		shooter.pixel.veil(fx)
 
 # 투사체와 주문은 영웅의 손(활은 화살촉)에서 나간다.
 # 기다리는 사이 다음 카드의 동작이 시작됐으면 그 손에는 쥐여 주지 않는다.
@@ -4836,6 +4863,8 @@ func _on_hero_damaged(hero_id: String, amount: int, dtype: String = "", is_crit:
 	# VFX 는 _on_intent_vfx_start / _on_card_vfx_start 가 이미 차지 시작.
 	# 데미지 시그널은 임팩트 시점이므로 — 피격 피드백 즉시 (UI·팝업·플래시·틴트·hurt 애니).
 	# 빔이 없는 dtype (slash 등 impact-only) 은 별도 _spawn_impact_particles.
+	if BattleManager.intent_look != "":
+		dtype = BattleManager.intent_look
 	_update_hero_ui(hero_id)
 	for entry in _hero_nodes:
 		if entry["hero_id"] == hero_id and entry["panel"].visible:

@@ -1,5 +1,5 @@
 # characters/motion_pick.gd
-# 카드와 적 행동에 맞는 동작을 고르고, 무기가 닿는 순간을 이펙트에 맞춘다. 동작은 tools/pixel/moves/ 에서 짠다.
+# 카드와 적 행동에 맞는 동작을 고르고, 무기가 닿는 순간을 이펙트에 맞춘다. 동작은 tools/pixel/poses.py 에서 짠다.
 extends RefCounted
 
 const PixelSprite := preload("res://characters/pixel_sprite.gd")
@@ -8,6 +8,9 @@ const IntentRes := preload("res://resources/intent_resource.gd")
 const STRONG_COST := 2  # 이만큼 비싼 공격 카드는 강한 공격이다 (큰 동작과 잔상)
 # 날아가는 공격은 손을 떠나는 순간을, 나머지는 닿는 순간을 동작에 맞춘다. 손을 떠나 닿기까지의 시간(초).
 const FLIGHT := {"projectile": 0.30, "bullet": 0.11, "fire": 0.45, "holy_fire": 0.45, "poison": 0.50, "ice": 0.32, "holy_bolt": 0.11, "holy_arrow": 0.11, "explosive": 0.55, "charm": 0.6, "vulnerable": 0.18, "mark": 0.3}
+
+# 몬스터가 다가가지 않고 내쏘는 공격
+const _THROWN := ["fire", "holy_fire", "holy_bolt", "holy_arrow", "holy_strike", "acid_spray", "curse", "poison", "ice", "lightning", "projectile", "bullet", "explosive"]
 
 static func card_damage_type(card: Resource) -> String:
 	for e: Resource in card.effects:
@@ -41,8 +44,19 @@ static func for_card(id: String, card: Resource) -> String:
 
 static func for_intent(id: String, intent: Resource, strong: bool) -> String:
 	if intent.action_type == IntentRes.ActionType.ATTACK:
-		return _attack(id, intent.damage_type, strong)
+		return _attack(id, intent.vfx_type(), strong)
 	return _first(id, [kind(intent), "cast"])
+
+# FLIGHT 에서 찾을 이름. 내민 손에서 던지는 몬스터는 저주도 손을 떠나는 순간에 맞춘다
+static func intent_flight_key(id: String, intent: Resource) -> String:
+	if intent.vfx_type() != "" or not (PixelSprite.SHEETS.has(id) and PixelSprite.SHEETS[id]["anims"].get("hex", {}).has("tip")):
+		return intent.vfx_type()
+	match intent.action_type:
+		IntentRes.ActionType.DEBUFF:
+			return intent.status_type
+		IntentRes.ActionType.MARK_TARGET:
+			return "mark"
+	return ""
 
 # 공격이 아닌 행동의 동작
 static func kind(intent: Resource) -> String:
@@ -60,6 +74,8 @@ static func kind(intent: Resource) -> String:
 	return "cast"
 
 static func _attack(id: String, dtype: String, strong: bool) -> String:
+	if dtype in _THROWN and PixelSprite.SHEETS.has(id) and PixelSprite.SHEETS[id]["anims"].has("throw"):
+		return "throw_strong" if strong else "throw"
 	return _first(id, [dtype + "_strong", "strong", dtype, "attack"] if strong else [dtype, "attack"])
 
 static func _support(e: Resource) -> String:

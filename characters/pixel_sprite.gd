@@ -27,6 +27,8 @@ var _rush := Vector2.ZERO  # 표적 앞까지 달려갈 거리(점). 0 이면 �
 var _spot := Vector2.ZERO  # 지금 제자리에서 나가 있는 거리(점)
 var _slide := Vector2.ZERO  # 달려간 채 다음 동작을 시작하면 그 거리를 이만큼 남겨 두고 미끄러져 돌아온다
 var _held: Array = []  # 손에 쥔 이펙트
+var _veiled: Array = []  # 달려들 때까지 숨겨 둔 근접 이펙트
+var _off := false  # 표적으로 달려 나가기 시작했는지
 var take := 0  # 몇 번째 동작인지
 var _next := ""  # 하던 동작을 마친 뒤 이어서 할 버프·디버프 동작
 
@@ -105,6 +107,8 @@ func play(anim: String, hit_at := -1.0, strong := false, target := Vector2.INF) 
 	_anim = anim
 	take += 1
 	_held.clear()
+	_unveil()
+	_off = false
 	_left = 0.0
 	var gs := get_node_or_null("/root/GameSettings") if is_inside_tree() else null
 	_speed = gs.anim_speed_multiplier if gs != null and anim != "idle" else 1.0
@@ -129,6 +133,7 @@ func lie_dead() -> void:
 	if not _meta["anims"].has("death"):
 		return
 	_anim = "death"
+	_unveil()
 	_rush = Vector2.ZERO
 	_slide = Vector2.ZERO
 	z_as_relative = true
@@ -185,6 +190,9 @@ func _place() -> void:
 		var last: float = go[int(a["hits"][-1])]
 		var then: float = go[mini(_frame + 1, go.size() - 1)]
 		var along := lerpf(go[_frame], then, clampf(1.0 - _left * a["fps"] / minf(a["holds"][_frame], 2.0), 0.0, 1.0))
+		if along > 0.0 and not _off:
+			_off = true
+			_unveil()
 		at = (_rush * minf(along / last, 1.0) + Vector2(maxf(0.0, along - last), 0.0) - Vector2(go[_frame], 0.0)).round()
 		_spot = at + Vector2(go[_frame], 0.0)
 	else:
@@ -244,14 +252,22 @@ func reach(toward: float) -> float:
 	var side: float = toward * signf((get_parent() as Node2D).scale.x)
 	return maxf(0.0, (f[4] + f[2] - ran if side > 0.0 else -f[4]) * DOT)
 
-# 투사체가 나가는 손(활은 화살촉)의 전역 자리. 내쏘는 동작이 아니면 INF
+# 투사체가 나가는 손(활은 화살촉)의 전역 자리. 몬스터는 내민 손이나 입 한 곳(tip). 내쏘는 동작이 아니면 INF
 func hand() -> Vector2:
 	var hands: Array = _meta["anims"].get(_anim, {}).get("hand", [])
 	if hands.is_empty():
-		return Vector2.INF
+		return tip()
 	var h: Array = hands[_frame]
 	var body: Node2D = get_parent()
 	return body.global_position + Vector2(h[0] * signf(body.scale.x) * DOT, _FOOT_Y + h[1] * DOT)
+
+# 몬스터가 내쏘는 자리: 지금 동작이 닿는 순간 내민 손이나 입의 전역 자리. 없으면 INF
+func tip() -> Vector2:
+	var t: Array = _meta["anims"].get(_anim, {}).get("tip", [])
+	if t.is_empty():
+		return Vector2.INF
+	var body: Node2D = get_parent()
+	return body.global_position + Vector2(t[0] * signf(body.scale.x) * DOT, _FOOT_Y + t[1] * DOT)
 
 # 주문과 투사체를 손에 쥔다. 내쏘는 순간까지 손을 따라다니다가 그 자리에서 날아간다.
 func carry(fx: Node2D) -> void:
@@ -268,12 +284,26 @@ func _move_held() -> void:
 		fx._caster = at
 		if "_hand" in fx:  # 약화
 			fx._hand = at
+		if "_halo_at" in fx:  # 성스러운 화살
+			fx._halo_at = at
 		if fx.get("_charge_orb") != null:
 			fx._charge_orb.position = at
 		if fx.get("_gpu_channel") != null:
 			fx._gpu_channel.position = at
 	if not _before_hit():
 		_held.clear()
+
+# 근접 이펙트는 몸이 출발할 때까지 숨긴다. 제자리에서 힘을 모으는 동안 표적 앞에 먼저 뜨지 않게 한다.
+func veil(fx: Node2D) -> void:
+	if _rush != Vector2.ZERO and not _off and _before_hit():
+		fx.visible = false
+		_veiled.append(fx)
+
+func _unveil() -> void:
+	for fx: Variant in _veiled:
+		if is_instance_valid(fx):
+			fx.visible = true
+	_veiled.clear()
 
 # 그 화살이 떠나는 순간 — 아직 겨누고 있으면 바로 놓는 자세로 넘긴다.
 func release(fx: Node2D) -> void:

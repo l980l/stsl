@@ -77,9 +77,9 @@ func sheet_id() -> String:
 	var id := _enemy_id if _phase <= 0 else "%s_p%d" % [_enemy_id, _phase]
 	return id if pixel != null else ""
 
-func play_pixel(anim: String, hit_at := -1.0, strong := false) -> void:
+func play_pixel(anim: String, hit_at := -1.0, strong := false, target := Vector2.INF) -> void:
 	if pixel != null:
-		pixel.play(anim, hit_at, strong)
+		pixel.play(anim, hit_at, strong, target)
 
 # battle_scene._on_boss_phase_changed 가 호출. _p{phase}.png 없으면 직전 sprite 유지.
 func swap_to_phase(phase: int) -> void:
