@@ -21,6 +21,14 @@ static func attach_text(lbl: Label, keep_size: bool = false, free_width: bool = 
 	t.free_width = free_width
 	lbl.add_child(t)
 
+## 카메라가 커지고 작아질 때 쓰는 글꼴 크기를 미리 만든다. 글꼴 하나를 처음 쓸 때 25ms 쯤 걸린다.
+static func warm_fonts() -> void:
+	var locale := TranslationServer.get_locale()
+	for t: int in TIERS + SMALL_TIERS:
+		if t <= 72:
+			var ask: int = ASK.get(t, t)
+			PixelUi.font(ask, locale).get_string_size("0", HORIZONTAL_ALIGNMENT_LEFT, -1, PixelUi.snap_size(ask, locale))
+
 static func attach_bar(wrapper: Control, is_boss: bool, notches: Array) -> void:
 	var b := DotBar.new()
 	b.bar = wrapper

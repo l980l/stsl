@@ -3,7 +3,7 @@
 # 캐릭터 노드(character_placeholder / enemy_placeholder)의 자식으로 붙고, 시트가 없는 캐릭터는 원래 일러스트를 쓴다.
 extends Sprite2D
 
-const SHEETS: Dictionary = preload("res://assets/pixel/pixel_sheets.gd").SHEETS
+static var SHEETS: Dictionary = load("res://assets/pixel/pixel_sheets.tres").sheets
 const _DIR := "res://assets/pixel/characters/"
 const _MOVES := "res://assets/pixel/moves/"  # 무기와 스킬마다 따로 짠 동작 (표의 frames)
 const _GHOST := Color(0.45, 0.7, 1.0, 0.55)
@@ -27,6 +27,7 @@ var _rush := Vector2.ZERO  # 표적 앞까지 달려갈 거리(점). 0 이면 �
 var _spot := Vector2.ZERO  # 지금 제자리에서 나가 있는 거리(점)
 var _slide := Vector2.ZERO  # 달려간 채 다음 동작을 시작하면 그 거리를 이만큼 남겨 두고 미끄러져 돌아온다
 var _held: Array = []  # 손에 쥔 이펙트
+var _riders: Array = []  # 몸에 걸린 이펙트. 적에게 달려가 있는 동안 몸을 따라다닌다
 var _veiled: Array = []  # 달려들 때까지 숨겨 둔 근접 이펙트
 var _off := false  # 표적까지 절반 넘게 달려왔는지
 var take := 0  # 몇 번째 동작인지
@@ -203,7 +204,11 @@ func _place() -> void:
 	position = (Vector2(0.0, _FOOT_Y) + at * DOT) / ext
 	var shadow: Variant = get_parent().get_meta("ground_shadow") if get_parent().has_meta("ground_shadow") else null
 	if is_instance_valid(shadow):
-		shadow.offset = (_spot * Vector2(signf((get_parent() as Node2D).scale.x), 1.0) * DOT).round()
+		shadow.offset = away()
+	for fx: Variant in _riders:
+		if is_instance_valid(fx):
+			fx.position = away()
+	_riders = _riders.filter(is_instance_valid)
 
 # 내민 무기의 끝이 표적의 몸 가운데에 닿는 자리까지의 거리(점)
 func _rush_to(target: Vector2) -> Vector2:
@@ -269,6 +274,11 @@ func tip() -> Vector2:
 	var body: Node2D = get_parent()
 	return body.global_position + Vector2(t[0] * signf(body.scale.x) * DOT, _FOOT_Y + t[1] * DOT)
 
+# 몸에 거는 이펙트를 싣는다
+func ride(fx: Node2D) -> void:
+	_riders.append(fx)
+	fx.position = away()
+
 # 주문과 투사체를 손에 쥔다. 내쏘는 순간까지 손을 따라다니다가 그 자리에서 날아간다.
 func carry(fx: Node2D) -> void:
 	if hand().is_finite() and "_caster" in fx:
@@ -317,6 +327,10 @@ func release(fx: Node2D) -> void:
 # 표적에게 달려가 닿는 순간 발이 옮겨 간 거리(화면 픽셀)
 func rushed() -> Vector2:
 	return _rush * Vector2(signf((get_parent() as Node2D).scale.x), 1.0) * DOT
+
+# 지금 제자리에서 나가 있는 거리(화면 픽셀)
+func away() -> Vector2:
+	return (_spot * Vector2(signf((get_parent() as Node2D).scale.x), 1.0) * DOT).round()
 
 # 대기 자세가 차지하는 화면 칸 (캐릭터 노드 위치 기준, 카메라 1배)
 func box() -> Rect2:

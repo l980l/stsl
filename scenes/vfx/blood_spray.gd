@@ -85,7 +85,16 @@ func _process(delta: float) -> void:
 	_particles = alive
 	queue_redraw()
 
+# 늘어난 핏방울의 윤곽 — 가로세로 1 짜리 십각형과, 그것을 부채꼴로 나눈 삼각형
+static var _unit: PackedVector2Array = ellipse_poly(Vector2.ZERO, 1.0, 1.0, 0.0, 10)
+
+# 핏방울마다 다각형을 따로 그리면 엔진이 매번 삼각형으로 나누느라 느리다. 이어지는 것끼리 모아 한 번에 그린다.
 func _draw() -> void:
+	var pts := PackedVector2Array()
+	var cols := PackedColorArray()
+	var idx := PackedInt32Array()
+	var tint := PackedColorArray()
+	tint.resize(10)
 	for p in _particles:
 		var k: float = p["life"] / p["max_life"]
 		var a: float = 0.95 * (1.0 - k)
@@ -97,6 +106,22 @@ func _draw() -> void:
 		var vel: Vector2 = p["vel"]
 		# 빠른 핏방울은 속도 방향으로 늘어난 streak, 느린 건 둥근 방울
 		if vel.length() > 2.0:
-			draw_colored_polygon(ellipse_poly(p["pos"], pr * 1.6, pr * 0.7, vel.angle(), 10), col)
+			var first := pts.size()
+			pts.append_array(Transform2D(vel.angle(), Vector2(pr * 1.6, pr * 0.7), 0.0, p["pos"]) * _unit)
+			tint.fill(col)
+			cols.append_array(tint)
+			for i in range(1, 9):
+				idx.append(first)
+				idx.append(first + i)
+				idx.append(first + i + 1)
 		else:
+			_flush(pts, cols, idx)  # 겹치는 순서를 지킨다
 			draw_circle(p["pos"], pr, col)
+	_flush(pts, cols, idx)
+
+func _flush(pts: PackedVector2Array, cols: PackedColorArray, idx: PackedInt32Array) -> void:
+	if not pts.is_empty():
+		RenderingServer.canvas_item_add_triangle_array(get_canvas_item(), idx, pts, cols)
+	pts.clear()
+	cols.clear()
+	idx.clear()

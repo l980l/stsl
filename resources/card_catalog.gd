@@ -31,6 +31,14 @@ static func card_key(card) -> String:
 # 전체 카드(베이스, upgrade_level 0) 배열. 영웅별 키(owner_id+card_name)로 중복 제거.
 # pool()(획득 가능 풀) + starter_deck()(초기 기본 카드: 공격/방어/카운터 등)를 병합 —
 # 스타터 기본 카드도 도감에 노출하기 위함.
+static var _shown: Array = []
+
+# 보기만 하는 화면(도감, 첫 화면의 수집 수)용. 한 번 만든 목록을 같이 쓰므로 카드를 고치면 안 된다.
+static func shown_cards() -> Array:
+	if _shown.is_empty():
+		_shown = get_all_cards()
+	return _shown
+
 static func get_all_cards() -> Array:
 	var out: Array = []
 	var seen: Dictionary = {}

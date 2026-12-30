@@ -131,13 +131,19 @@ const _CURSOR_MAP := {
 
 func _ready() -> void:
 	RenderingServer.set_default_clear_color(SacredPalette.INK_1000)
-	theme = load("res://resources/theme/global_theme.tres")
+	# 항목을 하나 바꿀 때마다 화면 전체에 "테마가 바뀌었다"고 알리므로, 사본에 다 적은 뒤 한 번에 옮긴다.
+	var shared: Theme = load("res://resources/theme/global_theme.tres")
+	theme = shared.duplicate()
 	_setup_fonts()
 	_setup_buttons()
 	_setup_panels()
 	_setup_labels()
 	_pixel_look = PixelSprite.enabled
 	_setup_widgets(_pixel_look)
+	shared.merge_with(theme)
+	shared.default_font = theme.default_font
+	shared.default_font_size = theme.default_font_size
+	theme = shared
 	_setup_cursor()
 	LocaleManager.locale_changed.connect(_on_locale_changed)
 	process_mode = Node.PROCESS_MODE_ALWAYS

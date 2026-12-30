@@ -3,7 +3,6 @@
 [ext_resource type="Script" path="res://scenes/event/event_scene.gd" id="1_script"]
 
 [ext_resource type="PackedScene" path="res://scenes/ui/settings_button.tscn" id="sb"]
-[ext_resource type="PackedScene" path="res://scenes/ui/settings_overlay.tscn" id="so"]
 [node name="EventScene" type="Node2D"]
 script = ExtResource("1_script")
 
@@ -12,4 +11,3 @@ offset_right = 1920.0
 offset_bottom = 1080.0
 
 [node name="SettingsButton" parent="." instance=ExtResource("sb")]
-[node name="SettingsOverlay" parent="." instance=ExtResource("so")]

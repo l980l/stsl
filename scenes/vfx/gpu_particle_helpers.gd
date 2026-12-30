@@ -36,6 +36,7 @@ static func release_cached_textures() -> void:
 	_mote_halo_tex = null
 	_soul_tex = null
 	_puff_tex = null
+	_kept.clear()
 
 # 100% 솔리드 원 + 가장자리 1px 안티앨리어싱.
 # CPU draw_circle(pos, r, col) 과 거의 동일 — 가장자리 페이드 없음.
@@ -434,6 +435,26 @@ static func make_color_ramp(start_color: Color, mid_color: Color, end_color: Col
 	t.width = 64
 	return t
 
+# 엔진은 같은 설정을 쓰는 입자가 모두 사라지면 그 셰이더도 버린다. 설정마다 하나씩 쥐고 있어 다시 컴파일하지 않게 한다.
+static var _kept: Dictionary = {}
+
+static func _keep_shader(mat: ParticleProcessMaterial) -> void:
+	# 셰이더를 가르는 설정은 뿌리는 모양과 곡선·색띠를 쓰는지뿐이다 (나머지는 모두 같거나 숫자만 다르다)
+	var key := "%d/%s/%s" % [mat.emission_shape, mat.scale_curve != null, mat.color_ramp != null]
+	if not _kept.has(key):
+		_kept[key] = mat
+
+# 전투를 불러오는 동안 부른다. 입자 셰이더와 그림을 미리 만들어, 이펙트가 처음 나올 때 멈추지 않게 한다.
+static func warm_up() -> void:
+	for shape: String in ["point", "sphere", "box"]:
+		for curve: bool in [false, true]:
+			var opts := {"emission_shape": shape}
+			if curve:
+				opts["scale_curve"] = Curve.new()
+			make_emitter(opts).free()
+	for tex: Callable in [circle_tex, square_tex, sparkle_tex, heart_tex, bubble_tex, drip_tex, petal_tex, halo_tex, mote_halo_tex, soul_tex, puff_tex]:
+		tex.call()
+
 # 통일 factory. opts dictionary 로 모든 속성 지정.
 # 필수: count, lifetime, color
 # 자주 사용: speed_min/max, gravity, size_min/max, spread, direction, additive
@@ -526,6 +547,7 @@ static func make_emitter(opts: Dictionary) -> GPUParticles2D:
 		mat.orbit_velocity_min = float(opts["orbit_velocity_min"])
 		mat.orbit_velocity_max = float(opts["orbit_velocity_max"])
 	ps.process_material = mat
+	_keep_shader(mat)
 
 	# 가산 블렌드 (default true — ember/flame/mote)
 	if bool(opts.get("additive", true)):

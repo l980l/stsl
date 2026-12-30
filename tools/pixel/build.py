@@ -2,11 +2,11 @@
 """원본 일러스트를 도트 그림으로 바꿔 게임이 읽는 파일로 뽑는다. 새로 그리지 않으므로 비율·옷·자세가 원본과 같다.
 
   python3 tools/pixel/build.py                전부 (Pillow, numpy, scipy 필요)
-  python3 tools/pixel/build.py 이름 …         그 캐릭터만. pixel_sheets.gd 는 그대로 두고 meta/ 만 고친다
+  python3 tools/pixel/build.py 이름 …         그 캐릭터만. pixel_sheets.tres 는 그대로 두고 meta/ 만 고친다
   python3 tools/pixel/build.py --cut [이름 …] 배경 지우기부터 다시 (맥 전용, cut.swift)
-  python3 tools/pixel/build.py --table        meta/ 를 모아 pixel_sheets.gd 만 다시 쓴다
+  python3 tools/pixel/build.py --table        meta/ 를 모아 pixel_sheets.tres 만 다시 쓴다
 
-chars/*.py (캐릭터 표) + cut/*.webp (배경 지운 그림) → assets/pixel/characters/*.png, meta/*.json → assets/pixel/pixel_sheets.gd
+chars/*.py (캐릭터 표) + cut/*.webp (배경 지운 그림) → assets/pixel/characters/*.png, meta/*.json → assets/pixel/pixel_sheets.tres
 아이콘은 icons.py 가 만든다.
 """
 import json, math, runpy, subprocess, sys, tempfile
@@ -475,10 +475,10 @@ def write_sheet(name, c, d, base, foot, m):
 
 def write_table():
     rows = [f"\t{json.dumps(f.stem)}: {f.read_text().strip()}," for f in sorted(META.glob("*.json")) if f.stem in CHARS]
-    (OUT / "pixel_sheets.gd").write_text(
-        "# assets/pixel/pixel_sheets.gd\n# 자동 생성: python3 tools/pixel/build.py — 직접 고치지 않는다.\n"
-        "# w·h 한 칸 크기, root 발밑 위치, face 얼굴 칸(발밑 기준 [왼쪽, 위, 한 변]), box 대기 동작이 차지하는 칸, holds 프레임마다 머무는 박자 (모두 점 단위)\n# frames 가 있는 동작은 moves/<이름>.png 에 있다: [시트 x, y, 너비, 높이, 발밑에서 왼쪽, 위]. hits 맞는 순간의 프레임, go 표적에게 달려드는 동작에서 프레임마다 나아간 점, hand 프레임마다 투사체가 나가는 손이나 화살촉의 자리(발밑에서 [옆, 위]), tip 몬스터가 내쏘는 자리 하나\n"
-        "extends RefCounted\n\nconst SHEETS := {\n" + "\n".join(rows) + "\n}\n")
+    (OUT / "pixel_sheets.tres").write_text(
+        '[gd_resource type="Resource" load_steps=2 format=3]\n\n'
+        '[ext_resource type="Script" path="res://assets/pixel/sheet_table.gd" id="1"]\n\n'
+        '[resource]\nscript = ExtResource("1")\nsheets = {\n' + "\n".join(rows).rstrip(",") + "\n}\n")
     print(f"표에 {len(rows)}명")
 
 

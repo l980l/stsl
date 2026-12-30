@@ -48,7 +48,7 @@ func _adopt(fx: Variant) -> void:
 	var ui: bool = fx.get_canvas_layer_node() != null
 	var layer := _layer_for(fx.z_index, ui)
 	RenderingServer.canvas_item_set_parent(fx.get_canvas_item(), layer.src.find_world_2d().canvas)
-	_fx[fx] = {"layer": layer, "ui": ui, "proxies": {}, "moved": {}}
+	_fx[fx] = {"layer": layer, "ui": ui, "proxies": {}, "moved": {}, "at": fx.position}
 	_route_children(fx)
 	_left = 0.0  # 새 이펙트는 기다리지 않고 바로 보인다
 	_step()
@@ -75,6 +75,9 @@ func _process(delta: float) -> void:
 	for fx in _fx.keys():
 		if is_instance_valid(fx) and fx.is_inside_tree():
 			_route_children(fx)
+			if fx.position != _fx[fx]["at"]:  # 달려가는 몸에 실린 이펙트는 몸과 같은 순간에 옮긴다
+				_fx[fx]["at"] = fx.position
+				_left = 0.0
 		else:
 			_free_proxies(_fx[fx])
 			_fx.erase(fx)

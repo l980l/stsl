@@ -148,7 +148,7 @@ func _codex_meta() -> String:
 	var pm := get_node_or_null("/root/ProgressManager")
 	if pm == null:
 		return ""
-	var total: int = CardCatalog.get_all_cards().size()
+	var total: int = CardCatalog.shown_cards().size()
 	return "%d / %d" % [pm.discovered_card_count(), total]
 
 # 프레임 chrome 스탬프 (모노, ASCII). dot=true 면 앞에 황동 점.

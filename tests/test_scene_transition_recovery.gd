@@ -36,10 +36,11 @@ func _run() -> void:
 		quit(1)
 		return
 	await process_frame
-	_check(transition._battle_scene != null, "battle scene is prepared at startup")
+	transition._take_battle_scene()  # 창 없이 돌면 첫 화면이 없어 미리 불러오기가 시작되지 않는다
+	_check(transition._battle_scene != null, "battle scene is prepared on demand")
 	_check(transition._battle_scene.resource_path == transition.BATTLE_PATH, "only the battle scene is cached")
 	var cached_scene = transition._battle_scene
-	transition._warm_battle_scene()
+	transition._take_battle_scene()
 	_check(transition._battle_scene == cached_scene, "warm scene resource is reused")
 
 	await transition.go(TARGET_SCENE)

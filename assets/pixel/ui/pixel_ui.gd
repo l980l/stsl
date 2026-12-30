@@ -44,6 +44,7 @@ const _TITLE_FONT := {"title_font": "title_font_size"}  # 창 제목 줄
 const _PLAIN_FONT := {"font": "font_size"}
 
 static var _font_cache := {}   # "언어묶음/크기" → Font
+static var _file_cache := {}   # 파일 → 불러온 FontFile
 static var _data_cache := {}   # "파일@고정 크기" → FontFile
 
 # ── 글꼴 ─────────────────────────────────────────────────────────────
@@ -115,11 +116,7 @@ static func _line(f: FontFile, px: int, up: int, down: int) -> void:
 	f.set_cache_ascent(0, px, up)
 	f.set_cache_descent(0, px, down)
 
-## 카드 앞면 글꼴을 큰 것부터: [글꼴, 크기, 줄 높이]. 칸이 좁아 폭이 좁은 갈무리11 Condensed 도 쓴다.
-static func card_fonts(locale: String) -> Array:
-	var key := "card/" + (locale if locale in _WIDE_LOCALES or locale in ["ja", "ko"] else "en")
-	if _font_cache.has(key):
-		return _font_cache[key]
+static func _card_rows(locale: String) -> Array:
 	var han := "zh_tw" if locale == "zh_TW" else "zh_hans"
 	var uni := "unifont_t.woff" if locale == "zh_TW" else "unifont.woff"
 	var f12 := "fusion12-%s.woff" % han
@@ -138,6 +135,29 @@ static func card_fonts(locale: String) -> Array:
 		rows.append([_GALMURI[10], f10, 10, 10])
 		if locale != "ja":  # 8px 한자는 읽을 수 없다
 			rows.append(["Galmuri7.woff", f10, 8, 8])
+	return rows
+
+## 카드 글꼴을 한 프레임에 하나씩 미리 푼다. 안 하면 첫 카드가 뜰 때 0.14초 멈춘다.
+static func warm_card_fonts(locale: String, tree: SceneTree) -> void:
+	var files := {}
+	for r: Array in _card_rows(locale):
+		files[r[0]] = files.get(r[0], []) + [r]
+		files[r[1]] = files.get(r[1], []) + [r]
+	for file: String in files:
+		var f := _dots(file, 0, true)
+		for r: Array in files[file]:
+			for zoom: int in [1, 2]:
+				f.get_height(r[2] * zoom)  # 이 크기로 처음 여는 값
+		await tree.process_frame
+	card_fonts(locale)
+
+## 카드 앞면 글꼴을 큰 것부터: [글꼴, 크기, 줄 높이]. 칸이 좁아 폭이 좁은 갈무리11 Condensed 도 쓴다.
+static func card_fonts(locale: String) -> Array:
+	var key := "card/" + (locale if locale in _WIDE_LOCALES or locale in ["ja", "ko"] else "en")
+	if _font_cache.has(key):
+		return _font_cache[key]
+	var narrow := "Galmuri11-Condensed.woff"
+	var rows := _card_rows(locale)
 	var out := []
 	for r: Array in rows:
 		var v := FontVariation.new()
@@ -163,7 +183,9 @@ static func _dots(file: String, fixed: int = 0, card: bool = false) -> FontFile:
 	if _data_cache.has(key):
 		return _data_cache[key]
 	var f := FontFile.new()
-	f.data = (load(FONTS + file) as FontFile).data
+	if not _file_cache.has(file):
+		_file_cache[file] = load(FONTS + file)  # 쥐고 있지 않으면 크기마다 파일을 다시 읽는다
+	f.data = (_file_cache[file] as FontFile).data
 	f.antialiasing = TextServer.FONT_ANTIALIASING_NONE
 	f.hinting = TextServer.HINTING_NONE
 	f.subpixel_positioning = TextServer.SUBPIXEL_POSITIONING_DISABLED

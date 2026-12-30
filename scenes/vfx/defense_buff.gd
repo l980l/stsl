@@ -30,6 +30,7 @@ var _has_ground: bool = false
 var _charge_orb: Sprite2D
 var _glow_layer: Node2D
 var _ground_layer: Node2D  # ring(바닥 룬링) 전용 — z_index 캐릭터 뒤로
+var charge := CHARGE_TIME  # 0 이면 모으지 않고 바로 뜬다
 var _ring_age := -1.0
 var _dome_age := -1.0
 var _barrier_age := -1.0
@@ -85,6 +86,7 @@ func set_ground_anchor(pos: Vector2) -> void:
 # 첫 인자(caster) 무시
 func play(_caster_pos: Vector2, target_pos: Vector2) -> void:
 	_target = target_pos
+	_charge_orb.visible = charge > 0.0
 	_charge_orb.position = target_pos + Vector2(0.0, ORB_OFFSET_Y)
 	_run()
 
@@ -93,9 +95,10 @@ func _run() -> void:
 	tw.tween_property(_charge_orb, "modulate:a", 1.0, 0.12)
 	tw.parallel().tween_property(_charge_orb, "scale", Vector2(ORB_CHARGE_FULL, ORB_CHARGE_FULL), CHARGE_TIME)
 	set_process(true)
-	await get_tree().create_timer(CHARGE_TIME).timeout
-	if not is_inside_tree():
-		return
+	if charge > 0.0:
+		await get_tree().create_timer(charge).timeout
+		if not is_inside_tree():
+			return
 	var tw2 := create_tween()
 	tw2.tween_property(_charge_orb, "modulate:a", 0.0, 0.12)
 	_ring_age = 0.0
