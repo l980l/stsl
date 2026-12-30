@@ -193,7 +193,8 @@ signal turn_ended(actor_id: String)
 @warning_ignore("unused_signal")
 signal turn_queue_changed(preview: Array)  # 다음 N차례 미리보기 (UI 갱신)
 signal enemy_died(enemy_index: int)
-var hit_look := ""  # 지금 들어가는 피해가 다른 종류로 보일 때 (EffectResource.look)
+var hit_look := ""  # 지금 적에게 들어가는 피해가 다른 종류로 보일 때 (EffectResource.look)
+var intent_look := ""  # 영웅에게 들어가는 피해가 다른 종류로 보일 때 (IntentResource.look). 되받아친 피해에는 쓰지 않는다
 # is_crit: 치명타 여부 (UI popup 차별 표시용). 기본 false — 기존 호출처 호환.
 signal enemy_damaged(enemy_index: int, amount: int, damage_type: String, is_crit: bool)
 signal hero_damaged(hero_id: String, amount: int, damage_type: String, is_crit: bool)
@@ -307,7 +308,7 @@ func _vfx_impact_delay_for_status(stype: String) -> float:
 func _intent_vfx_impact_delay(intent: Resource) -> float:
 	match intent.action_type:
 		IntentRes.ActionType.ATTACK:
-			return _vfx_impact_delay_for_damage_type(intent.damage_type)
+			return _vfx_impact_delay_for_damage_type(intent.vfx_type())
 		IntentRes.ActionType.BUFF:
 			# 적 자기 강화 — block(defense_buff) / power.*(warrior_buff)
 			var base: float = _VFX_DEFENSE_BUFF.IMPACT_DELAY if intent.status_type == "block" else _VFX_WARRIOR_BUFF.IMPACT_DELAY
@@ -3944,6 +3945,7 @@ func _execute_intent_effects(enemy_index: int, intent: Resource, action_block: D
 				Mechanics.fire_owner(self, &"enemy_outgoing", enemy_index, {"ctx": _atk_ctx, "intent": intent, "preview": false})
 			# CHANGE_AFFINITY override — intent.damage_type 대신 current_affinity 사용
 			var resolved_dmg_type: String = _resolve_enemy_damage_type(enemy_index, intent.damage_type)
+			intent_look = intent.look
 			if intent.target == IntentRes.TargetType.ALL:
 				if team_mgr:
 					for hero in team_mgr.get_living_heroes():
@@ -3973,6 +3975,7 @@ func _execute_intent_effects(enemy_index: int, intent: Resource, action_block: D
 					# 시그니처 hook: 적의 단일 타겟 공격 (이집트 저주 누적)
 					SignatureSys.on_enemy_attack(self, enemy_index, target_id)
 				_trigger_active_powers("enemy_attack", {"enemy_index": enemy_index, "target_hero_id": target_id})
+			intent_look = ""
 		IntentRes.ActionType.BUFF:
 			if intent.status_type == "block" or intent.status_type == "":
 				_enemy_block[enemy_index] += intent.value

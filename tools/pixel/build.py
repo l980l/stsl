@@ -14,10 +14,8 @@ from multiprocessing import Pool
 from pathlib import Path
 import numpy as np
 import joints
-import moves
 import poses
 from acting import act
-from choreo import FPS, LIGHT, Stage
 from complete import OPEN, complete
 from PIL import Image, ImageDraw, ImageFilter
 
@@ -27,6 +25,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
 OUT = ROOT / "assets/pixel"
 CUT = HERE / "cut"
+FPS = 24  # 자세 그림 동작의 한 칸 = 1/24초
 CUT_H = 640  # 지운 그림을 보관하는 높이 — 도트 높이의 네 배쯤이면 충분하다
 INK = (12, 11, 20)
 TONES = 32  # assets/shaders/pixel_pass.gdshader 의 tones 와 같은 수 — 색을 그 단계에 맞춰 셰이더 점무늬가 끼지 않게 한다
@@ -360,52 +359,6 @@ def dots(im, k, c):
     return Dots(im, k, colors=c.get("colors", 32), sat=c.get("sat", 1.1), sharp=c.get("sharp", 100), lift=c.get("lift", 1.0))
 
 
-REACH = (230, 200, 60)  # 새 동작의 창: 발밑에서 옆·위·아래로 몇 점
-
-
-def choreograph(name, c, only=None):
-    """moves/ 에 짠 동작을 그린다 → {동작: [(그림, 왼쪽, 위, 머무는 칸, 맞는 순간)]}. 왼쪽·위는 처음 선 발밑에서 잰 점이고 돌진한 거리를 담는다"""
-    found = moves.find(name)
-    if not found:
-        return {}
-    rig, table = found
-    im, k, c = prepare(name, c)
-    s = joints.skeleton(name, im)
-    if rig:
-        rig(s)
-    d = dots(im, k, c)
-    for b in s["bones"]:
-        if b.get("image"):
-            d.k = k * b.get("size", 1)
-            d.learn(Image.open(CUT / "weapons" / b["image"]).convert("RGBA"))
-    d.k = 1 / DOT
-    stage = Stage(im, s, k, twos=True)
-    X, U, D = REACH
-    size, at = (2 * X * DOT, (U + D) * DOT), (X * DOT, U * DOT)
-    out = {}
-    for anim, keys in table.items():
-        if only and anim not in only:
-            continue
-        fs, t = [], 0
-        for v, hold, hit, light in stage.frames(keys):
-            px = d.image(d.frame(stage.draw(v, size, at, t * .35)))  # 둘레에 한 점이 더 붙는다
-            if light:
-                l = np.asarray(stage.light(light, v, size, at).resize((2 * X, U + D), Image.BOX)).astype(int)
-                on = np.pad(l[..., 3] > 120, 1) & (px[..., 3] == 0)
-                l = np.pad(l, ((1, 1), (1, 1), (0, 0)))
-                px[on, :3] = LIGHT[np.abs(l[on][:, None, :3] - LIGHT).sum(-1).argmin(1)]
-                px[on, 3] = 255
-            t += hold
-            ys, xs = np.where(px[..., 3] > 0)
-            x0, y0, x1, y1 = xs.min(), ys.min(), xs.max() + 1, ys.max() + 1
-            if x0 == 0 or y0 == 0 or x1 == px.shape[1] or y1 == px.shape[0]:
-                raise SystemExit(f"{name} {anim} {len(fs)}번째 그림이 창 밖으로 잘린다")
-            ox, oy = stage.origin(v)
-            fs.append((px[y0:y1, x0:x1].copy(), int(x0) - X - 1 + round(ox * k), int(y0) - U - 1 - round(oy * k), hold, hit))
-        out[anim] = fs
-    return out
-
-
 def pack(name, acts):
     """동작 그림을 한 장에 모은다 → 표에 넣을 값"""
     seen, order, table = {}, [], {}
@@ -443,26 +396,29 @@ def stand(idx):
 
 
 def build_character(name, c):
-    if name in poses.TABLE:  # 영웅: 대기·쓰러짐만 시트에 두고 나머지는 자세 그림을 바꿔 끼운다
-        meta = build_sheet(name, c, (None, poses.TABLE[name].keys() - {"death"}))
+    acts = {}
+    if name in poses.TABLE:  # 영웅과 몬스터: 대기·쓰러짐만 시트에 두고 나머지는 자세 그림을 바꿔 끼운다
+        meta = build_sheet(name, c, poses.TABLE[name].keys() - {"death"})
         im, k, c = prepare(name, c)
         d = dots(im, k, c)
+        poses.fit(name, im)
         acts = poses.frames(name, stand(d.frame(im)), k, d)
         acts["death"] += poses.fallen(meta, Image.open(OUT / f"characters/{name}.png").convert("RGBA"))
     else:
-        meta = build_sheet(name, c, moves.find(name))
-        acts = choreograph(name, c)
+        meta = build_sheet(name, c)
     if acts:
         meta["anims"].update(pack(name, acts))
-        for a, at in (poses.hands(name, k, d) if name in poses.TABLE else {}).items():
+        for a, at in (poses.hands(name, k, d) if name in poses.HAND else {}).items():
             meta["anims"][a]["hand"] = at
         for a, go in (poses.going(name) if name in poses.TABLE else {}).items():
             meta["anims"][a]["go"] = go
+        for a, tip in (poses.tips(name, k, d) if name in poses.TABLE and name not in poses.HAND else {}).items():
+            meta["anims"][a]["tip"] = tip
         print(f"{name}: 새 동작 {', '.join(f'{a} {len(f)}장' for a, f in acts.items())}")
     return meta
 
 
-def build_sheet(name, c, found):
+def build_sheet(name, c, drawn=()):
     if c["kind"] == "poses":
         d, base, foot, m = pose_motions(name, c)
         return write_sheet(name, c, d, base, foot, m)
@@ -470,8 +426,7 @@ def build_sheet(name, c, found):
     d = dots(im, k, c)
     base, foot = stand(d.frame(im))
     m = act(im, joints.skeleton(name, im), d, k, CANVAS, c["kind"])
-    if found:  # 새로 짠 동작은 따로 담는다 (choreograph)
-        m = {a: v for a, v in m.items() if a not in found[1]}
+    m = {a: v for a, v in m.items() if a not in drawn}  # 자세 그림으로 만든 동작은 따로 담는다
     if name.endswith(("_p1", "_p2")):  # 단계가 바뀔 때: 떨다가 몸을 세운다
         p = lambda **k: place(base, foot, **k)
         m["phase"] = (10, False, [p(grow=-6), p(dx=-3, grow=-5), p(dx=3, grow=-4), p(dx=-3, grow=-2), p(grow=8, sway=3, phase=2), p(grow=3)], [2, 1, 1, 1, 5, 2])
@@ -522,7 +477,7 @@ def write_table():
     rows = [f"\t{json.dumps(f.stem)}: {f.read_text().strip()}," for f in sorted(META.glob("*.json")) if f.stem in CHARS]
     (OUT / "pixel_sheets.gd").write_text(
         "# assets/pixel/pixel_sheets.gd\n# 자동 생성: python3 tools/pixel/build.py — 직접 고치지 않는다.\n"
-        "# w·h 한 칸 크기, root 발밑 위치, face 얼굴 칸(발밑 기준 [왼쪽, 위, 한 변]), box 대기 동작이 차지하는 칸, holds 프레임마다 머무는 박자 (모두 점 단위)\n# frames 가 있는 동작은 moves/<이름>.png 에 있다: [시트 x, y, 너비, 높이, 발밑에서 왼쪽, 위]. hits 맞는 순간의 프레임, go 표적에게 달려드는 동작에서 프레임마다 나아간 점, hand 프레임마다 투사체가 나가는 손이나 화살촉의 자리(발밑에서 [옆, 위])\n"
+        "# w·h 한 칸 크기, root 발밑 위치, face 얼굴 칸(발밑 기준 [왼쪽, 위, 한 변]), box 대기 동작이 차지하는 칸, holds 프레임마다 머무는 박자 (모두 점 단위)\n# frames 가 있는 동작은 moves/<이름>.png 에 있다: [시트 x, y, 너비, 높이, 발밑에서 왼쪽, 위]. hits 맞는 순간의 프레임, go 표적에게 달려드는 동작에서 프레임마다 나아간 점, hand 프레임마다 투사체가 나가는 손이나 화살촉의 자리(발밑에서 [옆, 위]), tip 몬스터가 내쏘는 자리 하나\n"
         "extends RefCounted\n\nconst SHEETS := {\n" + "\n".join(rows) + "\n}\n")
     print(f"표에 {len(rows)}명")
 

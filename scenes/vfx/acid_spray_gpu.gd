@@ -33,6 +33,7 @@ const MOUTH_OFFSETS := [
 	Vector2( 26.0, -60.0),
 ]
 
+var at_mouth := false  # 부르는 쪽이 입의 정확한 자리를 줬다. 그 자리에서 바로 뿜는다
 var _caster := Vector2.ZERO
 var _target := Vector2.ZERO
 var _particle_scale_override: float = -1.0
@@ -66,6 +67,9 @@ func set_ground_anchor(pos: Vector2) -> void:
 	_ground_layer.z_as_relative = false
 	_ground_layer.z_index = int(pos.y) - 1  # 캐릭터(z=발 y) 바로 뒤
 
+func _mouths() -> Array:
+	return [Vector2(0.0, -5.0), Vector2.ZERO, Vector2(0.0, 5.0)] if at_mouth else MOUTH_OFFSETS
+
 func play(caster: Vector2, target: Vector2) -> void:
 	_caster = caster
 	_target = target
@@ -75,7 +79,7 @@ func play(caster: Vector2, target: Vector2) -> void:
 # ── WINDUP — drool 응축 ──
 # 각 mouth 에서 작은 acid drop 이 아래로 흐르며 응축. 0.4s 지속.
 func _spawn_drool() -> void:
-	for off in MOUTH_OFFSETS:
+	for off: Vector2 in _mouths():
 		var d := _Helpers.make_emitter({
 			"count": _pcount(6), "lifetime": 0.4, "color": COL_MID,
 			"speed_min": 8.0, "speed_max": 28.0,
@@ -93,7 +97,7 @@ func _spawn_drool() -> void:
 # ── SPRAY — 3 mouth 콘 분사 + 매 0.1s splatter ──
 func _start_spray() -> void:
 	emit_signal("screen_effect")
-	for off in MOUTH_OFFSETS:
+	for off: Vector2 in _mouths():
 		var mouth: Vector2 = _caster + off
 		var dir: Vector2 = (_target - mouth).normalized()
 		# 메인 acid streak — 가산 (빛나는 잔류)

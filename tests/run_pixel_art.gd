@@ -30,6 +30,7 @@ func _run() -> void:
 	_check_sheets()
 	_check_icons()
 	_check_motion_rules()
+	_check_foe_poses()
 	await _check_motions()
 	_check_saved_run()
 	await _check_illustrations()
@@ -253,6 +254,33 @@ func _check_illustrations() -> void:
 		pic.free()
 	_check(seen.size() >= 60 and off.is_empty(), "이벤트 %d개가 모두 도트 그림을 쓴다 (빠짐 %s)" % [seen.size(), off])
 
+# 자세 그림을 바꿔 끼우는 몬스터: 가까이 치는 공격은 달려들고, 날아가는 공격은 내민 손이나 입에서 나간다
+func _check_foe_poses() -> void:
+	var pick: GDScript = load("res://characters/motion_pick.gd")
+	var foes: Array = PixelSprite.SHEETS.keys().filter(func(id: String) -> bool: return PixelSprite.SHEETS[id]["anims"].has("throw"))
+	var drawn := DirAccess.get_files_at("res://tools/pixel/cut/poses") as Array
+	drawn = drawn.filter(func(f: String) -> bool: return f.ends_with("_wind.webp") and f.split("_")[0] in ["greek", "norse", "egyptian", "daoist", "buddhist", "japanese"])
+	var all: Array = PixelSprite.SHEETS.keys().filter(func(id: String) -> bool: return id.split("_")[0] in ["greek", "norse", "egyptian", "daoist", "buddhist", "japanese"])
+	var undrawn: Array = all.filter(func(id: String) -> bool: return not (id + "_wind.webp") in drawn or not id in foes)
+	_check(all.size() == 237 and drawn.size() == 237 and undrawn.is_empty(), "몬스터 237장 모두 자세 그림과 새 동작을 쓴다 (%d장, 빠짐 %s)" % [all.size(), undrawn])
+	for id: String in ["greek_hades", "greek_hades_p1", "greek_charon", "greek_centaur", "greek_medusa"]:
+		_check(PixelSprite.SHEETS[id]["anims"].values().all(func(a: Dictionary) -> bool: return not a.has("go")), "%s 은 달려들지 않는다" % id)
+	var bad: Array = foes.filter(func(id: String) -> bool:
+		var a: Dictionary = PixelSprite.SHEETS[id]["anims"]
+		return not (["throw", "throw_strong", "hex"].all(func(k: String) -> bool: return a[k].has("tip") and a[k]["tip"][1] < 0) and a.has("strong")))
+	_check(bad.is_empty(), "모두 내쏘는 자리와 강한 공격이 있다 (빠짐 %s)" % str(bad))
+	_check(pick._attack("greek_hydra", "acid_spray", false) == "throw" and pick._attack("greek_hydra", "bite_attack", true) == "strong", "산은 내뿜고 물 때는 달려든다")
+	var node := _enemy("enemy.greek.minotaur")
+	node.scale.x = -absf(node.scale.x)
+	node.global_position = Vector2(1400, 500)
+	node.play_pixel("attack", 0.4, false, Vector2(500, 520))
+	var px: Sprite2D = node.pixel
+	px._process(0.45)
+	_check(px.rushed().x < -400.0 and absf(px.rushed().y - 20.0) < 3.0, "미노타우로스가 왼쪽의 영웅 앞까지 달려간다 (got %s)" % px.rushed())
+	node.play_pixel("throw")
+	_check(px.tip().x < node.global_position.x and px.tip().y < node.global_position.y + 102.0, "내쏘는 자리는 영웅 쪽이다 (got %s)" % px.tip())
+	node.free()
+
 func _check_motion_rules() -> void:
 	print("[PixelArt] 동작 우선순위")
 	var node := _enemy("enemy.greek.satyr")
@@ -354,11 +382,95 @@ func _check_battle() -> void:
 		var foe: Vector2 = sc._enemy_char_nodes[i].global_position
 		_check(hero.pixel._rush.x > hero.pixel._meta["anims"]["attack"]["go"].max() and is_equal_approx(hero.global_position.y + hero.pixel.rushed().y, foe.y), "카드를 내면 고른 적(%d번) 앞까지 달려간다" % i)
 	await create_timer(2.0).timeout
+	await _check_foe_shots(sc)
 	await _check_hands(sc)
 	sc._on_enemy_died(0)
 	_check(node.pixel._anim == "death", "적이 죽으면 쓰러지는 동작이 나온다")
 	for i in 3:
 		await process_frame
+
+# 전투 화면에서 몬스터가 행동할 때: 날아가는 공격은 내민 손이나 입에서, 내쏘는 순간에. 가까이 치면 영웅 앞까지 갔다가 돌아온다
+func _check_foe_shots(sc: Node) -> void:
+	var node: Node2D = sc._enemy_char_nodes[0]
+	var hero: Node2D = sc._hero_char_nodes["napoleon"]
+	var intents: GDScript = load("res://resources/intent_resource.gd")
+	var was: String = node.sheet_id()
+	for row: Array in [["greek_hydra", 0, "acid_spray", ""], ["greek_centaur", 0, "projectile", ""], ["greek_hephaestus_automaton", 0, "explosive", ""], ["greek_kronos", 0, "holy_arrow", ""],
+			["greek_cerberus", 0, "fire", ""], ["norse_bone_archer", 0, "slash", ""], ["greek_scylla", 2, "", "poison"], ["greek_lamia", 2, "", "vulnerable"], ["greek_stymphalian_bird", 2, "", "weak"]]:
+		node.set_enemy_id("enemy." + String(row[0]).replace("greek_", "greek.").replace("norse_", "norse."))
+		var it: Resource = intents.new()
+		it.action_type = row[1]
+		it.damage_type = row[2]
+		it.status_type = row[3]
+		if row[0] == "norse_bone_archer":
+			it = load("res://resources/enemies/norse/norse_normals.gd").bone_archer(null).intent_pattern[1]
+			_check(it.damage_type == "slash", "뼈 궁수는 화살로 보여도 피해 종류는 베기다")
+		var before := sc.get_children()
+		sc._on_intent_vfx_start(0, it, "napoleon")
+		var mouth: Vector2 = node.pixel.tip()
+		var fx: Node = null
+		var gone := -1.0
+		var release := -1.0
+		var t := 0.0
+		while t < 1.6 and (fx == null or release < 0.0 or (gone < 0.0 and t < 1.2)):
+			await process_frame
+			t += root.get_process_delta_time()
+			if fx == null:
+				for c in sc.get_children():
+					if not c in before and "_caster" in c:
+						fx = c
+			if release < 0.0 and not node.pixel._before_hit():
+				release = t
+			if fx != null and gone < 0.0:
+				for k: String in ["_proj_t", "_arrow_t", "_bullet_t", "_bomb_t", "_spike_prog"]:
+					if k in fx and fx.get(k) >= 0.0:
+						gone = t
+		var from: Vector2 = Vector2.INF if fx == null else fx._caster + (fx._mouths()[1] if fx.has_method("_mouths") else Vector2.ZERO)
+		_check(mouth.is_finite() and from.distance_to(mouth) < 10.0, "%s %s%s — 내민 손이나 입에서 나간다 (벗어남 %.0fpx)" % [row[0], row[2], row[3], from.distance_to(mouth)])
+		if gone >= 0.0:
+			_check(absf(gone - release) < 0.09, "%s %s%s — 내쏘는 순간에 떠난다 (차이 %.2f초)" % [row[0], row[2], row[3], absf(gone - release)])
+		await create_timer(1.0).timeout
+	for id: String in ["greek.minotaur", "greek.charon"]:
+		node.set_enemy_id("enemy." + id)
+		var it: Resource = intents.new()
+		it.action_type = 0
+		it.damage_type = "blunt"
+		var before := sc.get_children()
+		var shown := -1.0
+		var left := -1.0
+		sc._on_intent_vfx_start(0, it, "napoleon")
+		var far: float = 0.0
+		var t := 0.0
+		while t < 1.8:
+			await process_frame
+			t += root.get_process_delta_time()
+			far = minf(far, node.pixel.global_position.x - node.global_position.x)
+			for c in sc.get_children():
+				if not c in before and "_caster" in c and c.visible and shown < 0.0:
+					shown = t
+			if node.pixel._off and left < 0.0:
+				left = t
+		if id == "greek.charon":
+			_check(absf(far) < 60.0, "배를 탄 적은 자리를 뜨지 않는다 (%.0fpx)" % far)
+		else:
+			_check(left > 0.0 and shown >= left - 0.02, "근접 이펙트는 몸이 출발한 뒤에 보인다 (출발 %.2f초, 이펙트 %.2f초)" % [left, shown])
+			_check(node.global_position.x + far < hero.global_position.x + 420.0 and absf(node.pixel.global_position.x - node.global_position.x) < 60.0, "가까이 치는 적은 영웅 앞까지 갔다가 돌아온다 (%.0fpx)" % far)
+	node.set_enemy_id("enemy.egyptian.serqet")
+	var sting: Resource = intents.new()
+	sting.action_type = 2
+	sting.damage_type = "needle_sting"
+	sting.status_type = "poison"
+	var had := sc.get_children()
+	sc._on_intent_vfx_start(0, sting, "napoleon")
+	var tail: Node = null
+	for i in 60:
+		await process_frame
+		for c in sc.get_children():
+			if tail == null and not c in had and "_base" in c and "_caster" in c:
+				tail = c
+	_check(tail != null and tail._caster.distance_to(node.global_position) < 4.0, "독침 꼬리는 손끝이 아니라 몸에서 자란다")
+	await create_timer(1.5).timeout
+	node.set_enemy_id("enemy." + was.replace("greek_", "greek."))
 
 # 투사체와 주문은 손(활은 화살촉)에서, 내쏘는 자세로 바뀌는 순간에 나간다. 화면 흔들림은 봐준다.
 func _check_hands(sc: Node) -> void:
