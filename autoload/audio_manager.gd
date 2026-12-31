@@ -29,6 +29,7 @@ var _ui_player: AudioStreamPlayer
 var _bgm_players: Array[AudioStreamPlayer] = []
 var _bgm_cur: int = 0
 var _bgm_fadeout_timer: Timer
+var _bgm_tween: Tween = null  # 배경 음악 크기를 바꾸는 트윈은 언제나 하나
 
 var _sfx_variants: Dictionary = {}  # key → Array[AudioStream]
 var _sfx_rr: Dictionary = {}  # key → 다음 재생 인덱스 (라운드로빈)
@@ -81,10 +82,12 @@ func _build_pool() -> void:
 		var p := AudioStreamPlayer.new()
 		p.bus = &"Music"
 		p.volume_db = -80.0
+		p.finished.connect(_on_bgm_finished.bind(p))
 		add_child(p)
 		_bgm_players.append(p)
 	_bgm_fadeout_timer = Timer.new()
 	_bgm_fadeout_timer.one_shot = true
+	_bgm_fadeout_timer.ignore_time_scale = true  # 음악은 킬캠의 느린 화면에도 느려지지 않는다
 	_bgm_fadeout_timer.timeout.connect(_on_bgm_fadeout_timer)
 	add_child(_bgm_fadeout_timer)
 
@@ -157,7 +160,7 @@ func play_bgm(key: String, fade: float = _BGM_FADE_IN) -> void:
 			_bgm_players[nxt].stream = ResourceLoader.load(path)
 			_bgm_players[nxt].volume_db = -80.0
 			_bgm_players[nxt].play()
-			var tw := create_tween().set_parallel(true)
+			var tw := _new_bgm_tween().set_parallel(true)
 			tw.tween_property(prev, "volume_db", -80.0, fade)
 			tw.tween_property(_bgm_players[nxt], "volume_db", 0.0, fade)
 			tw.chain().tween_callback(prev.stop)
@@ -176,14 +179,29 @@ func _on_bgm_fadeout_timer() -> void:
 	var p := _bgm_players[_bgm_cur]
 	if not p.playing:
 		return
-	var tw := create_tween()
+	var tw := _new_bgm_tween()
 	tw.tween_property(p, "volume_db", -80.0, _BGM_FADE_OUT)
-	tw.chain().tween_callback(p.stop)
+	tw.tween_callback(p.stop)
+	tw.tween_callback(_play_next_bgm)
+
+
+# 컴퓨터가 심하게 느려져 타이머나 페이드아웃보다 곡이 먼저 끝난 경우. stop()으로 멈추면 오지 않는다.
+func _on_bgm_finished(p: AudioStreamPlayer) -> void:
+	if p == _bgm_players[_bgm_cur]:
+		_play_next_bgm()
+
+
+func _play_next_bgm() -> void:
 	if not _bgm_category.is_empty():
-		var cat := _bgm_category
-		var ident := _bgm_identifier
-		var ph := _bgm_phase
-		tw.chain().tween_callback(func(): play_bgm_dynamic(cat, ident, ph))
+		play_bgm_dynamic(_bgm_category, _bgm_identifier, _bgm_phase)
+
+
+# 앞의 트윈을 끊는다. 남겨 두면 뒤늦게 새 곡을 멈추거나 앞 화면의 곡을 다시 부른다.
+func _new_bgm_tween() -> Tween:
+	if _bgm_tween != null:
+		_bgm_tween.kill()
+	_bgm_tween = create_tween().set_ignore_time_scale(true)
+	return _bgm_tween
 
 
 func play_bgm_dynamic(category: String, identifier: String, phase: int = 0) -> void:
@@ -243,12 +261,11 @@ func stop_bgm(fade: float = _BGM_FADE_OUT) -> void:
 	_bgm_base_key = ""
 	_bgm_category = ""
 	_bgm_fadeout_timer.stop()
-	var p := _bgm_players[_bgm_cur]
-	if not p.playing:
-		return
-	var tw := create_tween()
-	tw.tween_property(p, "volume_db", -80.0, fade)
-	tw.chain().tween_callback(p.stop)
+	# 곡이 바뀌는 중이면 두 곡이 함께 나오고 있다.
+	var tw := _new_bgm_tween().set_parallel(true)
+	for p in _bgm_players:
+		tw.tween_property(p, "volume_db", -80.0, fade)
+		tw.tween_callback(p.stop).set_delay(fade)
 
 
 func get_bus_volume(bus_name: String) -> float:
