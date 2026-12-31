@@ -2,6 +2,7 @@
 # 신화와 막에 맞는 적 데이터를 만든다. 신화별 데이터 파일의 목록도 여기 한 곳에만 둔다.
 extends RefCounted
 
+const Difficulty := preload("res://autoload/run/difficulty.gd")
 const EnemyRes := preload("res://resources/enemy_resource.gd")
 const IntentRes := preload("res://resources/intent_resource.gd")
 const EliteCounters := preload("res://resources/enemies/elite_counters.gd")
@@ -131,10 +132,10 @@ static func _escorts(
 	return EscortPacks.build(act_mod, MYTHOLOGIES[myth]["normals"], fn_name, lead, living, scene)
 
 
-# 막이 오를수록 체력과 공격을 올린다.
-static func scale_for_act(enemies: Array, act: int) -> void:
-	var hp_mult: float = ACT_HP_MULT.get(act, 1.0)
-	var dmg_mult: float = ACT_DMG_MULT.get(act, 1.0)
+# 막이 오를수록, 난이도가 높을수록 체력과 공격을 올린다.
+static func scale_for_act(enemies: Array, act: int, difficulty: int = 0) -> void:
+	var hp_mult: float = ACT_HP_MULT.get(act, 1.0) * Difficulty.multiplier(difficulty, "hp")
+	var dmg_mult: float = ACT_DMG_MULT.get(act, 1.0) * Difficulty.multiplier(difficulty, "attack")
 	for enemy: Resource in enemies:
 		# 한 Resource 안에서 intent_pattern이 phase_patterns[0]을 가리키는 보스가
 		# 있다. 객체별로 한 번만 변형해야 막 배율이 두 번 곱해지지 않는다.

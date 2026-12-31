@@ -3,6 +3,7 @@ extends Node2D
 
 const PixelBackdrop := preload("res://scenes/components/pixel_backdrop.gd")
 const ScreenParts := preload("res://scenes/components/screen_parts.gd")
+const Difficulty := preload("res://autoload/run/difficulty.gd")
 const StatPanel := preload("res://scenes/components/stat_panel.gd")
 const _ROMAN := ["", "I", "II", "III", "IV", "V", "VI"]
 const _ToastScene = preload("res://scenes/ui/hero_unlock_toast.tscn")
@@ -68,7 +69,7 @@ func _build_ui() -> void:
 			self,
 			Vector2(660, PANEL_Y),
 			600,
-			tr("ui.chapter_select.chapter%d.name" % cleared),
+			_panel_title(),
 			stats
 	)
 
@@ -130,3 +131,11 @@ func _on_next_chapter() -> void:
 
 func _on_main_menu() -> void:
 	SceneTransition.go("res://scenes/main_menu/main_menu_scene.tscn")
+
+
+# 챕터 이름. 기본보다 어려운 판이면 난이도를 붙인다.
+func _panel_title() -> String:
+	var title := tr("ui.chapter_select.chapter%d.name" % GameManager.current_chapter)
+	if GameManager.difficulty > 0:
+		title += " (%s)" % Difficulty.title(GameManager.difficulty)
+	return title

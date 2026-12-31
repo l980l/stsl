@@ -12,6 +12,7 @@ signal run_ended(won: bool)
 enum GameState { MAP, BATTLE, CARD_PICK, EVENT, SHOP, REST, GAME_OVER, CARD_UPGRADE, HERO_RECRUIT }
 
 const CardUpgrade := preload("res://autoload/run/card_upgrade.gd")
+const Difficulty := preload("res://autoload/run/difficulty.gd")
 const EncounterPicker := preload("res://autoload/run/encounter_picker.gd")
 const EnemyFactory := preload("res://autoload/run/enemy_factory.gd")
 const EventPool := preload("res://autoload/run/event_pool.gd")
@@ -43,6 +44,7 @@ var current_state: GameState = GameState.MAP
 var current_floor: int = 0
 var current_chapter: int = 1
 var current_act: int = 1
+var difficulty: int = 0  # 이번 판의 난이도. 0은 기본
 var gold: int = 0
 var relics: Array = []
 var run_won: bool = false
@@ -157,6 +159,7 @@ func reset() -> void:
 	current_state = GameState.MAP
 	current_floor = 0
 	current_act = 1
+	difficulty = 0
 	gold = 0
 	# 튜토리얼 상태 누수 방지 (런 시작 시 항상 비튜토리얼로 출발)
 	tutorial_lesson_id = ""
@@ -187,6 +190,9 @@ func start_run(initial_hero_id: String = "napoleon", chapter: int = 1, practice 
 	current_chapter = chapter
 	reset()
 	practice_run = practice
+	var progress := _get_autoload("ProgressManager")
+	if progress and not practice:
+		difficulty = progress.difficulty_selected
 
 	var tm := _get_tm()
 	if tm:
@@ -484,7 +490,7 @@ func start_event_battle(tier: int, reward: Dictionary) -> void:
 	pending_event = null
 	pending_event_battle_reward = reward
 	pending_enemies = _make_elite_enemies() if tier >= 1 else _make_normal_enemies()
-	EnemyFactory.scale_for_act(pending_enemies, current_act)
+	EnemyFactory.scale_for_act(pending_enemies, current_act, difficulty)
 	_last_boss_enemy_id = ""
 	_go(GameState.BATTLE)
 
@@ -573,7 +579,7 @@ func _resolve_secret_room() -> void:
 		3:
 			# 비밀 전투 — 엘리트급 적 1마리, 승리 시 유물 보너스 보장
 			pending_enemies = _make_elite_enemies()
-			EnemyFactory.scale_for_act(pending_enemies, current_act)
+			EnemyFactory.scale_for_act(pending_enemies, current_act, difficulty)
 			_last_boss_enemy_id = ""
 			_go(GameState.BATTLE)
 
@@ -650,7 +656,7 @@ func win_run() -> void:
 		_sm.clear_save()
 	var _pm: Variant = _get_autoload("ProgressManager")
 	if _pm:
-		_pm.mark_chapter_cleared(current_chapter)
+		_pm.mark_chapter_cleared(current_chapter, difficulty)
 		_pm.check_unlock_conditions()
 	change_state(GameState.GAME_OVER)
 	request_scene(CHAPTER_CLEAR_SCENE)
@@ -701,7 +707,7 @@ func _make_enemies_for_node(node: Resource) -> Array:
 			enemies = _make_boss_enemies()
 		_:
 			enemies = []
-	EnemyFactory.scale_for_act(enemies, current_act)
+	EnemyFactory.scale_for_act(enemies, current_act, difficulty)
 	if CombatScale.enabled():
 		for i in range(enemies.size()):
 			enemies[i] = EnemySmallNumbers.convert(enemies[i])
@@ -780,6 +786,7 @@ func to_dict() -> Dictionary:
 	return {
 		"current_chapter": current_chapter,
 		"current_act": current_act,
+		"difficulty": difficulty,
 		"current_floor": current_floor,
 		"act_mythologies": act_mythologies.duplicate(),
 		"encounter_history": encounters.to_dict(),
@@ -798,6 +805,7 @@ func from_dict(data: Dictionary) -> void:
 	practice_run = false
 	current_chapter = data.get("current_chapter", 1)
 	current_act = data.get("current_act", 1)
+	difficulty = Difficulty.clamp_level(int(data.get("difficulty", 0)))
 	current_floor = data.get("current_floor", 0)
 	act_mythologies.clear()
 	var saved_myths: Variant = data.get("act_mythologies", [])

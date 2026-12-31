@@ -7,8 +7,11 @@ signal hero_unlocked(hero_id: String)
 const SafeFile := preload("res://autoload/safe_file.gd")
 const PROGRESS_PATH := "user://progress.json"
 const _DEFAULT_HEROES := ["napoleon", "cleopatra", "yi_sun_sin"]
+const Difficulty := preload("res://autoload/run/difficulty.gd")
 
 var chapters_cleared: Array = []
+var difficulty_cleared: int = 0  # 완주한 가장 높은 난이도
+var difficulty_selected: int = 0  # 다음 판에 쓸 난이도
 var unlocked_heroes: Array = []
 var unlock_flags: Dictionary = {}
 var run_count: int = 0  # 누적 런(각성) 횟수 — 스토리 변주("전에도 왔다")용. 영구 저장.
@@ -26,6 +29,8 @@ func _ready() -> void:
 
 func reset_progress() -> void:
 	chapters_cleared.clear()
+	difficulty_cleared = 0
+	difficulty_selected = 0
 	unlocked_heroes = _DEFAULT_HEROES.duplicate()
 	unlock_flags.clear()
 	run_count = 0
@@ -144,9 +149,22 @@ func is_tutorial_completed(lesson_id: String) -> bool:
 	return lesson_id in tutorial_completed
 
 
-func mark_chapter_cleared(chapter: int) -> void:
+func mark_chapter_cleared(chapter: int, difficulty: int = 0) -> void:
 	if chapter not in chapters_cleared:
 		chapters_cleared.append(chapter)
+	difficulty_cleared = maxi(difficulty_cleared, Difficulty.clamp_level(difficulty))
+	save_progress()
+
+
+# 고를 수 있는 가장 높은 난이도. 어느 챕터든 완주하면 1단계, 그 뒤로는 완주한 단계의 다음까지.
+func highest_difficulty() -> int:
+	if chapters_cleared.is_empty():
+		return 0
+	return Difficulty.clamp_level(difficulty_cleared + 1)
+
+
+func select_difficulty(level: int) -> void:
+	difficulty_selected = clampi(level, 0, highest_difficulty())
 	save_progress()
 
 
@@ -226,6 +244,8 @@ func to_dict() -> Dictionary:
 	return {
 		"version": 1,
 		"chapters_cleared": chapters_cleared.duplicate(),
+		"difficulty_cleared": difficulty_cleared,
+		"difficulty_selected": difficulty_selected,
 		"unlocked_heroes": unlocked_heroes.duplicate(),
 		"unlock_flags": unlock_flags.duplicate(),
 		"run_count": run_count,
@@ -240,6 +260,8 @@ func to_dict() -> Dictionary:
 
 func from_dict(data: Dictionary) -> void:
 	chapters_cleared = data.get("chapters_cleared", []).duplicate()
+	difficulty_cleared = Difficulty.clamp_level(int(data.get("difficulty_cleared", 0)))
+	difficulty_selected = clampi(int(data.get("difficulty_selected", 0)), 0, highest_difficulty())
 	var heroes: Variant = data.get("unlocked_heroes", [])
 	if heroes.is_empty():
 		heroes = _DEFAULT_HEROES.duplicate()
