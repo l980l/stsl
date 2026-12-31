@@ -3,6 +3,7 @@
     python3 -B tools/pixel/key.py <그림.png>...        파일 이름은 <영웅>_<자세>.png
     python3 -B tools/pixel/key.py --sheet <그림.png>... 한 장에 자세 셋(wind·slash·hurt)이 나란한 몬스터, 파일 이름은 <몬스터>.png
                                                         두 마리를 위아래 두 줄로 그렸으면 <위>+<아래>.png
+    python3 -B tools/pixel/key.py --hero <그림.png>...  한 장에 영웅의 자세 셋이 나란하면 <영웅>_<자세>+<자세>+<자세>.png
 """
 import sys
 from pathlib import Path
@@ -65,10 +66,15 @@ def split(im, rows=1):
 
 
 if __name__ == "__main__":
-    sheet = "--sheet" in sys.argv
-    for f in (Path(a) for a in sys.argv[1:] if a != "--sheet"):
+    sheet, hero = "--sheet" in sys.argv, "--hero" in sys.argv
+    for f in (Path(a) for a in sys.argv[1:] if not a.startswith("--")):
         im = Image.open(f)
-        if sheet:
+        if hero:
+            first, *rest = f.stem.split("+")
+            name, pose = first.rsplit("_", 1)
+            for one, p in zip(split(im), [pose, *rest]):
+                one.save(CUT / f"{name}_{p}.webp", quality=92)
+        elif sheet:
             names = f.stem.split("+")
             for i, one in enumerate(split(im, len(names))):
                 one.save(CUT / f"{names[i // 3]}_{POSES[i % 3]}.webp", quality=85)

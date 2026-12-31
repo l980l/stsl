@@ -3,7 +3,6 @@
 extends RefCounted
 
 const PixelSprite := preload("res://characters/pixel_sprite.gd")
-const EffectRes := preload("res://resources/effect_resource.gd")
 const IntentRes := preload("res://resources/intent_resource.gd")
 const STRONG_COST := 2  # 이만큼 비싼 공격 카드는 강한 공격이다 (큰 동작과 잔상)
 # 날아가는 공격은 손을 떠나는 순간을, 나머지는 닿는 순간을 동작에 맞춘다. 손을 떠나 닿기까지의 시간(초).
@@ -39,6 +38,16 @@ const _THROWN := [
 	"explosive",
 ]
 
+# 날아가는 저주를 보내는 동작
+const _THROWN_MOTIONS := {
+	"weak": ["hex"],
+	"vulnerable": ["hex"],
+	"poison": ["hex"],
+	"enthrall": ["charm", "hex"],
+	"charm": ["charm", "hex"],
+	"mark": ["mark", "hex"],
+}
+
 
 static func card_damage_type(card: Resource) -> String:
 	for e: Resource in card.effects:
@@ -62,15 +71,17 @@ static func is_strong(card: Resource) -> bool:
 	return card_damage_type(card) != "" and int(card.cost) >= STRONG_COST
 
 
-static func for_card(id: String, card: Resource) -> String:
-	var dtype := card_damage_type(card)
-	if dtype != "" or int(card.card_type) == 0:
-		return _attack(id, dtype, is_strong(card))
-	if flight_key(card) != "":  # 방어와 함께 저주를 던지는 카드도 손을 내민다
-		return _first(id, ["hex", "cast"])
-	for name: String in card.effects.map(_support):
-		if name != "":
-			return _first(id, [name, "cast"])
+# 카드의 동작. 이펙트 순서표(BattleManager.card_vfx_steps)에서 고르므로 화면에 뜨는 것과 늘 맞는다.
+# 공격, 날아가는 저주, 처음 뜨는 이펙트 순으로 본다 (VfxSchedule.card_impact_delay 와 같은 순서).
+static func for_card(id: String, card: Resource, steps: Array) -> String:
+	for step: Dictionary in steps:
+		if step["look"] == "hit":
+			return _attack(id, step["effect"].vfx_type(), is_strong(card))
+	for step: Dictionary in steps:
+		if _THROWN_MOTIONS.has(step["look"]):
+			return _first(id, _THROWN_MOTIONS[step["look"]] + ["cast"])
+	for step: Dictionary in steps:
+		return _first(id, _support(step["look"], step["units"] == [id]) + ["cast"])
 	return "cast"
 
 
@@ -126,22 +137,20 @@ static func _attack(id: String, dtype: String, strong: bool) -> String:
 	)
 
 
-static func _support(e: Resource) -> String:
-	match e.effect_type:
-		EffectRes.EffectType.APPLY_STATUS:
-			return "power" if e.status_type.begins_with("power.") or e.target == "SELF" else "hex"
-		EffectRes.EffectType.CHARM, EffectRes.EffectType.DEBUFF_SPEED, \
-				EffectRes.EffectType.MARK_ENEMY:
-			return "hex"
-		EffectRes.EffectType.BLOCK, EffectRes.EffectType.BLOCK_ALL, \
-				EffectRes.EffectType.FORMATION_BLOCK, EffectRes.EffectType.COUNTER_BLOCK, \
-				EffectRes.EffectType.BLOCK_PER_CARDS_PLAYED, EffectRes.EffectType.MORALE_TO_BLOCK:
-			return "guard"
-		EffectRes.EffectType.SUMMON_TOKEN, EffectRes.EffectType.GAIN_MORALE:
-			return "command"
-		EffectRes.EffectType.BUFF_SPEED, EffectRes.EffectType.SACRIFICE_HP:
-			return "power"
-	return ""
+# 몸에 거는 이펙트에 맞는 동작. 앞에서부터 그 영웅에게 있는 것을 쓴다
+static func _support(look: String, on_self: bool) -> Array:
+	match look:
+		"block":
+			return ["guard"]
+		"heal", "purge":
+			return ["heal", "power"]
+		"power", "speed":
+			return ["power"] if on_self else ["command"]
+		"sacrifice":
+			return ["sacrifice", "power"]
+		"slow":
+			return ["hex"]
+	return ["command"]  # 소환, 사기, 도발
 
 
 static func _first(id: String, names: Array) -> String:
