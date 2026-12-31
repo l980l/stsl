@@ -6,8 +6,10 @@ const PixelBackdrop := preload("res://scenes/components/pixel_backdrop.gd")
 const ScreenParts := preload("res://scenes/components/screen_parts.gd")
 const _HR = preload("res://resources/heroes/hero_registry.gd")
 
-const CARD_W := 290
-const CARD_H := 340
+const CARD_W := 400
+const CARD_H := 398
+const TEXT_PAD := 16
+const TAGLINE_H := 44  # 두 줄
 const COLS := 3
 const INACTIVE_TINT := Color(1.0, 1.0, 1.0, 0.45)
 
@@ -126,6 +128,7 @@ func _build_hero_card(grid: GridContainer, hero_id: String) -> void:
 	panel.add_child(column)
 	_add_name_and_hp(column, hero_id, info, inactive)
 	_add_portrait(column, hero_id, inactive, locked)
+	_add_intro(column, info, locked)
 
 	var btn := _make_pick_button(hero_id, tr(info.get("name", hero_id)), owned, locked)
 	column.add_child(btn)
@@ -213,6 +216,38 @@ func _make_illustration(art: Texture2D, inactive: bool) -> TextureRect:
 	if inactive:
 		illust.modulate = INACTIVE_TINT
 	return illust
+
+
+# 어떤 영웅인지 한 줄로 알리고, 잠긴 영웅은 여는 방법을 함께 적는다
+func _add_intro(column: VBoxContainer, info: Dictionary, locked: bool) -> void:
+	var pad := MarginContainer.new()
+	for side: String in ["left", "right"]:
+		pad.add_theme_constant_override("margin_" + side, TEXT_PAD)
+	for side: String in ["top", "bottom"]:
+		pad.add_theme_constant_override("margin_" + side, 6)
+	column.add_child(pad)
+	var lines := VBoxContainer.new()
+	lines.add_theme_constant_override("separation", 2)
+	pad.add_child(lines)
+	var tagline := _intro_label(tr(info["tagline"]), SacredPalette.BONE_300)
+	tagline.name = "Tagline"
+	tagline.custom_minimum_size.y = TAGLINE_H
+	lines.add_child(tagline)
+	if locked:
+		var unlock := _intro_label(tr(info["unlock_description"]), SacredPalette.BRASS_300)
+		unlock.name = "UnlockCondition"
+		lines.add_child(unlock)
+
+
+func _intro_label(text: String, color: Color) -> Label:
+	var label := Label.new()
+	label.text = text
+	label.add_theme_font_size_override("font_size", SacredTheme.FS_TEXT)
+	label.add_theme_color_override("font_color", color)
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	return label
 
 
 func _make_pick_button(hero_id: String, hero_name: String, owned: bool, locked: bool) -> Button:

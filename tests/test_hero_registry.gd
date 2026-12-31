@@ -99,5 +99,5 @@ func test_get_display_info_returns_required_keys() -> void:
 		_assert(not info.is_empty(), hid + " display_info 비어있지 않음")
 		_assert("name" in info, hid + " name 키 존재")
 		_assert("hp" in info, hid + " hp 키 존재")
-		_assert("desc" in info, hid + " desc 키 존재")
+		_assert("tagline" in info, hid + " tagline 키 존재")
 		_assert("unlock_description" in info, hid + " unlock_description 키 존재")

@@ -13,6 +13,18 @@ const FLOOR_GAP := 180
 const MAP_PAD_TOP := 48  # 보스 노드 위 여백
 const MAP_PAD_BOT := 64  # floor 0 노드 아래 여백
 const MAP_SCROLL_TOP := 150  # 스크롤 영역 시작 Y (타이틀·렐릭 아래)
+# 방 아이콘 풀이: 파티 패널 아래 오른쪽 빈 곳
+const LEGEND_POS := Vector2(1600, 776)
+const LEGEND_W := 260.0
+const LEGEND_ROW_H := 34.0
+const LEGEND_ROOMS: Array[int] = [
+	MapNodeRes.RoomType.BATTLE,
+	MapNodeRes.RoomType.ELITE,
+	MapNodeRes.RoomType.EVENT,
+	MapNodeRes.RoomType.SHOP,
+	MapNodeRes.RoomType.REST,
+	MapNodeRes.RoomType.BOSS,
+]
 const _MAP_W := 7 * COL_GAP
 const COL_X_BASE := int((1920 - _MAP_W) / 2.0) + int(COL_GAP / 2.0)
 
@@ -353,6 +365,42 @@ func _build_ui() -> void:
 	ScreenParts.add_back_button(self, _on_back_pressed)
 
 	_build_party_panel()
+	_build_legend()
+
+
+func _build_legend() -> void:
+	var legend := VBoxContainer.new()
+	legend.name = "MapLegend"
+	legend.position = LEGEND_POS
+	legend.add_theme_constant_override("separation", 0)
+	legend.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(legend)
+	var header := Label.new()
+	header.text = "— MAP LEGEND —"
+	header.add_theme_font_size_override("font_size", SacredTheme.FS_SMALL)
+	header.add_theme_color_override("font_color", SacredPalette.BRASS_300)
+	header.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	header.custom_minimum_size = Vector2(LEGEND_W, 26)
+	legend.add_child(header)
+	for room_type: int in LEGEND_ROOMS:
+		var row := HBoxContainer.new()
+		row.custom_minimum_size.y = LEGEND_ROW_H
+		row.add_theme_constant_override("separation", 14)
+		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		legend.add_child(row)
+		var icon := TextureRect.new()
+		icon.texture = IconUtils.get_room_icon(room_type)
+		icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		icon.custom_minimum_size = Vector2(LEGEND_ROW_H, LEGEND_ROW_H)
+		row.add_child(icon)
+		var label := Label.new()
+		label.text = _room_type_text(room_type)
+		label.add_theme_font_size_override("font_size", SacredTheme.FS_TEXT)
+		label.add_theme_color_override("font_color", SacredPalette.BONE_300)
+		label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		row.add_child(label)
 
 
 func _build_party_panel() -> void:

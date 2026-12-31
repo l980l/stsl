@@ -5,7 +5,7 @@ extends RefCounted
 
 # 보상 카드의 주 아키타입(첫 태그) 이름과, 덱에서 같은 영웅·같은 이름의 태그를 단 카드 수.
 # 번역 키가 달라도 같은 이름으로 번역되면 같은 아키타입으로 센다. 태그가 없으면 빈 사전.
-# 스트라이크·디펜드는 태그가 있어도 덱 방향이 아니므로 세지 않는다.
+# 기본 공격·방어 카드는 태그가 있어도 덱 방향이 아니므로 세지 않는다.
 static func of(card: Resource, deck: Array) -> Dictionary:
 	if card == null or card.archetype.is_empty():
 		return {}

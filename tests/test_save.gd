@@ -127,7 +127,7 @@ func test_deck_manager_roundtrip() -> void:
 	_to_free.append(dm)
 	for _i in range(5):
 		var card := CardRes.new()
-		card.card_name = "스트라이크"
+		card.card_name = "맞서는 일격"
 		card.owner_id = "napoleon"
 		card.cost = 1
 		card.play_animation = "attack"
@@ -160,13 +160,13 @@ func test_relic_serialization_roundtrip() -> void:
 	print("[TestSave] test_relic_serialization_roundtrip")
 	var RelicRes: GDScript = load("res://resources/relic_resource.gd")
 	var relic: Resource = RelicRes.new()
-	relic.relic_name = "버닝 블러드"
+	relic.relic_name = "식지 않는 심장"
 	relic.trigger = RelicRes.TriggerType.PLAYER_TURN_END
 	relic.effect_type = RelicRes.EffectType.HEAL
 	relic.value = 6
 	# 직렬화
 	var entry := {"relic_name": relic.relic_name}
-	_assert(entry["relic_name"] == "버닝 블러드", "릴릭 이름 직렬화")
+	_assert(entry["relic_name"] == "식지 않는 심장", "릴릭 이름 직렬화")
 	# 역직렬화 (풀에서 매칭)
 	var pool := [relic]
 	var restored: Resource = null
@@ -216,7 +216,7 @@ func test_upgraded_flag_preserved_in_save() -> void:
 	var dm := DeckManagerClass.new()
 	_to_free.append(dm)
 	var card := CardRes.new()
-	card.card_name = "스트라이크"
+	card.card_name = "맞서는 일격"
 	card.owner_id = "napoleon"
 	card.cost = 1
 	card.upgrade_level = 1

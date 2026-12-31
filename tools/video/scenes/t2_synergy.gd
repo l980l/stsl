@@ -20,10 +20,10 @@ func _run() -> void:
 	d.show_cursor(false)
 	root.get_node("GameSettings").hero_zoom_enabled = false  # 셋과 적이 한 화면에 보이게
 	d.quiet = true
-	var pad := ["디펜드", "스트라이크", "디펜드", "스트라이크"]
+	var pad := ["버텨 내기", "맞서는 일격", "버텨 내기", "맞서는 일격"]
 	# 철벽 진군: 사기를 얻으면 모두 방어
 	await d.cut(
-			{"napoleon": ["정찰", "디펜드", "스트라이크", "디펜드"], "yi_sun_sin": pad, "musashi": pad},
+			{"napoleon": ["정찰", "버텨 내기", "맞서는 일격", "버텨 내기"], "yi_sun_sin": pad, "musashi": pad},
 			["greek.myrmidon", "greek.satyr"],
 			"greek"
 	)
@@ -38,7 +38,7 @@ func _run() -> void:
 	await d.play("정찰", 0, 2.6)
 	# 성스러운 독: 독을 걸면 모두 회복
 	await d.cut(
-			{"cleopatra": ["독의 향연", "독침", "디펜드", "스트라이크"], "joan_of_arc": pad, "napoleon": pad},
+			{"cleopatra": ["독의 향연", "독침", "버텨 내기", "맞서는 일격"], "joan_of_arc": pad, "napoleon": pad},
 			["japanese.oni", "japanese.ronin_ghost"],
 			"japanese",
 			1,
@@ -56,8 +56,8 @@ func _run() -> void:
 	# 수륙 협공: 두 영웅의 병사가 함께 공격
 	await d.cut(
 			{
-				"genghis_khan": ["기병 소집", "디펜드", "디펜드", "스트라이크"],
-				"yi_sun_sin": ["수군 소집", "디펜드", "디펜드", "스트라이크"],
+				"genghis_khan": ["기병 소집", "버텨 내기", "버텨 내기", "맞서는 일격"],
+				"yi_sun_sin": ["수군 소집", "버텨 내기", "버텨 내기", "맞서는 일격"],
 				"cleopatra": pad,
 			},
 			["norse.frost_giant", "norse.berserker"],

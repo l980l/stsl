@@ -1093,7 +1093,7 @@ func _choose_rest(scene: Node) -> void:
 func _leave_shop(scene: Node) -> void:
 	var inventory: Dictionary = scene.get("_inventory")
 	var price: int = int(inventory.get("heal_price", 30))
-	var amount: int = int(inventory.get("heal_amount", 20))
+	var amount: int = int(inventory.get("heal_amount", 10))
 	if price > 0 and amount > 0:
 		var missing := 0
 		for hero in TeamManager.heroes:

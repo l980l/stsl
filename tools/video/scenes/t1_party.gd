@@ -40,9 +40,9 @@ func _run() -> void:
 	# 셋이 차례로 한 수씩
 	await d.cut(
 			{
-				"cleopatra": ["파라오의 역병", "디펜드", "독침", "스트라이크"],
-				"napoleon": ["보로디노 포격", "디펜드", "스트라이크", "디펜드"],
-				"yi_sun_sin": ["철갑 충각", "디펜드", "스트라이크", "디펜드"],
+				"cleopatra": ["파라오의 역병", "버텨 내기", "독침", "맞서는 일격"],
+				"napoleon": ["보로디노 포격", "버텨 내기", "맞서는 일격", "버텨 내기"],
+				"yi_sun_sin": ["철갑 충각", "버텨 내기", "맞서는 일격", "버텨 내기"],
 			},
 			["greek.satyr", "greek.minotaur", "greek.lamia"],
 			"greek"
@@ -65,9 +65,9 @@ func _run() -> void:
 	# 다른 셋
 	await d.cut(
 			{
-				"musashi": ["마지막 결투", "이도 베기", "선풍참", "디펜드"],
-				"genghis_khan": ["토큰 일제 사격", "기마 돌격", "측면 우회", "디펜드"],
-				"joan_of_arc": ["성녀의 화염", "신성 강타", "디펜드", "신성 화살"],
+				"musashi": ["마지막 결투", "이도 베기", "선풍참", "버텨 내기"],
+				"genghis_khan": ["토큰 일제 사격", "기마 돌격", "측면 우회", "버텨 내기"],
+				"joan_of_arc": ["성녀의 화염", "신성 강타", "버텨 내기", "신성 화살"],
 			},
 			["norse.jotun_soldier", "norse.frost_giant", "norse.berserker"],
 			"norse"

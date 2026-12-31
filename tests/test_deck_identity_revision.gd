@@ -6,7 +6,7 @@ extends RefCounted
 # 3단계(이순신 거북선/함대 분리): 병사 카드는 학익진으로, 철갑 충각은 방어를 유지한 채 방어만큼 광역 피해.
 # 4단계(잔다르크 삼각 순환): 성전 공격은 아군이 실제로 회복한 양을 모든 적 피해로 바꾼다.
 # 5단계(클레오파트라 저주 보상): 약화된 적 수만큼 드로우, 취약한 적을 아군이 칠 때 클레오파트라 방어.
-# 6단계(시작 덱 규칙): 스트라이크·디펜드·카운터를 뺀 시작 카드가 영웅의 세 아키타입을 모두 담는다.
+# 6단계(시작 덱 규칙): 기본 공격·방어 카드·카운터를 뺀 시작 카드가 영웅의 세 아키타입을 모두 담는다.
 #   보상 화면은 아키타입과 덱 보유 장수를 보여 주고, 수치형 영웅 조합 시너지 4개는 자원 다리로 바뀐다.
 # 기존 단위(×10) 수치로 검사한다.
 
@@ -318,7 +318,7 @@ func _run_starters() -> void:
 				missing.is_empty(),
 				"%s starter covers every archetype (missing %s)" % [hid, missing]
 		)
-	# 보상 화면 태그: 나폴레옹 시작 덱에서 군단 카드는 참호 구축 1장(스트라이크·디펜드 제외).
+	# 보상 화면 태그: 나폴레옹 시작 덱에서 군단 카드는 참호 구축 1장(기본 공격·방어 카드 제외).
 	var deck: Array = Catalog._HERO_CARDS["napoleon"].starter_deck()
 	var tally: Dictionary = ArchetypeTally.of(_card("imperial_artillery"), deck)
 	_check(

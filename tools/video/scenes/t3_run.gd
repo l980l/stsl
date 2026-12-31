@@ -25,8 +25,8 @@ func _run() -> void:
 	root.get_node("GameSettings").hero_zoom_enabled = false  # 셋과 적이 한 화면에 보이게
 	d.pm.run_count = 1
 	var deck := {
-		"napoleon": ["정찰", "스트라이크", "스트라이크", "디펜드", "디펜드", "경기병 돌격", "일기당천", "카운터"],
-		"cleopatra": ["독침", "독의 향연", "유혹", "디펜드", "스트라이크"],
+		"napoleon": ["정찰", "맞서는 일격", "맞서는 일격", "버텨 내기", "버텨 내기", "경기병 돌격", "일기당천", "카운터"],
+		"cleopatra": ["독침", "독의 향연", "유혹", "버텨 내기", "맞서는 일격"],
 	}
 	d.party(deck)
 	d.gm.practice_run = false
@@ -83,8 +83,8 @@ func _run() -> void:
 	# 전투 보상과 동료
 	d.party(
 			{
-				"napoleon": ["스트라이크", "디펜드", "스트라이크", "디펜드", "경기병 돌격", "정찰"],
-				"cleopatra": ["독침", "디펜드", "스트라이크", "독의 향연"],
+				"napoleon": ["맞서는 일격", "버텨 내기", "맞서는 일격", "버텨 내기", "경기병 돌격", "정찰"],
+				"cleopatra": ["독침", "버텨 내기", "맞서는 일격", "독의 향연"],
 			}
 	)
 	d.gm._awakening_shown_run = true

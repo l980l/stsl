@@ -367,7 +367,7 @@ func _build_service_section() -> void:
 
 func _services() -> Array:
 	var heal_price: int = _inventory.get("heal_price", 30)
-	var heal_amount: int = _inventory.get("heal_amount", 20)
+	var heal_amount: int = _inventory.get("heal_amount", 10)
 	var remove_price: int = _inventory.get("remove_price", 100)
 	var upgrade_price: int = _inventory.get("upgrade_price", 150)
 	return [

@@ -14,7 +14,7 @@ func _run() -> void:
 	var t := "카운터"
 	d.start_hp = {0: "phase:1"}
 	await d.cut(
-			{"napoleon": ["스트라이크", "카운터", "디펜드", "스트라이크"]},
+			{"napoleon": ["맞서는 일격", "카운터", "버텨 내기", "맞서는 일격"]},
 			["egyptian.sekhmet"],
 			"egyptian",
 			1,
@@ -23,7 +23,7 @@ func _run() -> void:
 	)
 	d.hero_hp("napoleon", 100)
 	d.bm._enemy_phase[0] = 1
-	await d.play("스트라이크", 0, 3.6)
+	await d.play("맞서는 일격", 0, 3.6)
 	d.intent(0, 1)
 	await d.cap("보스가 *힘을 모아요*. 그냥 두면 큰 공격이 와요.", t)
 	await d.hover(d.scene()._enemy_nodes[0]["intent_box"])

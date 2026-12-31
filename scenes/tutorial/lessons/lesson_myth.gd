@@ -31,7 +31,7 @@ static func hands() -> Dictionary:
 	]}
 
 
-# 체력 50 = 1차례 20(결계에 역공을 쓰면) + 2차례 10 + 3차례 20. 스트라이크를 결계에 쓰면 한 차례 더 걸린다.
+# 체력 50 = 1차례 20(결계에 역공을 쓰면) + 2차례 10 + 3차례 20. 기본 공격을 결계에 쓰면 한 차례 더 걸린다.
 static func enemy() -> EnemyResource:
 	var e := Lessons.make_enemy("enemy.japanese.oni", 50, [Lessons.attack(8), Lessons.charge(40)])
 	e.mythology = "japanese"

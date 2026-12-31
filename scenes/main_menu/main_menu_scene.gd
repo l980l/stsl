@@ -51,13 +51,6 @@ func _build_ui() -> void:
 		BUILD_MONTH,
 	]
 	_stamp(root, version_text, Vector2(96, 1012), HORIZONTAL_ALIGNMENT_LEFT, false)
-	_stamp(
-			root,
-			"STUDIO · UNSIGNED IMPRINT",
-			Vector2(1224, 1012),
-			HORIZONTAL_ALIGNMENT_RIGHT,
-			false
-	)
 
 	# ── 왼쪽 한 열: 워드마크, 메뉴. 오른쪽은 일러스트를 가리지 않게 비운다 ──
 	var left := VBoxContainer.new()

@@ -11,8 +11,8 @@ func _run() -> void:
 	if not d.start(5):
 		return
 	var team := {
-		"cleopatra": ["저주의 낙인", "독침", "디펜드", "스트라이크", "독의 향연", "디펜드"],
-		"napoleon": ["디펜드", "스트라이크", "경기병 돌격", "정찰", "스트라이크", "디펜드", "일기당천"],
+		"cleopatra": ["저주의 낙인", "독침", "버텨 내기", "맞서는 일격", "독의 향연", "버텨 내기"],
+		"napoleon": ["버텨 내기", "맞서는 일격", "경기병 돌격", "정찰", "맞서는 일격", "버텨 내기", "일기당천"],
 	}
 	d.party(team)
 	for r in ["war_drum", "ancient_shield"]:
@@ -42,7 +42,7 @@ func _run() -> void:
 			await d.wait(1.1)
 	await d.read()
 	await d.cap("맞을 때는 체력보다 *방어도*가 먼저 깎여요.", t)
-	await d.play("디펜드", null)
+	await d.play("버텨 내기", null)
 	await d.read()
 	await d.cap("다 썼으면 *턴을 끝내요*. 이제 다음 순서가 움직여요.", t)
 	await d.end_turn()
@@ -62,7 +62,7 @@ func _run() -> void:
 			break
 		await d.my_turn()
 		var hit := ""
-		for n in ["스트라이크", "독침", "경기병 돌격", "독의 향연", "저주의 낙인"]:
+		for n in ["맞서는 일격", "독침", "경기병 돌격", "독의 향연", "저주의 낙인"]:
 			if d.hand_card(n) != null and d.dm.can_play(d.hand_card(n).get_meta("_card_res")):
 				hit = n
 				break

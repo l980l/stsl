@@ -11,7 +11,7 @@ func _run() -> void:
 	if not d.start(12):
 		return
 	var t := "보상과 동료"
-	var na := {"napoleon": ["스트라이크", "디펜드", "스트라이크", "디펜드", "경기병 돌격", "정찰"]}
+	var na := {"napoleon": ["맞서는 일격", "버텨 내기", "맞서는 일격", "버텨 내기", "경기병 돌격", "정찰"]}
 	await d.title("성장", "보상", "이기면 새 카드가, 가끔은 새 동료가 생겨요")
 	d.party(na)
 	d.gm._awakening_shown_run = true
@@ -26,7 +26,7 @@ func _run() -> void:
 	await d.cap("엘리트를 이기면 카드를 두 장 받아요.", t)
 	await d.read()
 	d.cap_off()
-	await d.play("스트라이크", 0, 1.0)
+	await d.play("맞서는 일격", 0, 1.0)
 	await d.wait_for(d.in_scene.bind("card_pick_scene.tscn"), "보상")
 	await d.wait(0.5)
 	await d.cap("덱에 넣을 카드를 골라요. 마음에 안 들면 *건너뛰어도* 돼요.", t, Vector2(40, 440), 480)

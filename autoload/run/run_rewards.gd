@@ -36,7 +36,7 @@ static func shop_inventory(heroes: Array, owned: Array) -> Dictionary:
 		"remove_price": 100,
 		"upgrade_price": 150,
 		"heal_price": 30,
-		"heal_amount": CombatScale.amount(20),
+		"heal_amount": CombatScale.amount(100),
 	}
 
 

@@ -744,8 +744,8 @@ func boss(
 		plan: Callable = Callable()
 ) -> void:
 	var team := {
-		"napoleon": ["스트라이크", "일기당천", "스트라이크", "경기병 돌격", "스트라이크", "스트라이크", "일기당천", "스트라이크"],
-		"joan_of_arc": ["신성 화살", "스트라이크", "스트라이크", "신성 강타", "스트라이크", "스트라이크"],
+		"napoleon": ["맞서는 일격", "일기당천", "맞서는 일격", "경기병 돌격", "맞서는 일격", "맞서는 일격", "일기당천", "맞서는 일격"],
+		"joan_of_arc": ["신성 화살", "맞서는 일격", "맞서는 일격", "신성 강타", "맞서는 일격", "맞서는 일격"],
 	}
 	start_hp = {0: "phase:0"}
 	await cut(team, [id], id.get_slice(".", 0), act, chapter, 14)
@@ -764,7 +764,7 @@ func boss(
 		open_guard()
 		hp(0, _before_phase(0, p))
 		var hit := ""
-		for n: String in ["스트라이크", "신성 화살", "일기당천", "경기병 돌격", "신성 강타"]:
+		for n: String in ["맞서는 일격", "신성 화살", "일기당천", "경기병 돌격", "신성 강타"]:
 			if hand_card(n) != null and dm.can_play(hand_card(n).get_meta("_card_res")):
 				hit = n
 				break

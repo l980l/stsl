@@ -51,9 +51,9 @@ effect.purge_status.single.text,아군 1명의 디버프를 모두 제거합니�
 effect.purge_status.all.text,모든 아군의 디버프를 제거합니다.,Remove debuffs from all allies.,Retire les débuffs de tous les alliés.,Rimuove i debuff da tutti gli alleati.,Elimina las desventajas de todos los aliados.,全味方のデバフを解除。,Αφαίρεσε εξασθενήσεις από όλους τους συμμάχους.,移除所有队友的减益。,移除所有隊友的減益。,Снять дебаффы со всех союзников.,Remover debuffs de todos aliados.,Usuń debuffy ze wszystkich sojuszników.,Debuffs von allen Verbündeten entfernen.
 effect.heal_per_dead_ally.single.text,사망한 아군 1명당 체력 %d을 회복합니다.,Restore %d HP per dead ally.,Restaure %d PV par allié mort.,Ripristina %d PV per alleato morto.,Restaura %d PV por aliado muerto.,戦死した味方1名につき %d HP 回復。,Αποκατάσταση %d HP ανά νεκρό σύμμαχο.,每名阵亡队友恢复 %d HP。,每名陣亡隊友恢復 %d HP。,Восстановить %d HP за павшего союзника.,Restaurar %d HP por aliado morto.,Przywróć %d HP za poległego sojusznika.,%d HP pro toten Verbündeten heilen.
 effect.heal_per_dead_ally.all.text,모든 아군이 사망한 아군 1명당 체력 %d을 회복합니다.,All allies restore %d HP per dead ally.,Tous les alliés restaurent %d PV par allié mort.,Tutti gli alleati ripristinano %d PV per alleato morto.,Todos los aliados restauran %d PV por aliado muerto.,戦死した味方1名につき全味方 %d HP 回復。,Όλοι οι σύμμαχοι αποκαθιστούν %d HP ανά νεκρό σύμμαχο.,所有队友每名阵亡队友恢复 %d HP。,所有隊友每名陣亡隊友恢復 %d HP。,Все союзники восстанавливают %d HP за павшего.,Todos aliados restauram %d HP por aliado morto.,Wszyscy sojusznicy przywracają %d HP za poległego.,Alle Verbündeten heilen %d HP pro Toten.
-card.napoleon.strike.name,스트라이크,Strike,Frappe,Colpo,Golpe,ストライク,Χτύπημα,打击,打擊,Удар,Golpe,Cios,Schlag
+card.napoleon.strike.name,맞서는 일격,Defiant Blow,Coup de défi,Colpo di Sfida,Golpe desafiante,抗いの一撃,Χτύπημα Ανυπακοής,抗争一击,抗爭一擊,Дерзкий удар,Golpe Desafiador,Cios Buntu,Trotzhieb
 card.napoleon.strike.archetype,돌격,Assault,Assaut,Assalto,Asalto,突撃,Έφοδος,突击,突擊,Штурм,Assalto,Szturm,Sturmangriff
-card.napoleon.defend.name,디펜드,Defend,Défense,Difesa,Defensa,ディフェンド,Άμυνα,防御,防禦,Защита,Defesa,Obrona,Verteidigung
+card.napoleon.defend.name,버텨 내기,Hold Fast,Tenir bon,Resistere,Resistir,踏みとどまる,Αντοχή,坚守,堅守,Выстоять,Resistir,Wytrwać,Standhalten
 card.napoleon.defend.archetype,군단,Legion,Légion,Legione,Legión,軍団,Λεγεώνα,军团,軍團,Легион,Legião,Legion,Legion
 card.napoleon.war_bugle.name,전투 나팔,War Bugle,Clairon de guerre,Tromba di guerra,Corneta de guerra,軍鼓,Πολεμική Σάλπιγγα,战斗号角,戰鬥號角,Боевой горн,Corneta de Guerra,Róg Wojenny,Kriegshorn
 card.napoleon.war_bugle.archetype,지휘,Command,Commandement,Comando,Mando,指揮,Διοίκηση,指挥,指揮,Командование,Comando,Dowodzenie,Befehl
@@ -147,9 +147,9 @@ card.napoleon.emperors_will.name,황제의 의지,Emperor's Will,Volonté de l'E
 card.napoleon.emperors_will.archetype,지휘,Command,Commandement,Comando,Mando,指揮,Διοίκηση,指挥,指揮,Командование,Comando,Dowodzenie,Befehl
 card.napoleon.reconnaissance.name,정찰,Reconnaissance,Reconnaissance,Ricognizione,Reconocimiento,偵察,Αναγνώριση,侦察,偵察,Разведка,Reconhecimento,Rozpoznanie,Aufklärung
 card.napoleon.reconnaissance.archetype,지휘,Command,Commandement,Comando,Mando,指揮,Διοίκηση,指挥,指揮,Командование,Comando,Dowodzenie,Befehl
-card.cleopatra.strike.name,스트라이크,Strike,Frappe,Colpo,Golpe,ストライク,Χτύπημα,打击,打擊,Удар,Golpe,Cios,Schlag
+card.cleopatra.strike.name,맞서는 일격,Defiant Blow,Coup de défi,Colpo di Sfida,Golpe desafiante,抗いの一撃,Χτύπημα Ανυπακοής,抗争一击,抗爭一擊,Дерзкий удар,Golpe Desafiador,Cios Buntu,Trotzhieb
 card.cleopatra.strike.archetype,독살,Poisoning,Empoisonnement,Avvelenamento,Envenenamiento,毒殺,Δηλητηρίαση,毒杀,毒殺,Отравление,Envenenamento,Zatruwanie,Vergiftung
-card.cleopatra.defend.name,디펜드,Defend,Défense,Difesa,Defensa,ディフェンド,Άμυνα,防御,防禦,Защита,Defesa,Obrona,Verteidigung
+card.cleopatra.defend.name,버텨 내기,Hold Fast,Tenir bon,Resistere,Resistir,踏みとどまる,Αντοχή,坚守,堅守,Выстоять,Resistir,Wytrwać,Standhalten
 card.cleopatra.defend.archetype,저주,Curse,Malédiction,Maledizione,Maldición,呪い,Κατάρα,诅咒,詛咒,Проклятие,Maldição,Klątwa,Fluch
 card.cleopatra.venom_needle.name,독침,Venom Needle,Aiguille de venin,Ago avvelenato,Aguja de veneno,毒針,Βελόνα Δηλητηρίου,毒针,毒針,Ядовитая игла,Agulha de Veneno,Trująca Igła,Giftnadel
 card.cleopatra.venom_needle.archetype,독살,Poisoning,Empoisonnement,Avvelenamento,Envenenamiento,毒殺,Δηλητηρίαση,毒杀,毒殺,Отравление,Envenenamento,Zatruwanie,Vergiftung
@@ -233,9 +233,9 @@ card.cleopatra.isis_judgment.name,이시스의 심판,Isis' Judgment,Jugement d'
 card.cleopatra.isis_judgment.archetype,저주,Curse,Malédiction,Maledizione,Maldición,呪い,Κατάρα,诅咒,詛咒,Проклятие,Maldição,Klątwa,Fluch
 card.cleopatra.sekhmet_curse.name,세케메트의 저주,Sekhmet's Curse,Malédiction de Sekhmet,Maledizione di Sekhmet,Maldición de Sekhmet,セケメトの呪い,Κατάρα της Σεχμέτ,塞赫美特的诅咒,塞赫美特的詛咒,Проклятие Сехмет,Maldição de Sekhmet,Klątwa Sechmet,Sachmets Fluch
 card.cleopatra.sekhmet_curse.archetype,저주,Curse,Malédiction,Maledizione,Maldición,呪い,Κατάρα,诅咒,詛咒,Проклятие,Maldição,Klątwa,Fluch
-card.yi_sun_sin.strike.name,스트라이크,Strike,Frappe,Colpo,Golpe,ストライク,Χτύπημα,打击,打擊,Удар,Golpe,Cios,Schlag
+card.yi_sun_sin.strike.name,맞서는 일격,Defiant Blow,Coup de défi,Colpo di Sfida,Golpe desafiante,抗いの一撃,Χτύπημα Ανυπακοής,抗争一击,抗爭一擊,Дерзкий удар,Golpe Desafiador,Cios Buntu,Trotzhieb
 card.yi_sun_sin.strike.archetype,거북선,Turtle Ship,Bateau-tortue,Nave tartaruga,Barco tortuga,亀甲船,Πλοίο-Χελώνα,龟船,龜船,Корабль-черепаха,Navio Tartaruga,Statek-Żółw,Schildkrötenschiff
-card.yi_sun_sin.defend.name,디펜드,Defend,Défense,Difesa,Defensa,ディフェンド,Άμυνα,防御,防禦,Защита,Defesa,Obrona,Verteidigung
+card.yi_sun_sin.defend.name,버텨 내기,Hold Fast,Tenir bon,Resistere,Resistir,踏みとどまる,Αντοχή,坚守,堅守,Выстоять,Resistir,Wytrwać,Standhalten
 card.yi_sun_sin.defend.archetype,거북선,Turtle Ship,Bateau-tortue,Nave tartaruga,Barco tortuga,亀甲船,Πλοίο-Χελώνα,龟船,龜船,Корабль-черепаха,Navio Tartaruga,Statek-Żółw,Schildkrötenschiff
 card.yi_sun_sin.shield.name,방패,Shield,Bouclier,Scudo,Escudo,盾,Ασπίδα,盾牌,盾牌,Щит,Escudo,Tarcza,Schild
 card.yi_sun_sin.shield.archetype,거북선,Turtle Ship,Bateau-tortue,Nave tartaruga,Barco tortuga,亀甲船,Πλοίο-Χελώνα,龟船,龜船,Корабль-черепаха,Navio Tartaruga,Statek-Żółw,Schildkrötenschiff
@@ -321,9 +321,9 @@ card.yi_sun_sin.fighting_spirit.name,투지,Fighting Spirit,Esprit combatif,Spir
 card.yi_sun_sin.fighting_spirit.archetype,필사즉생,Death or Glory,La mort ou la gloire,Morte o gloria,Muerte o gloria,必死即生,Θάνατος ή Δόξα,必死即生,必死即生,Смерть или Слава,Morte ou Glória,Śmierć lub Chwała,Tod oder Ruhm
 card.yi_sun_sin.phoenix.name,불사조,Phoenix,Phénix,Fenice,Fénix,不死鳥,Φοίνικας,不死鸟,不死鳥,Феникс,Fênix,Feniks,Phönix
 card.yi_sun_sin.phoenix.archetype,필사즉생,Death or Glory,La mort ou la gloire,Morte o gloria,Muerte o gloria,必死即生,Θάνατος ή Δόξα,必死即生,必死即生,Смерть или Слава,Morte ou Glória,Śmierć lub Chwała,Tod oder Ruhm
-card.joan_of_arc.strike.name,스트라이크,Strike,Frappe,Colpo,Golpe,ストライク,Χτύπημα,打击,打擊,Удар,Golpe,Cios,Schlag
+card.joan_of_arc.strike.name,맞서는 일격,Defiant Blow,Coup de défi,Colpo di Sfida,Golpe desafiante,抗いの一撃,Χτύπημα Ανυπακοής,抗争一击,抗爭一擊,Дерзкий удар,Golpe Desafiador,Cios Buntu,Trotzhieb
 card.joan_of_arc.strike.archetype,성전,Crusade,Croisade,Crociata,Cruzada,聖戦,Σταυροφορία,圣战,聖戰,Крестовый поход,Cruzada,Krucjata,Kreuzzug
-card.joan_of_arc.defend.name,디펜드,Defend,Défense,Difesa,Defensa,ディフェンド,Άμυνα,防御,防禦,Защита,Defesa,Obrona,Verteidigung
+card.joan_of_arc.defend.name,버텨 내기,Hold Fast,Tenir bon,Resistere,Resistir,踏みとどまる,Αντοχή,坚守,堅守,Выстоять,Resistir,Wytrwać,Standhalten
 card.joan_of_arc.defend.archetype,축복,Blessing,Bénédiction,Benedizione,Bendición,祝福,Ευλογία,祝福,祝福,Благословение,Bênção,Błogosławieństwo,Segen
 card.joan_of_arc.holy_smite.name,신성 강타,Holy Smite,Frappe sacrée,Colpo sacro,Golpe sagrado,神聖打,Άγιο Χτύπημα,神圣打击,神聖打擊,Святая кара,Castigo Sagrado,Święta Kara,Heilige Strafe
 card.joan_of_arc.holy_smite.archetype,성전,Crusade,Croisade,Crociata,Cruzada,聖戦,Σταυροφορία,圣战,聖戰,Крестовый поход,Cruzada,Krucjata,Kreuzzug
@@ -425,9 +425,9 @@ card.joan_of_arc.joan_return.name,성녀의 귀환,the Saint's Return,Retour de 
 card.joan_of_arc.joan_return.archetype,축복,Blessing,Bénédiction,Benedizione,Bendición,祝福,Ευλογία,祝福,祝福,Благословение,Bênção,Błogosławieństwo,Segen
 card.joan_of_arc.holy_war.name,성전,Holy War,Guerre sainte,Guerra santa,Guerra santa,聖戦,Ιερός Πόλεμος,圣战,聖戰,Святая война,Guerra Santa,Święta Wojna,Heiliger Krieg
 card.joan_of_arc.holy_war.archetype,순교,Martyrdom,Martyre,Martirio,Martirio,殉教,Μαρτύριο,殉教,殉教,Мученичество,Martírio,Męczeństwo,Märtyrertum
-card.genghis_khan.strike.name,스트라이크,Strike,Frappe,Colpo,Golpe,ストライク,Χτύπημα,打击,打擊,Удар,Golpe,Cios,Schlag
+card.genghis_khan.strike.name,맞서는 일격,Defiant Blow,Coup de défi,Colpo di Sfida,Golpe desafiante,抗いの一撃,Χτύπημα Ανυπακοής,抗争一击,抗爭一擊,Дерзкий удар,Golpe Desafiador,Cios Buntu,Trotzhieb
 card.genghis_khan.strike.archetype,기동,Mobility,Mobilité,Mobilità,Movilidad,機動,Κινητικότητα,机动,機動,Подвижность,Mobilidade,Mobilność,Mobilität
-card.genghis_khan.defend.name,디펜드,Defend,Défense,Difesa,Defensa,ディフェンド,Άμυνα,防御,防禦,Защита,Defesa,Obrona,Verteidigung
+card.genghis_khan.defend.name,버텨 내기,Hold Fast,Tenir bon,Resistere,Resistir,踏みとどまる,Αντοχή,坚守,堅守,Выстоять,Resistir,Wytrwać,Standhalten
 card.genghis_khan.defend.archetype,기동,Mobility,Mobilité,Mobilità,Movilidad,機動,Κινητικότητα,机动,機動,Подвижность,Mobilidade,Mobilność,Mobilität
 card.genghis_khan.cavalry_charge.name,기마 돌격,Cavalry Charge,Charge de cavalerie,Carica di cavalleria,Carga de caballería,騎馬突撃,Έφοδος Ιππικού,骑马突击,騎馬突擊,Атака кавалерии,Carga da Cavalaria,Szarża Kawalerii,Kavallerie-Angriff
 card.genghis_khan.horse_thrust.name,기마 돌격,Horse Thrust,Charge du cheval,Carica del cavallo,Embestida del caballo,馬突撃,Ώθηση Αλόγου,战马冲刺,戰馬衝刺,Удар коня,Estocada Equestre,Pchnięcie Konia,Pferde-Stoß
@@ -509,9 +509,9 @@ card.genghis_khan.war_tribute.name,전쟁의 대가,War Tribute,Tribut de guerre
 card.genghis_khan.war_tribute.archetype,약탈,Plunder,Pillage,Saccheggio,Saqueo,略奪,Λεηλασία,掠夺,掠奪,Грабёж,Pilhagem,Grabież,Plünderung
 card.genghis_khan.great_steppe_siege.name,대초원의 포위,Great Steppe Siege,Siège de la grande steppe,Assedio della grande steppa,Asedio de la gran estepa,大草原の包囲,Πολιορκία της Μεγάλης Στέπας,大草原的围攻,大草原的圍攻,Великая осада степи,Grande Cerco da Estepe,Wielkie Oblężenie Stepu,Große Steppen-Belagerung
 card.genghis_khan.great_steppe_siege.archetype,약탈,Plunder,Pillage,Saccheggio,Saqueo,略奪,Λεηλασία,掠夺,掠奪,Грабёж,Pilhagem,Grabież,Plünderung
-card.musashi.strike.name,스트라이크,Strike,Frappe,Colpo,Golpe,ストライク,Χτύπημα,打击,打擊,Удар,Golpe,Cios,Schlag
+card.musashi.strike.name,맞서는 일격,Defiant Blow,Coup de défi,Colpo di Sfida,Golpe desafiante,抗いの一撃,Χτύπημα Ανυπακοής,抗争一击,抗爭一擊,Дерзкий удар,Golpe Desafiador,Cios Buntu,Trotzhieb
 card.musashi.strike.archetype,이도류,Dual Wield,Double maniement,Doppia impugnatura,Empuñadura doble,二刀流,Διπλή Λαβή,双刀流,雙刀流,Два клинка,Empunhadura Dupla,Dwa Ostrza,Beidhändig
-card.musashi.defend.name,디펜드,Defend,Défense,Difesa,Defensa,ディフェンド,Άμυνα,防御,防禦,Защита,Defesa,Obrona,Verteidigung
+card.musashi.defend.name,버텨 내기,Hold Fast,Tenir bon,Resistere,Resistir,踏みとどまる,Αντοχή,坚守,堅守,Выстоять,Resistir,Wytrwać,Standhalten
 card.musashi.defend.archetype,결투,Duel,Duel,Duello,Duelo,決闘,Μονομαχία,决斗,決鬥,Дуэль,Duelo,Pojedynek,Duell
 card.musashi.niten_slash.name,이도 베기,Niten Slash,Entaille Niten,Taglio Niten,Tajo Niten,二刀斬り,Χτύπημα Νίτεν,双刀斩,雙刀斬,Рассекающий удар Нитэн,Corte Niten,Cięcie Niten,Niten-Hieb
 card.musashi.niten_starter.name,이도 입문,Niten Starter,Introduction Niten,Introduzione Niten,Introducción Niten,二刀入門,Εισαγωγή Νίτεν,双刀入门,雙刀入門,Начальная Нитэн,Início Niten,Początek Niten,Niten-Beginn

@@ -71,23 +71,6 @@ static func get_display_info(hero_id: String) -> Dictionary:
 	return {
 		"name": h.hero_name,
 		"hp": h.max_hp,
-		"desc": _get_hero_desc(hero_id),
+		"tagline": "hero.%s.tagline" % hero_id,
 		"unlock_description": h.unlock_description,
 	}
-
-
-static func _get_hero_desc(hero_id: String) -> String:
-	match hero_id:
-		"napoleon":
-			return "포지션: 공격형 지휘관\n고유 메카닉: 사기(Morale)\n아키타입: 돌격(Blitz)\n\n스타터: 스트라이크×3 + 디펜드×2"
-		"cleopatra":
-			return "포지션: 디버프/조종형\n고유 메카닉: 매혹(Charm)\n아키타입: 독살(Venom)\n\n스타터: 독침×2 + 왕실 방어×2"
-		"yi_sun_sin":
-			return "포지션: 방어형 역공\n고유 메카닉: 진형(Formation)\n아키타입: 거북선(Turtle)\n\n스타터: 방패×2 + 역공×2"
-		"joan_of_arc":
-			return "포지션: 서포트/생존형\n고유 메카닉: 부활(Revive)·순교\n아키타입: 신성(Holy)\n\n스타터: 스트라이크×3 + 디펜드×2"
-		"genghis_khan":
-			return "포지션: 기동형 정복자\n고유 메카닉: 몽골 기병(DMG ALL)\n아키타입: 기동(0~1코) / 약탈\n\n스타터: 스트라이크×3 + 디펜드×2"
-		"musashi":
-			return "포지션: 결투형 검사\n고유 메카닉: 이도류(×2 히트) / 결투·무심 조건\n아키타입: 이도류 / 결투 / 무심\n\n스타터: 참격×3 + 회피×2"
-	return ""
