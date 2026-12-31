@@ -14,7 +14,7 @@ func _run() -> void:
 		d.pm.discover_card(c.owner_id + "|" + c.card_name)
 	var t := "여정의 끝"
 	d.party(
-			{"napoleon": ["스트라이크", "디펜드"], "yi_sun_sin": ["디펜드"], "cleopatra": ["독침"]},
+			{"napoleon": ["맞서는 일격", "버텨 내기"], "yi_sun_sin": ["버텨 내기"], "cleopatra": ["독침"]},
 			1,
 			3,
 			"norse"
@@ -41,7 +41,7 @@ func _run() -> void:
 	await d.cap("모두 쓰러지면 처음부터 다시 시작해요. *해금한 영웅과 도감*은 그대로 남아요.", t, "bottom")
 	await d.read(0.6)
 	d.cap_off()
-	d.party({"napoleon": ["스트라이크", "디펜드"]})
+	d.party({"napoleon": ["맞서는 일격", "버텨 내기"]})
 	d.gm.practice_run = false
 	root.get_node("SaveManager").save()
 	await d.go("res://scenes/main_menu/main_menu_scene.tscn")

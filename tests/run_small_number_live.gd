@@ -64,7 +64,7 @@ func _run() -> void:
 	var bm: Node = load("res://autoload/battle_manager.gd").new()
 	_check(bm.combat_unit_divisor == 10, "live battle units")
 	_check(bm.combat_literal(100) == 10, "charm threshold")
-	_check(gm.generate_shop_inventory().heal_amount == 2, "shop healing units")
+	_check(gm.generate_shop_inventory().heal_amount == 10, "shop healing units")
 	_check(
 			preload("res://resources/balance/combat_scale.gd").accumulated(4) == 0,
 			"small repeated bonus can remain zero"

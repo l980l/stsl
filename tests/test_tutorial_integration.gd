@@ -95,7 +95,7 @@ func _check_words_are_true(c: Node) -> void:
 	var strikes: int = dm.get_hand("napoleon").filter(
 			func(card: Resource) -> bool: return card.card_name == "card.napoleon.strike.name"
 	).size()
-	var reach: int = mini(strikes, dm.current_energy) * 10  # 레슨 1의 스트라이크는 한 장에 10
+	var reach: int = mini(strikes, dm.current_energy) * 10  # 레슨 1의 기본 공격는 한 장에 10
 	match t.key_of(c):
 		"tutorial.first_battle.no_attack_waste":
 			t.check(bm.get_hero_block("napoleon") > 0, where + ": 방어가 남는다고 할 때 정말 남아 있다")

@@ -63,7 +63,7 @@ func _build_pool() -> Array:
 	# game_manager.gd와 동일한 로직 인라인
 	var pool: Array = []
 	var names := [
-		"버닝 블러드", "불사조 깃털", "독약 병", "전쟁 북",
+		"식지 않는 심장", "불사조 깃털", "독약 병", "전쟁 북",
 		"고대 유물", "모래시계", "피의 돌",
 		"황제의 인장", "독사의 팔찌", "거북선 모형",
 		"포병 나팔", "난중일기", "파라오의 인장",
@@ -172,15 +172,15 @@ func test_increase_max_hp() -> void:
 
 func test_relic_heal_fields() -> void:
 	print("[TestRelics] test_relic_heal_fields")
-	# 버닝 블러드: 재설계 — PLAYER_TURN_END → HEAL 2 (BATTLE_WIN 폐기)
+	# 식지 않는 심장: 재설계 — PLAYER_TURN_END → HEAL 2 (BATTLE_WIN 폐기)
 	var relic := RelicRes.new()
-	relic.relic_name = "버닝 블러드"
+	relic.relic_name = "식지 않는 심장"
 	relic.trigger = RelicRes.TriggerType.PLAYER_TURN_END
 	relic.effect_type = RelicRes.EffectType.HEAL
 	relic.value = 2
-	_assert(relic.trigger == RelicRes.TriggerType.PLAYER_TURN_END, "버닝 블러드 트리거 PLAYER_TURN_END")
-	_assert(relic.effect_type == RelicRes.EffectType.HEAL, "버닝 블러드 효과 HEAL")
-	_assert(relic.value == 2, "버닝 블러드 회복량 2")
+	_assert(relic.trigger == RelicRes.TriggerType.PLAYER_TURN_END, "식지 않는 심장 트리거 PLAYER_TURN_END")
+	_assert(relic.effect_type == RelicRes.EffectType.HEAL, "식지 않는 심장 효과 HEAL")
+	_assert(relic.value == 2, "식지 않는 심장 회복량 2")
 
 
 func test_is_cursed_field_exists() -> void:

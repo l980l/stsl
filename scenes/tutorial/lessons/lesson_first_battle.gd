@@ -25,7 +25,7 @@ static func hands() -> Dictionary:
 	]}
 
 
-# 체력 70 = 1차례 스트라이크 2장(20) + 2차례 3장(30) + 3차례 2장(20)
+# 체력 70 = 1차례 기본 공격 2장(20) + 2차례 3장(30) + 3차례 2장(20)
 static func enemy() -> EnemyResource:
 	return Lessons.make_enemy(
 			"enemy.greek.satyr",

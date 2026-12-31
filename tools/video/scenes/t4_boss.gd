@@ -2,7 +2,7 @@ extends SceneTree
 # 데모 영상용 장면. IN 표시와 카드를 놓는 순간(DROP)에 맞춰 잘라 쓴다(edit.py). 글은 편집에서 얹는다.
 var d: RefCounted
 
-const PAD := ["스트라이크", "디펜드", "스트라이크", "디펜드", "스트라이크", "스트라이크"]
+const PAD := ["맞서는 일격", "버텨 내기", "맞서는 일격", "버텨 내기", "맞서는 일격", "맞서는 일격"]
 
 
 func _initialize() -> void:
@@ -22,7 +22,7 @@ func boss(id: String, act: int, chapter: int, team: Dictionary, limit: int) -> v
 	await d.my_turn()
 	await d.wait(0.5)
 	shot(id)
-	await d.play("스트라이크", 0, 4.2)
+	await d.play("맞서는 일격", 0, 4.2)
 
 
 func _run() -> void:
@@ -44,7 +44,11 @@ func _run() -> void:
 	)
 	# 마지막 한 방
 	await d.cut(
-			{"napoleon": ["보로디노 포격", "디펜드", "스트라이크", "디펜드"], "yi_sun_sin": PAD, "cleopatra": PAD},
+			{
+				"napoleon": ["보로디노 포격", "버텨 내기", "맞서는 일격", "버텨 내기"],
+				"yi_sun_sin": PAD,
+				"cleopatra": PAD,
+			},
 			["norse.surtr"],
 			"norse",
 			2,

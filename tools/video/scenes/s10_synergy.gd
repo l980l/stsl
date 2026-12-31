@@ -14,8 +14,8 @@ func _run() -> void:
 	await d.title("팀", "시너지", "둘이 만나면 새 힘이 생겨요. 모두 열다섯 가지")
 	d.cut(
 			{
-				"napoleon": ["정찰", "디펜드", "스트라이크", "디펜드"],
-				"yi_sun_sin": ["디펜드", "스트라이크", "디펜드", "스트라이크"],
+				"napoleon": ["정찰", "버텨 내기", "맞서는 일격", "버텨 내기"],
+				"yi_sun_sin": ["버텨 내기", "맞서는 일격", "버텨 내기", "맞서는 일격"],
 			},
 			["greek.myrmidon", "greek.satyr"],
 			"greek"
@@ -31,8 +31,8 @@ func _run() -> void:
 	await d.read(0.5)
 	await d.cut(
 			{
-				"cleopatra": ["독침", "독의 향연", "디펜드", "스트라이크"],
-				"joan_of_arc": ["디펜드", "스트라이크", "디펜드", "스트라이크"],
+				"cleopatra": ["독침", "독의 향연", "버텨 내기", "맞서는 일격"],
+				"joan_of_arc": ["버텨 내기", "맞서는 일격", "버텨 내기", "맞서는 일격"],
 			},
 			["greek.lamia", "greek.snake"],
 			"greek"
@@ -45,8 +45,8 @@ func _run() -> void:
 	await d.battle({"cleopatra": [[["독침", 0, 1.6], ["독의 향연", 1, 1.6]]]}, t)
 	await d.cut(
 			{
-				"genghis_khan": ["기병 소집", "디펜드", "디펜드", "스트라이크"],
-				"yi_sun_sin": ["수군 소집", "디펜드", "디펜드", "스트라이크"],
+				"genghis_khan": ["기병 소집", "버텨 내기", "버텨 내기", "맞서는 일격"],
+				"yi_sun_sin": ["수군 소집", "버텨 내기", "버텨 내기", "맞서는 일격"],
 			},
 			["greek.cyclops"],
 			"greek"

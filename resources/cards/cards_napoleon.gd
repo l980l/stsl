@@ -99,7 +99,7 @@ static func _allied_bombardment() -> Resource:
 # ─────────────────────────────────────────
 
 static func _strike() -> Resource:
-	# 스트라이크 — COMMON, 1코, ATTACK, 돌격: DMG 100
+	# 맞서는 일격 — COMMON, 1코, ATTACK, 돌격: DMG 100
 	var c := CardRes.new()
 	c.card_name = "card.napoleon.strike.name"
 	c.owner_id = "napoleon"
@@ -119,7 +119,7 @@ static func _strike() -> Resource:
 
 
 static func _defend() -> Resource:
-	# 디펜드 — COMMON, 1코, SKILL, 군단: BLOCK 80
+	# 버텨 내기 — COMMON, 1코, SKILL, 군단: BLOCK 80
 	var c := CardRes.new()
 	c.card_name = "card.napoleon.defend.name"
 	c.owner_id = "napoleon"
