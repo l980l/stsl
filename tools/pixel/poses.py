@@ -15,7 +15,7 @@ SIZE = {
     "yi_sun_sin": dict(wind=1.08, slash=1.02, hurt=1.16, guard=1.09, power=1.09, aid=1.09, cannon=1.27, boom=1.27, command=1.27, run=1.17, ram=1.17, kneel=1.17),
     "joan_of_arc": dict(wind=1.10, slash=.95, hurt=1.10, guard=1.19, pray=1.19, holy=1.19, run=1.16, smash=1.16),
     "genghis_khan": dict(wind=1.03, slash=1.02, bow=1.10, shot=1.10, hurt=1.12, guard=1.26, horn=1.26, power=1.26, run=1.21, ram=1.21, point=1.21),
-    "musashi": dict(wind=1.0, slash=.78, hurt=1.0, guard=1.01, power=1.01, duel=1.01),
+    "musashi": dict(wind=1.0, slash=.78, hurt=1.0, guard=1.03, power=1.01, duel=1.01),
 }
 # 활시위는 한 점보다 가늘어 사라진다. 그 그림에서의 자리로 굵게 다시 긋는다.
 STRING = {"bow": [(440, 8), (292, 196), (452, 424)], "shot": [(498, 8), (499, 412)]}
