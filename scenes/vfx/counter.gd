@@ -8,39 +8,26 @@ extends Node2D
 
 var _particle_scale_override: float = -1.0
 
-func _pcount(n: int) -> int:
-	if _particle_scale_override > 0.0:
-		return maxi(1, int(round(n * _particle_scale_override)))
-	var gs := get_node_or_null("/root/GameSettings")
-	return n if gs == null else maxi(1, int(round(n * gs.particle_count_scale())))
+const COL_HOT := Color(1.0, 1.0, 1.0)
+const COL_COUNTER := Color(0.85, 0.29, 0.31)  # #d94a50 — counter crimson
+const COL_COUNTER_HOT := Color(1.0, 0.42, 0.29)  # #ff6c4a
+const COL_COUNTER_DEEP := Color(0.42, 0.078, 0.094)  # #6b1418
+const COL_BRASS := Color(0.909, 0.784, 0.470)  # #e8c878
+const COL_BRASS_HOT := Color(1.0, 0.953, 0.752)  # #fff3c0
+const COL_STEEL := Color(0.784, 0.831, 0.862)  # #c8d4dc
 
-func _scale() -> float:
-	if _particle_scale_override > 0.0:
-		return _particle_scale_override
-	var gs := get_node_or_null("/root/GameSettings")
-	return 1.0 if gs == null else gs.particle_count_scale()
-
-
-const COL_HOT          := Color(1.0, 1.0, 1.0)
-const COL_COUNTER      := Color(0.85, 0.29, 0.31)         # #d94a50 — counter crimson
-const COL_COUNTER_HOT  := Color(1.0, 0.42, 0.29)          # #ff6c4a
-const COL_COUNTER_DEEP := Color(0.42, 0.078, 0.094)       # #6b1418
-const COL_BRASS        := Color(0.909, 0.784, 0.470)      # #e8c878
-const COL_BRASS_HOT    := Color(1.0, 0.953, 0.752)        # #fff3c0
-const COL_STEEL        := Color(0.784, 0.831, 0.862)      # #c8d4dc
-
-const PARRY_DELAY    := 0.08    # 영웅 측 charge → parry flash
-const IMPACT_DELAY   := PARRY_DELAY  # screen_effect 시점 (parry flash)
-const STRIKE_DELAY   := 0.18    # parry 후 영웅→적 베기
-const HIT_DELAY      := 0.30    # 영웅→적 streak 도달 시점 (parry + travel)
-const HOLD_TIME      := 0.4
-const FADE_TIME      := 0.35
-const PARRY_R        := 55.0
-const SHOCK_R        := 30.0
+const PARRY_DELAY := 0.08  # 영웅 측 charge → parry flash
+const IMPACT_DELAY := PARRY_DELAY  # screen_effect 시점 (parry flash)
+const STRIKE_DELAY := 0.18  # parry 후 영웅→적 베기
+const HIT_DELAY := 0.30  # 영웅→적 streak 도달 시점 (parry + travel)
+const HOLD_TIME := 0.4
+const FADE_TIME := 0.35
+const PARRY_R := 55.0
+const SHOCK_R := 30.0
 # major (charge 보스 무효) 모드 — 시간 감속 + 흑백 postprocess
-const MAJOR_TIME_SCALE   := 0.35  # 슬로모 배율
-const MAJOR_FREEZE_TIME  := 0.6   # real time — 슬로모 지속
-const DESATURATE_SHADER  := preload("res://assets/shaders/desaturate.gdshader")
+const MAJOR_TIME_SCALE := 0.35  # 슬로모 배율
+const MAJOR_FREEZE_TIME := 0.6  # real time — 슬로모 지속
+const DESATURATE_SHADER := preload("res://assets/shaders/desaturate.gdshader")
 
 signal screen_effect
 
@@ -55,10 +42,26 @@ var _freeze_started: bool = false
 var _freeze_ended: bool = false
 var _previous_time_scale: float = 1.0
 var _particles: Array = []
-var _desat_overlay: ColorRect       # 흑백 postprocess overlay (hint_screen_texture)
+var _desat_overlay: ColorRect  # 흑백 postprocess overlay (hint_screen_texture)
+
+
+func _pcount(n: int) -> int:
+	if _particle_scale_override > 0.0:
+		return maxi(1, int(round(n * _particle_scale_override)))
+	var gs := get_node_or_null("/root/GameSettings")
+	return n if gs == null else maxi(1, int(round(n * gs.particle_count_scale())))
+
+
+func _scale() -> float:
+	if _particle_scale_override > 0.0:
+		return _particle_scale_override
+	var gs := get_node_or_null("/root/GameSettings")
+	return 1.0 if gs == null else gs.particle_count_scale()
+
 
 func set_is_major(v: bool) -> void:
 	_is_major = v
+
 
 func play(caster_pos: Vector2, target_pos: Vector2) -> void:
 	_caster_pos = caster_pos
@@ -69,15 +72,18 @@ func play(caster_pos: Vector2, target_pos: Vector2) -> void:
 	if is_inside_tree():
 		queue_free()
 
+
 func _ready() -> void:
 	set_process(false)
 	process_mode = Node.PROCESS_MODE_ALWAYS  # time_scale 변경 중에도 진행
+
 
 func _exit_tree() -> void:
 	# 안전: VFX 가 어떻게 사라지든 time_scale 복원
 	if _freeze_started and not _freeze_ended:
 		Engine.time_scale = _previous_time_scale
 		_freeze_ended = true
+
 
 func _start_major_freeze() -> void:
 	_previous_time_scale = Engine.time_scale
@@ -98,11 +104,13 @@ func _start_major_freeze() -> void:
 	_desat_overlay.material = mat
 	add_child(_desat_overlay)
 
+
 func _end_major_freeze() -> void:
 	if _freeze_ended:
 		return
 	_freeze_ended = true
 	Engine.time_scale = _previous_time_scale
+
 
 func _process(delta: float) -> void:
 	_age += delta
@@ -132,12 +140,14 @@ func _process(delta: float) -> void:
 	_particles = alive
 	queue_redraw()
 
+
 func _global_alpha() -> float:
 	var end_phase: float = HIT_DELAY + HOLD_TIME
 	if _age < end_phase:
 		return clampf(_age / 0.05, 0.0, 1.0)
 	var t: float = (_age - end_phase) / FADE_TIME
 	return clampf(1.0 - t, 0.0, 1.0)
+
 
 func _spawn_parry_flash_burst() -> void:
 	# 영웅 측에서 brass spark burst (parry 충돌 표현)
@@ -150,6 +160,7 @@ func _spawn_parry_flash_burst() -> void:
 			"life": 0.0, "max_life": 0.45 + randf() * 0.35,
 			"size": 1.4 + randf() * 1.4, "kind": "brass_spark", "grav": 50.0,
 		})
+
 
 func _spawn_enemy_hit_burst() -> void:
 	# 적 측 폭발 — counter crimson sparks (반사 데미지 시각화)
@@ -174,12 +185,18 @@ func _spawn_enemy_hit_burst() -> void:
 				"size": 1.6 + randf() * 1.4, "kind": "steel_chip", "grav": 120.0,
 			})
 
+
 func _draw() -> void:
 	var ga: float = _global_alpha()
 	if ga <= 0.0:
 		return
 	# major: 흑백 postprocess overlay alpha 동기화 (강도 fade in/out)
-	if _is_major and _impact_emitted and _desat_overlay != null and is_instance_valid(_desat_overlay):
+	if (
+			_is_major
+			and _impact_emitted
+			and _desat_overlay != null
+			and is_instance_valid(_desat_overlay)
+	):
 		var fade_in_t: float = clampf((_age - IMPACT_DELAY) / 0.1, 0.0, 1.0)
 		var fade_out_t: float = clampf((_age - (HIT_DELAY + 0.15)) / 0.3, 0.0, 1.0)
 		var strength: float = fade_in_t * (1.0 - fade_out_t)
@@ -230,6 +247,7 @@ func _draw() -> void:
 	# 5) 파티클
 	_draw_particles(ga)
 
+
 func _draw_major_curved_streaks(ga: float) -> void:
 	# major 전용 — 곡선 3가닥이 영웅에서 적까지 다른 경로로 휘어 날아감.
 	# 위로 크게 휨 / 아래로 휨 / 옆으로 비스듬히 휨 — ctrl 점 다양.
@@ -238,15 +256,18 @@ func _draw_major_curved_streaks(ga: float) -> void:
 	var dir: Vector2 = _target_pos - _caster_pos
 	var perp: Vector2 = Vector2(-dir.y, dir.x).normalized()
 	var ctrl_offsets := [
-		perp * -180.0,                                      # 위로 크게 휨
-		perp * 110.0 + Vector2(0.0, 30.0),                  # 아래로 휨
-		perp * -60.0 + (dir.normalized() * 80.0),           # 옆으로 비스듬
+		perp * -180.0,  # 위로 크게 휨
+		perp * 110.0 + Vector2(0.0, 30.0),  # 아래로 휨
+		perp * -60.0 + (dir.normalized() * 80.0),  # 옆으로 비스듬
 	]
 	for i in range(ctrl_offsets.size()):
 		var ctrl: Vector2 = (_caster_pos + _target_pos) * 0.5 + ctrl_offsets[i]
 		_draw_bezier_streak(_caster_pos, ctrl, _target_pos, t, sa, 9.0)
 
-func _draw_bezier_streak(p0: Vector2, p1: Vector2, p2: Vector2, t: float, alpha: float, width: float) -> void:
+
+func _draw_bezier_streak(
+		p0: Vector2, p1: Vector2, p2: Vector2, t: float, alpha: float, width: float
+) -> void:
 	# Bezier 2차 곡선 — t 진행도까지만 그림 (trail 도 길게).
 	var segs: int = 18
 	var end_seg: int = int(round(float(segs) * t))
@@ -262,15 +283,18 @@ func _draw_bezier_streak(p0: Vector2, p1: Vector2, p2: Vector2, t: float, alpha:
 	# 외곽 deep crimson (두꺼움)
 	for i in range(pts.size() - 1):
 		draw_line(pts[i], pts[i + 1],
-			Color(COL_COUNTER_DEEP.r, COL_COUNTER_DEEP.g, COL_COUNTER_DEEP.b, alpha * 0.85), width, true)
+			Color(COL_COUNTER_DEEP.r, COL_COUNTER_DEEP.g, COL_COUNTER_DEEP.b, alpha * 0.85), width,
+			true)
 	# 중간 hot crimson
 	for i in range(pts.size() - 1):
 		draw_line(pts[i], pts[i + 1],
-			Color(COL_COUNTER_HOT.r, COL_COUNTER_HOT.g, COL_COUNTER_HOT.b, alpha), width * 0.45, true)
+			Color(COL_COUNTER_HOT.r, COL_COUNTER_HOT.g, COL_COUNTER_HOT.b, alpha), width * 0.45,
+			true)
 	# 코어 흰색
 	for i in range(pts.size() - 1):
 		draw_line(pts[i], pts[i + 1],
 			Color(COL_HOT.r, COL_HOT.g, COL_HOT.b, alpha * 0.85), width * 0.18, true)
+
 
 func _draw_counter_streak(ga: float) -> void:
 	# 영웅 → 적 streak — STRIKE_DELAY 시 영웅에서, HIT_DELAY 시 적에 도달
@@ -291,6 +315,7 @@ func _draw_counter_streak(ga: float) -> void:
 	draw_line(p_start, p_end,
 		Color(COL_HOT.r, COL_HOT.g, COL_HOT.b, sa * 0.85), w * 0.18, true)
 
+
 func _draw_slash_lines(c: Vector2, alpha: float) -> void:
 	var lines := 2 if not _is_major else 3
 	var span: float = 90.0 if not _is_major else 130.0
@@ -304,7 +329,10 @@ func _draw_slash_lines(c: Vector2, alpha: float) -> void:
 		draw_line(s, e,
 			Color(COL_COUNTER_HOT.r, COL_COUNTER_HOT.g, COL_COUNTER_HOT.b, alpha * 0.55), 5.0, true)
 
-func _draw_squashed_ring(c: Vector2, radius: float, squash: float, col: Color, width: float) -> void:
+
+func _draw_squashed_ring(
+		c: Vector2, radius: float, squash: float, col: Color, width: float
+) -> void:
 	var seg: int = 28
 	var pts := PackedVector2Array()
 	for i in range(seg + 1):
@@ -312,6 +340,7 @@ func _draw_squashed_ring(c: Vector2, radius: float, squash: float, col: Color, w
 		pts.append(c + Vector2(cos(ang) * radius, sin(ang) * radius * squash))
 	for i in range(pts.size() - 1):
 		draw_line(pts[i], pts[i + 1], col, width, true)
+
 
 func _draw_particles(ga: float) -> void:
 	for p in _particles:

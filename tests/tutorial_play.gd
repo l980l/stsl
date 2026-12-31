@@ -13,6 +13,7 @@ var passed := 0
 var failed := 0
 var seen_keys: Dictionary = {}  # 화면에 나온 말의 번역 키
 
+
 func _init(of: SceneTree) -> void:
 	tree = of
 	root = of.root
@@ -20,12 +21,14 @@ func _init(of: SceneTree) -> void:
 	bm = root.get_node("BattleManager")
 	dm = root.get_node("DeckManager")
 
+
 func check(ok: bool, message: String) -> void:
 	if ok:
 		passed += 1
 	else:
 		failed += 1
 		printerr("FAIL: " + message)
+
 
 func wait_for(done: Callable, label: String, seconds: float = 12.0) -> bool:
 	var deadline := Time.get_ticks_msec() + int(seconds * 1000)
@@ -35,15 +38,28 @@ func wait_for(done: Callable, label: String, seconds: float = 12.0) -> bool:
 	check(ok, label)
 	return ok
 
+
 ## 저장 파일이 격리된 폴더에 있을 때만 true
 func isolated() -> bool:
-	var dir := ProjectSettings.globalize_path(root.get_node("ProgressManager").PROGRESS_PATH).get_base_dir()
-	return dir.get_file().begins_with("STSL-tutorial-validation-") \
-		and dir == ProjectSettings.globalize_path(root.get_node("SaveManager").SAVE_PATH).get_base_dir()
+	var dir := ProjectSettings.globalize_path(
+			root.get_node("ProgressManager").PROGRESS_PATH
+	).get_base_dir()
+	return (
+			dir.get_file().begins_with("STSL-tutorial-validation-")
+			and dir == ProjectSettings.globalize_path(
+					root.get_node("SaveManager").SAVE_PATH
+			).get_base_dir()
+	)
+
 
 func at(scene_file: String) -> bool:
-	return tree.current_scene != null and tree.current_scene.scene_file_path.ends_with(scene_file) \
-		and root.get_node("SceneTransition")._overlay.mouse_filter == Control.MOUSE_FILTER_IGNORE  # 막이 걷혀 클릭을 받는다
+	var curtain: Control = root.get_node("SceneTransition")._overlay
+	return (
+			tree.current_scene != null
+			and tree.current_scene.scene_file_path.ends_with(scene_file)
+			and curtain.mouse_filter == Control.MOUSE_FILTER_IGNORE  # 막이 걷혀 클릭을 받는다
+	)
+
 
 func coach() -> Node:
 	var scene := tree.current_scene
@@ -51,15 +67,18 @@ func coach() -> Node:
 		return null
 	return scene.get("_tutorial")
 
+
 func in_lesson(id: String) -> bool:
 	var c := coach()
 	return c != null and c.lesson_id == id and bm.is_player_turn and not c._over
+
 
 func move(to: Vector2) -> void:
 	var e := InputEventMouseMotion.new()
 	e.position = to
 	e.global_position = to
 	root.push_input(e, true)
+
 
 func click(to: Vector2) -> void:
 	move(to)
@@ -71,12 +90,15 @@ func click(to: Vector2) -> void:
 		e.pressed = down
 		root.push_input(e, true)
 
+
 func press(button: Button) -> void:
 	click(button.get_global_transform_with_canvas() * (button.size * 0.5))
+
 
 func key_of(c: Node) -> String:
 	var say: Variant = c.step()["say"]
 	return say.call(c) if say is Callable else say
+
 
 ## 레슨을 끝까지 한다. style: good(권하는 순서) / bad(거꾸로) / idle(스스로 정하는 차례에 아무것도 안 하고 넘긴다)
 ## on_step 은 말이 나올 때마다 불린다. 결과 창이 뜨면 그 창을 돌려준다.
@@ -96,10 +118,18 @@ func play(id: String, style: String = "good", on_step: Callable = Callable()) ->
 			return null
 		if not c._shown or not c._is_calm() or not c.guide.is_showing():
 			continue
-		var now := "%d/%d/%d/%.0f" % [c.index, c.played.size(), bm.turn_count, minf(c._hovered, c.HOVER_TIME) * 10.0]
+		var now := "%d/%d/%d/%.0f" % [
+			c.index,
+			c.played.size(),
+			bm.turn_count,
+			minf(c._hovered, c.HOVER_TIME) * 10.0,
+		]
 		if now != last:
 			moved = Time.get_ticks_msec()
-		var first_look: bool = last.get_slice("/", 0) != str(c.index) or last.get_slice("/", 2) != str(bm.turn_count)
+		var first_look: bool = (
+				last.get_slice("/", 0) != str(c.index)
+				or last.get_slice("/", 2) != str(bm.turn_count)
+		)
 		last = now
 		if first_look:
 			visited[c.index] = true
@@ -122,7 +152,9 @@ func play(id: String, style: String = "good", on_step: Callable = Callable()) ->
 				click(c.focus_rects()[0].get_center())
 				move(Vector2(960, 700))
 			_:
-				var hand: Array = dm.get_hand(bm.get_current_hero_id()).filter(func(card: Resource) -> bool: return c.can_play(card))
+				var hand: Array = dm.get_hand(bm.get_current_hero_id()).filter(
+						func(card: Resource) -> bool: return c.can_play(card)
+				)
 				if style == "bad":
 					hand.reverse()
 				var rest: bool = style == "idle" and c.is_free() and idled < 4
@@ -132,20 +164,30 @@ func play(id: String, style: String = "good", on_step: Callable = Callable()) ->
 						scene._on_end_turn_pressed()
 					continue
 				drag(scene, hand[0])
-	check(visited.size() == c.steps.size(), "%s/%s: 모든 단계를 지난다 (%d / %d)" % [id, style, visited.size(), c.steps.size()])
-	if not await wait_for(func() -> bool: return result_window() != null, "%s/%s: 결과 창이 뜬다" % [id, style]):
+	check(
+			visited.size() == c.steps.size(),
+			"%s/%s: 모든 단계를 지난다 (%d / %d)" % [id, style, visited.size(), c.steps.size()]
+	)
+	if not await wait_for(
+			func() -> bool: return result_window() != null, "%s/%s: 결과 창이 뜬다" % [id, style]
+	):
 		return null
 	return result_window()
 
+
 func drag(scene: Node, card: Resource) -> void:
-	scene._on_card_drag_started(card, Vector2(960, 700))
-	if scene._drag_card != card:
+	scene.drag.on_drag_started(card, Vector2(960, 700))
+	if scene.drag.card != card:
 		check(false, "쓸 수 있는 카드를 집지 못했다: " + card.card_name)
 		return
 	var to := Vector2(960, 560)
-	if scene._card_target_type(card) == "enemy":
-		to = scene._enemy_nodes[0]["panel"].get_global_transform_with_canvas() * (scene._enemy_nodes[0]["panel"].size * 0.5)
-	scene._finish_drag(to)
+	if scene.drag.CardTargeting.target_type(card, scene.board) == "enemy":
+		to = (
+				scene._enemy_nodes[0]["panel"].get_global_transform_with_canvas()
+				* (scene._enemy_nodes[0]["panel"].size * 0.5)
+		)
+	scene.drag.drop(to)
+
 
 func result_window() -> CanvasLayer:
 	var c := coach()
@@ -155,6 +197,7 @@ func result_window() -> CanvasLayer:
 		if child is CanvasLayer and child.get("next_button") != null:
 			return child
 	return null
+
 
 ## 소리와 화면을 정리하고 끝낸다.
 func finish(title: String) -> void:

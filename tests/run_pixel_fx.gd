@@ -4,14 +4,36 @@ extends SceneTree
 #   bash tools/run_live_balance_checks.sh run_pixel_fx
 
 const PixelSprite := preload("res://characters/pixel_sprite.gd")
-const BEAMS := ["lightning", "ice", "fire", "poison", "acid_spray", "needle_sting", "bite_attack", "claw_attack", "projectile",
-	"explosive", "blunt", "bullet", "holy_strike", "holy_slash", "holy_bolt", "holy_arrow", "holy_fire", "holy_blunt", "curse", "charm"]
+const BEAMS := [
+	"lightning",
+	"ice",
+	"fire",
+	"poison",
+	"acid_spray",
+	"needle_sting",
+	"bite_attack",
+	"claw_attack",
+	"projectile",
+	"explosive",
+	"blunt",
+	"bullet",
+	"holy_strike",
+	"holy_slash",
+	"holy_bolt",
+	"holy_arrow",
+	"holy_fire",
+	"holy_blunt",
+	"curse",
+	"charm",
+]
 
 var passed := 0
 var failed := 0
 
+
 func _init() -> void:
 	call_deferred("_run")
+
 
 func _check(cond: bool, msg: String) -> void:
 	if cond:
@@ -21,57 +43,62 @@ func _check(cond: bool, msg: String) -> void:
 		failed += 1
 		print("  FAIL: " + msg)
 
+
 # 이름 → 재생 함수. 전투가 실제로 부르는 함수를 그대로 부른다 (h 영웅, e 적).
 static func jobs(sc: Node) -> Dictionary:
 	var hero_id: String = sc._hero_char_nodes.keys()[0]
 	var h: Vector2 = sc._hero_char_nodes[hero_id].global_position
 	var e: Vector2 = sc._enemy_char_nodes[0].global_position
-	var foot := Vector2(0.0, sc._CHAR_FOOT_Y_OFFSET)
+	var foot := Vector2(0.0, sc.Layout.CHAR_FOOT_Y_OFFSET)
+	var fx: Node = sc.effects
 	var out := {}
 	for dtype: String in BEAMS:
-		out[dtype] = func() -> void: sc._spawn_attack_beam_simple(dtype, h, e, e + foot)
+		out[dtype] = func() -> void: fx.fire(dtype, h, e, e + foot, null)
 	for stype: String in ["weak", "vulnerable", "charm", "enthrall", "poison"]:
-		out["debuff_" + stype] = func() -> void: sc._spawn_debuff_beam_simple(sc._debuff_script_for_status(stype), h, e, stype, e + foot)
-	out["slash"] = func() -> void: sc._spawn_impact_particles(e, 10, false, "slash")
-	out["default_hit"] = func() -> void: sc._spawn_impact_particles(e, 10, false, "")
-	out["poison_tick"] = func() -> void: sc._on_poison_tick("enemy_0", 1)
-	out["life_drain"] = func() -> void: sc._on_synergy_drain_vfx([hero_id], 1, 0)
-	out["heal"] = func() -> void: sc._spawn_heal_blessing(h, h + foot)
-	out["revive"] = func() -> void: sc._spawn_revive_blessing(h)
-	out["holy_buff"] = func() -> void: sc._spawn_holy_buff(h, h + foot)
-	out["warrior_buff"] = func() -> void: sc._spawn_warrior_buff(h, h + foot)
-	out["defense_buff"] = func() -> void: sc._spawn_defense_buff(h, h + foot)
-	out["ward_dome"] = func() -> void: sc._spawn_ward_dome(e, e + foot)
-	out["summon_burst"] = func() -> void: sc._spawn_summon_burst(hero_id, h, 3)
-	out["summon_circle"] = func() -> void: sc._spawn_summon_circle(e, e + foot)
-	out["power_up"] = func() -> void: sc._spawn_power_up(e, e + foot)
-	out["speed_buff"] = func() -> void: sc._spawn_speed_buff(h, h + foot)
-	out["slow_debuff"] = func() -> void: sc._spawn_slow_debuff(e, e + foot)
-	out["target_marking"] = func() -> void: sc._spawn_target_marking(e, h, h + foot)
-	out["mimic"] = func() -> void: sc._spawn_mimic(e, h, h + foot)
-	out["sacrifice"] = func() -> void: sc._spawn_sacrifice(e, e + foot)
-	out["counter_prepare"] = func() -> void: sc._spawn_counter_prepare(e, e + foot)
-	out["steal_card"] = func() -> void: sc._spawn_steal_card(e, h)
-	out["purge_status"] = func() -> void: sc._spawn_purge_status(h, h + foot)
-	out["dispel"] = func() -> void: sc._spawn_dispel(e, h)
-	out["form_change"] = func() -> void: sc._spawn_form_change(e, e + foot)
-	out["counter"] = func() -> void: sc._spawn_counter(h, e, false)
-	out["counter_major"] = func() -> void: sc._spawn_counter(h, e, true)
-	out["morale_boost"] = func() -> void: sc._spawn_morale_boost(h, h + foot)
-	out["prepare"] = func() -> void: sc._spawn_prepare(e, e + foot)
-	out["taunt"] = func() -> void: sc._spawn_taunt(e, e + foot, h)
-	out["boss_phase"] = func() -> void: sc._spawn_boss_phase_change(e, e + foot, 2)
-	out["monster_phase"] = func() -> void: sc._spawn_monster_phase_change(e, e + foot, 2)
-	out["boss_death"] = func() -> void: sc._spawn_boss_death(e, e + foot)
-	out["death_dissolve"] = func() -> void: sc._spawn_death_dissolve(e)
-	out["stun_stars"] = func() -> void: sc._spawn_stun_stars(e)
+		out["debuff_" + stype] = func() -> void: fx.afflict(stype, h, e, e + foot)
+	out["slash"] = func() -> void: fx.burst(e, "slash", false)
+	out["default_hit"] = func() -> void: fx.burst(e, "", false)
+	out["poison_tick"] = func() -> void: sc.reactions.on_poison_tick("enemy_0", 1)
+	out["life_drain"] = func() -> void: sc.reactions.on_synergy_drain([hero_id], 1, 0)
+	out["heal"] = func() -> void: fx.play("heal", h, h, h + foot)
+	out["revive"] = func() -> void: fx.play("revive", h, h, h + foot)
+	out["holy_buff"] = func() -> void: fx.play("holy_buff", h, h, h + foot)
+	out["warrior_buff"] = func() -> void: fx.play("warrior_buff", h, h, h + foot)
+	out["defense_buff"] = func() -> void: fx.play("block", h, h, h + foot)
+	out["ward_dome"] = func() -> void: fx.play("ward", e, e, e + foot)
+	out["summon_burst"] = func() -> void: sc.card_vfx.summon_soldiers(hero_id, h, 3)
+	out["summon_circle"] = func() -> void: fx.play("summon_circle", e, e, e + foot)
+	out["power_up"] = func() -> void: fx.play("charge_up", e, e, e + foot)
+	out["speed_buff"] = func() -> void: fx.play("speed", h, h, h + foot)
+	out["slow_debuff"] = func() -> void: fx.play("slow", e, e, e + foot)
+	out["target_marking"] = func() -> void: fx.play("mark", e, h, h + foot)
+	out["mimic"] = func() -> void: fx.play("mimic", e, h, h + foot)
+	out["sacrifice"] = func() -> void: fx.play("sacrifice", e, e, e + foot)
+	out["counter_prepare"] = func() -> void: fx.play("counter_prepare", e, e, e + foot)
+	out["steal_card"] = func() -> void: fx.play("steal_card", e, h)
+	out["purge_status"] = func() -> void: fx.play("purge", h, h, h + foot)
+	out["dispel"] = func() -> void: fx.play("dispel", e, h)
+	out["form_change"] = func() -> void: fx.play("form_change", e, e, e + foot)
+	out["counter"] = func() -> void: sc.reactions.on_counter_triggered(hero_id, 0, false)
+	out["counter_major"] = func() -> void: sc.reactions.on_counter_triggered(hero_id, 0, true)
+	out["morale_boost"] = func() -> void: fx.play("morale", h, h, h + foot)
+	out["prepare"] = func() -> void: fx.play("prepare", e, e, e + foot)
+	out["taunt"] = func() -> void: fx.play("taunt", e, h, e + foot)
+	out["boss_phase"] = func() -> void: fx.play_boss_phase(sc._enemy_char_nodes[0])
+	out["monster_phase"] = func() -> void: fx.play("monster_phase", e, e + foot)
+	out["boss_death"] = func() -> void: fx.play("boss_death", e, e, e + foot)
+	out["death_dissolve"] = func() -> void: fx.play("death", e, e, e + foot)
+	out["stun_stars"] = func() -> void: fx.play("stun", e, e)
 	out["enthrall_aura"] = func() -> void:
-		sc._update_persistent_enthrall_vfx("enemy_0", 1)
-		sc.create_tween().tween_callback(sc._update_persistent_enthrall_vfx.bind("enemy_0", 0)).set_delay(1.2)
+		sc.auras.update("enthrall", "enemy_0", 1)
+		sc.create_tween().tween_callback(
+				sc.auras.update.bind("enthrall", "enemy_0", 0)
+		).set_delay(1.2)
 	for sig: String in ["hubris", "ragnarok", "karma", "yin_yang", "egyptian_curse", "kekkai"]:
-		out["sig_" + sig] = func() -> void: sc._spawn_signature_vfx(0, sig, hero_id)
-	out["card_exhaust"] = func() -> void: sc._spawn_card_exhaust_for(sc._card_buttons[2].get_meta("_card_res"))
+		out["sig_" + sig] = func() -> void: sc.signatures.play(0, sig, hero_id)
+	out["card_exhaust"] = func() -> void: fx.burn_card(sc._card_buttons[2])
 	return out
+
 
 func _run() -> void:
 	if not ProjectSettings.globalize_path("user://").get_base_dir().get_file().begins_with("STSL-"):
@@ -79,7 +106,9 @@ func _run() -> void:
 		quit(2)
 		return
 	AudioServer.set_bus_mute(0, true)
-	root.get_node("DebugManager")._start_pixel_pilot(["satyr", "ice_wolf", "snake"], ["joan_of_arc", "cleopatra", "napoleon"])
+	root.get_node("DebugManager")._start_pixel_pilot(
+			["satyr", "ice_wolf", "snake"], ["joan_of_arc", "cleopatra", "napoleon"]
+	)
 	for i in 600:
 		await process_frame
 		if current_scene != null and current_scene.scene_file_path.ends_with("battle_scene.tscn"):
@@ -95,30 +124,55 @@ func _run() -> void:
 	var on := await _play_all(sc)
 	for i in 3:  # 노드가 사라진 다음 프레임에 겹이 정리된다
 		await process_frame
-	_check(sc._pixel_fx._fx.is_empty() and sc._pixel_fx._layers.all(func(l: Object) -> bool: return not l.show.visible), "모두 끝나면 이펙트 겹이 비고 숨는다")
-	_check(sc._pixel_fx._layers.size() <= 6, "겹이 끝없이 늘지 않는다 (got %d)" % sc._pixel_fx._layers.size())
+	_check(
+			sc.pixel_pass.fx._fx.is_empty() and sc.pixel_pass.fx._layers.all(
+					func(l: Object) -> bool: return not l.show.visible
+			),
+			"모두 끝나면 이펙트 겹이 비고 숨는다"
+	)
+	_check(
+			sc.pixel_pass.fx._layers.size() <= 6,
+			"겹이 끝없이 늘지 않는다 (got %d)" % sc.pixel_pass.fx._layers.size()
+	)
 	PixelSprite.enabled = false
 	sc.refresh_pixel_look()
 	await create_timer(0.5).timeout  # 되돌릴 때 옛 일러스트를 불러오느라 멈춘 시간이 첫 이펙트에 섞이지 않게
-	var layers: int = sc._pixel_fx._layers.size()
+	var layers: int = sc.pixel_pass.fx._layers.size()
 	var off := await _play_all(sc)
-	_check(not off["adopted"] and sc._pixel_fx._layers.size() == layers, "끄면 옛 이펙트가 원래 자리에 그려진다")
+	_check(
+			not off["adopted"] and sc.pixel_pass.fx._layers.size() == layers,
+			"끄면 옛 이펙트가 원래 자리에 그려진다"
+	)
 	for id: String in on["life"]:
 		var a: float = on["life"][id]
 		var b: float = off["life"][id]
-		_check(a > 0.0 and b > 0.0 and absf(a - b) < 0.15, "%s — 끝까지 재생되고 길이가 같다 (켬 %.2f초, 끔 %.2f초)" % [id, a, b])
+		_check(
+				a > 0.0 and b > 0.0 and absf(a - b) < 0.15,
+				"%s — 끝까지 재생되고 길이가 같다 (켬 %.2f초, 끔 %.2f초)" % [id, a, b]
+		)
 		if on["hit"].has(id) or off["hit"].has(id):
-			_check(absf(on["hit"].get(id, -9.0) - off["hit"].get(id, 9.0)) < 0.1, "%s — 타격 시점이 같다 (켬 %.2f초, 끔 %.2f초)" % [id, on["hit"].get(id, -9.0), off["hit"].get(id, 9.0)])
+			_check(
+					absf(on["hit"].get(id, -9.0) - off["hit"].get(id, 9.0)) < 0.1,
+					"%s — 타격 시점이 같다 (켬 %.2f초, 끔 %.2f초)" % [
+						id,
+						on["hit"].get(id, -9.0),
+						off["hit"].get(id, 9.0),
+					]
+			)
 	PixelSprite.enabled = true
 	sc.refresh_pixel_look()
+	_check_names()
 	await _check_layers(sc)
 	await _check_toasts(sc)
 	print("Pixel fx: %d passed, %d failed" % [passed, failed])
-	for player in root.get_node("AudioManager").find_children("*", "AudioStreamPlayer", true, false):
+	for player in root.get_node("AudioManager").find_children(
+			"*", "AudioStreamPlayer", true, false
+	):
 		player.stop()
 		player.stream = null
 	await create_timer(0.5).timeout
 	quit(1 if failed else 0)
+
 
 # 한꺼번에 재생하고 이펙트마다 노드가 사라질 때까지의 시간과 타격 신호 시점을 잰다.
 func _play_all(sc: Node) -> Dictionary:
@@ -132,10 +186,12 @@ func _play_all(sc: Node) -> Dictionary:
 		for id: String in all:
 			if (id == "counter_major") != solo:
 				continue
-			var before: Array = sc.get_children() + sc._ui_layer.get_children()
+			var before: Array = sc.get_children() + sc.board.ui_layer.get_children()
 			var start: float = clock[0]
 			all[id].call()
-			live[id] = (sc.get_children() + sc._ui_layer.get_children()).filter(func(n: Node) -> bool: return not before.has(n) and _is_fx(n))
+			live[id] = (sc.get_children() + sc.board.ui_layer.get_children()).filter(
+					func(n: Node) -> bool: return not before.has(n) and _is_fx(n)
+			)
 			life[id] = -1.0
 			for n: Node in live[id]:
 				if n.has_signal("screen_effect"):
@@ -146,44 +202,88 @@ func _play_all(sc: Node) -> Dictionary:
 		for i in 3000:
 			await process_frame
 			clock[0] += root.get_process_delta_time()
-			adopted = adopted or not sc._pixel_fx._fx.is_empty()
+			adopted = adopted or not sc.pixel_pass.fx._fx.is_empty()
 			for id: String in live.keys():
-				if not live[id]["nodes"].is_empty() and live[id]["nodes"].all(func(n: Variant) -> bool: return not is_instance_valid(n)):
+				if not live[id]["nodes"].is_empty() and live[id]["nodes"].all(
+						func(n: Variant) -> bool: return not is_instance_valid(n)
+				):
 					life[id] = clock[0] - live[id]["start"]
 					live.erase(id)
 			if live.is_empty() or clock[0] > 12.0:
 				break
-	_check(live.is_empty() and sc._active_vfx_count == 0, "남은 이펙트 노드가 없다 (남음 %s)" % str(live.keys()))
+	_check(
+			live.is_empty() and sc.effects.active_count == 0,
+			"남은 이펙트 노드가 없다 (남음 %s)" % str(live.keys())
+	)
 	_check(is_equal_approx(Engine.time_scale, 1.0), "시간 배율이 돌아왔다")
 	return {"life": life, "hit": hit, "adopted": adopted}
 
+
 static func _is_fx(n: Node) -> bool:
 	var script: Script = n.get_script()
-	return script != null and (script.resource_path.contains("scenes/vfx/") or script.resource_path.contains("BurstParticles2D"))
+	return (
+			script != null
+			and (script.resource_path.contains("scenes/vfx/") or script.resource_path.contains(
+					"BurstParticles2D"
+			))
+	)
+
+
+# 이펙트는 이름으로 찾으므로, 전투 코드가 부르는 이름이 모두 표에 있어야 한다.
+func _check_names() -> void:
+	# 자동 로드가 뜬 뒤에 읽어야 하므로 preload 하지 않는다
+	var known: Dictionary = load("res://scenes/battle/vfx/effect_catalog.gd").EFFECTS
+	var call := RegEx.create_from_string('ffects\\.(?:make|play|play_at|play_then)\\("(\\w+)"')
+	var used: Array = load("res://scenes/battle/vfx/intent_vfx.gd")._SELF_EFFECTS.values()
+	used.append_array(["hubris", "yin_yang", "ragnarok", "ragnarok_quiet"])  # 시그니처 이름 그대로
+	for folder: String in ["", "/vfx", "/feedback", "/hud", "/chips", "/board", "/hand", "/debug"]:
+		var dir := "res://scenes/battle" + folder
+		for file in DirAccess.get_files_at(dir):
+			if file.get_extension() == "gd":
+				for found in call.search_all(FileAccess.get_file_as_string(dir + "/" + file)):
+					used.append(found.get_string(1))
+	var missing := used.filter(func(kind: String) -> bool: return kind not in known)
+	_check(used.size() > 30 and missing.is_empty(), "이펙트 이름이 모두 표에 있다 (빠짐 %s)" % [missing])
+
 
 func _check_layers(sc: Node) -> void:
 	print("[PixelFx] 겹 나누기와 되돌리기")
 	var all := jobs(sc)
-	var fx_layer: Node2D = sc._pixel_fx
+	var fx_layer: Node2D = sc.pixel_pass.fx
 	all["defense_buff"].call()
 	all["card_exhaust"].call()
 	await process_frame
 	await process_frame
 	var shown: Array = fx_layer._layers.filter(func(l: Object) -> bool: return l.show.visible)
 	var hero: Node2D = sc._hero_char_nodes.values()[0]
-	_check(shown.any(func(l: Object) -> bool: return l.show.z_index == sc._Z_VFX), "이펙트는 캐릭터 위에 보인다")
-	_check(shown.any(func(l: Object) -> bool: return l.show.z_index < hero.z_index and not l.ui), "발밑 고리는 캐릭터 뒤에 보인다")
-	_check(shown.any(func(l: Object) -> bool: return l.ui and l.show.z_index == 1600), "카드 소각은 카드 위에 보인다")
+	_check(
+			shown.any(func(l: Object) -> bool: return l.show.z_index == sc.Layout.Z_VFX),
+			"이펙트는 캐릭터 위에 보인다"
+	)
+	_check(
+			shown.any(func(l: Object) -> bool: return l.show.z_index < hero.z_index and not l.ui),
+			"발밑 고리는 캐릭터 뒤에 보인다"
+	)
+	_check(
+			shown.any(func(l: Object) -> bool: return l.ui and l.show.z_index == 1600),
+			"카드 소각은 카드 위에 보인다"
+	)
 	PixelSprite.enabled = false
 	await process_frame
 	await process_frame
-	_check(fx_layer._fx.is_empty() and fx_layer._layers.all(func(l: Object) -> bool: return not l.show.visible), "재생 도중에 꺼도 옛 이펙트로 돌아간다")
+	_check(
+			fx_layer._fx.is_empty() and fx_layer._layers.all(
+					func(l: Object) -> bool: return not l.show.visible
+			),
+			"재생 도중에 꺼도 옛 이펙트로 돌아간다"
+	)
 	PixelSprite.enabled = true
 	for i in 600:
-		if sc._active_vfx_count == 0:
+		if sc.effects.active_count == 0:
 			break
 		await process_frame
 	await create_timer(1.5).timeout
+
 
 # 영웅을 확대해도 알림은 화면 가운데에 있고, 가운데 영웅의 이름·체력 막대를 가리지 않는다.
 func _check_toasts(sc: Node) -> void:
@@ -191,29 +291,35 @@ func _check_toasts(sc: Node) -> void:
 	var hero_id: String = root.get_node("BattleManager").get_current_hero_id()
 	if hero_id == "":
 		hero_id = sc._hero_char_nodes.keys()[0]
-	sc._cam_state = sc.CamState.HERO_FOCUS
-	sc._cam_zoom_to_hero(hero_id)
+	sc.view.state = sc.view.State.HERO_FOCUS
+	sc.camera.focus_hero(hero_id)
 	await create_timer(1.0).timeout
-	_check(sc._camera.zoom.x > 1.4, "확대됐다 (got %s)" % sc._camera.zoom)
+	_check(sc.camera.zoom.x > 1.4, "확대됐다 (got %s)" % sc.camera.zoom)
 	var name_top := INF
 	for entry: Dictionary in sc._hero_nodes:
 		if entry["hero_id"] == hero_id:
 			name_top = (entry["name_lbl"].get_global_transform_with_canvas() * Vector2.ZERO).y
-	sc._signatures_shown_this_turn.clear()
+	sc.signatures.shown_this_turn.clear()
 	var calls := {
-		"신화 효과": func() -> void: sc._on_signature_fired(0, "hubris"),
+		"신화 효과": func() -> void: sc.signatures.on_fired(0, "hubris"),
 		"기절": func() -> void: sc._on_hero_turn_skipped(hero_id),
-		"카드 빼앗김": func() -> void: sc._on_cards_exhausted_by_enemy(["A", "B"]),
+		"카드 빼앗김": func() -> void: sc.toasts.on_cards_exhausted(["A", "B"]),
 	}
 	for id: String in calls:
-		var before: Array = sc._ui_layer.get_children()
+		var before: Array = sc.board.ui_layer.get_children()
 		calls[id].call()
 		await process_frame
-		var added: Array = sc._ui_layer.get_children().filter(func(n: Node) -> bool: return n is Control and not before.has(n))
+		var added: Array = sc.board.ui_layer.get_children().filter(
+				func(n: Node) -> bool: return n is Control and not before.has(n)
+		)
 		_check(added.size() == 1, "%s 알림이 UI 층에 하나 뜬다 (got %d)" % [id, added.size()])
 		if added.size() == 1:
-			var r: Rect2 = added[0].get_global_transform_with_canvas() * Rect2(Vector2.ZERO, added[0].size)
-			_check(absf(r.get_center().x - 960.0) < 1.0 and r.position.y > 70.0 and r.end.y <= name_top,
+			var r: Rect2 = added[0].get_global_transform_with_canvas() * Rect2(
+					Vector2.ZERO, added[0].size
+			)
+			_check(absf(
+					r.get_center().x - 960.0
+			) < 1.0 and r.position.y > 70.0 and r.end.y <= name_top,
 				"%s 알림이 가운데, 배너와 이름 사이에 있다 (got %s, 이름 %.0f)" % [id, r, name_top])
 			added[0].queue_free()
 			await process_frame

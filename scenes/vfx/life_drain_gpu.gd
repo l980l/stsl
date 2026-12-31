@@ -1,8 +1,10 @@
 # scenes/vfx/life_drain_gpu.gd
 # 생명력 흡수 GPU 하이브리드 — life_drain.gd 상속.
-# 변환 대상: _spawn_wound_burst (open 1-shot 28) + _spawn_flow (siphon 지속 target→caster) + _spawn_rising (바닥 motes)
+# 변환 대상: _spawn_wound_burst (open 1-shot 28) + _spawn_flow (siphon 지속 target→caster) + _spawn_rising
+# (바닥 motes)
 # 유지(CPU): tether wavy 3-라인 / wither·spiral 고리 / 성배 sigil — 폴리곤·동적 곡선이라 GPU 표준 파티클로 표현 불가.
-# flow 입자는 GPU 직선 방향 (target→caster) — CPU 의 wavy path 추종 효과는 손실(직선). 시각적 흐름감은 CPU 가 그리는 tether 가 유지.
+# flow 입자는 GPU 직선 방향 (target→caster) — CPU 의 wavy path 추종 효과는 손실(직선). 시각적 흐름감은 CPU 가 그리는 tether 가
+# 유지.
 extends "res://scenes/vfx/life_drain.gd"
 
 const _Helpers = preload("res://scenes/vfx/gpu_particle_helpers.gd")
@@ -14,6 +16,7 @@ var _gpu_flow_brass: GPUParticles2D
 var _gpu_rise_cold: GPUParticles2D
 var _gpu_rise_warm: GPUParticles2D
 
+
 # Override: open 1-shot 28 splat → GPU one-shot.
 # 원본 CPU vel = sp * PSPEED * 0.06 (sp=2..6), pos += vel * delta * PSPEED →
 # 효과 px/sec = sp * 3.6 * 60 = 432..1296. gravity = 0.08 * 60 * 60 = 288 px/sec².
@@ -21,7 +24,11 @@ func _spawn_wound_burst() -> void:
 	if _splat_made:
 		return
 	_splat_made = true
-	var dir_to_caster: Vector2 = (_caster - _target).normalized() if _caster.distance_to(_target) > 1.0 else Vector2.LEFT
+	var dir_to_caster: Vector2 = (
+			(_caster - _target).normalized()
+			if _caster.distance_to(_target) > 1.0
+			else Vector2.LEFT
+	)
 	var splat := _Helpers.make_emitter({
 		"count": _pcount(28), "lifetime": 1.4, "color": COL_BLOOD,
 		"direction": dir_to_caster, "spread": 40.0,
@@ -35,12 +42,15 @@ func _spawn_wound_burst() -> void:
 	splat.position = _target + Vector2(0.0, -8.0)
 	add_child(splat)
 
+
 # Override: 지속 spawn → 첫 호출 시 GPU emitter 설정 후 noop.
 func _spawn_flow() -> void:
 	_setup_ambient_once()
 
+
 func _spawn_rising() -> void:
 	_setup_ambient_once()
+
 
 func _setup_ambient_once() -> void:
 	if _amb_made:
@@ -75,7 +85,8 @@ func _setup_ambient_once() -> void:
 	var brass_lifetime: float = 0.95  # 25% 더 느림
 	var brass_speed: float = dist / brass_lifetime if dist > 1.0 else 630.0
 	_gpu_flow_brass = _Helpers.make_emitter({
-		"count": int(16.8 * brass_lifetime * _scale()), "lifetime": brass_lifetime, "color": COL_BRASS,
+		"count": int(16.8 * brass_lifetime * _scale()), "lifetime": brass_lifetime,
+		"color": COL_BRASS,
 		"direction": dir, "spread": 0.0,
 		"speed_min": brass_speed, "speed_max": brass_speed,
 		"size_min": 1.9, "size_max": 3.3,

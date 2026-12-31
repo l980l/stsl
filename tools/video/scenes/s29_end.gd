@@ -1,13 +1,26 @@
 extends SceneTree
 var d: RefCounted
-func _initialize() -> void: _run.call_deferred()
+
+
+func _initialize() -> void:
+	_run.call_deferred()
+
+
 func _run() -> void:
 	d = load("res://tools/video/director.gd").new(self)
-	if not d.start(20): return
-	for c in CardCatalog.get_all_cards(): d.pm.discover_card(c.owner_id + "|" + c.card_name)
+	if not d.start(20):
+		return
+	for c in CardCatalog.get_all_cards():
+		d.pm.discover_card(c.owner_id + "|" + c.card_name)
 	var t := "여정의 끝"
-	d.party({"napoleon": ["스트라이크", "디펜드"], "yi_sun_sin": ["디펜드"], "cleopatra": ["독침"]}, 1, 3, "norse")
-	for r in ["war_drum", "burning_blood", "ancient_shield", "idun_apple", "mjolnir_shard"]: d.gm.add_relic(d.relic(r))
+	d.party(
+			{"napoleon": ["스트라이크", "디펜드"], "yi_sun_sin": ["디펜드"], "cleopatra": ["독침"]},
+			1,
+			3,
+			"norse"
+	)
+	for r in ["war_drum", "burning_blood", "ancient_shield", "idun_apple", "mjolnir_shard"]:
+		d.gm.add_relic(d.relic(r))
 	d.gm.current_floor = 14
 	d.gm.gold = 312
 	d.gm.battles_completed = 24

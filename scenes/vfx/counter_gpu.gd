@@ -7,6 +7,7 @@ extends "res://scenes/vfx/counter.gd"
 
 const _Helpers = preload("res://scenes/vfx/gpu_particle_helpers.gd")
 
+
 # 영웅 측 parry 충돌 — brass spark
 func _spawn_parry_flash_burst() -> void:
 	var brass := _Helpers.make_emitter({
@@ -21,6 +22,7 @@ func _spawn_parry_flash_burst() -> void:
 	})
 	brass.position = _caster_pos
 	add_child(brass)
+
 
 # 적 측 반사 데미지 — crimson spark + (major) steel chip
 func _spawn_enemy_hit_burst() -> void:

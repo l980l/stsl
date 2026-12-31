@@ -1,9 +1,15 @@
 extends SceneTree
 var d: RefCounted
-func _initialize() -> void: _run.call_deferred()
+
+
+func _initialize() -> void:
+	_run.call_deferred()
+
+
 func _run() -> void:
 	d = load("res://tools/video/director.gd").new(self)
-	if not d.start(5): return
+	if not d.start(5):
+		return
 	var t := "신화의 규칙"
 	var yi := {"yi_sun_sin": ["디펜드", "스트라이크", "디펜드", "스트라이크", "디펜드", "스트라이크", "디펜드", "스트라이크"]}
 	var na := {"napoleon": ["스트라이크", "디펜드", "스트라이크", "디펜드", "스트라이크", "일기당천", "디펜드", "스트라이크"]}
@@ -19,7 +25,13 @@ func _run() -> void:
 	await d.battle({"yi_sun_sin": [[["디펜드", null]], []]}, t)
 	await d.sig_tip(0, 1.6)
 	await d.read()
-	await d.cut({"musashi": ["이도 입문", "이도 베기", "스트라이크", "디펜드"]}, ["japanese.samurai_ghost", "japanese.oni"], "japanese", 1, 2)
+	await d.cut(
+			{"musashi": ["이도 입문", "이도 베기", "스트라이크", "디펜드"]},
+			["japanese.samurai_ghost", "japanese.oni"],
+			"japanese",
+			1,
+			2
+	)
 	await d.cap("일본 *결계*: 공격 한 번을 통째로 막아요. 약한 공격으로 먼저 깨세요.", t)
 	await d.sig_tip(0)
 	await d.play("이도 입문", 0, 1.8)

@@ -4,20 +4,20 @@
 extends Node
 
 # ── 단계 키·값 매핑 (UI 의 segment 인덱스 ↔ 실제 multiplier) ──
-const VFX_SPEED_KEYS    := ["fastest", "fast", "normal", "slow"]
-const VFX_SPEED_VALUES  := [0.5, 0.75, 1.0, 1.5]
+const VFX_SPEED_KEYS := ["fastest", "fast", "normal", "slow"]
+const VFX_SPEED_VALUES := [0.5, 0.75, 1.0, 1.5]
 const VFX_SPEED_DEFAULT := "normal"  # 보통
 
-const ANIM_SPEED_KEYS    := ["slow", "normal", "fast", "fastest"]
-const ANIM_SPEED_VALUES  := [0.5, 0.7, 1.0, 1.5]  # AnimationPlayer.speed_scale (오름차순)
+const ANIM_SPEED_KEYS := ["slow", "normal", "fast", "fastest"]
+const ANIM_SPEED_VALUES := [0.5, 0.7, 1.0, 1.5]  # AnimationPlayer.speed_scale (오름차순)
 const ANIM_SPEED_DEFAULT := "fast"  # = 1.0 = 현재 상태
 
-const TURN_INTERVAL_KEYS    := ["fastest", "fast", "normal", "slow"]
-const TURN_INTERVAL_VALUES  := [0.5, 1.0, 1.5, 2.0]
+const TURN_INTERVAL_KEYS := ["fastest", "fast", "normal", "slow"]
+const TURN_INTERVAL_VALUES := [0.5, 1.0, 1.5, 2.0]
 const TURN_INTERVAL_DEFAULT := "fast"  # 빠르게 = base turn_interval 0.4 그대로
 
-const PARTICLE_KEYS    := ["minimal", "low", "medium", "high"]
-const PARTICLE_VALUES  := [0.1, 0.25, 0.5, 1.0]
+const PARTICLE_KEYS := ["minimal", "low", "medium", "high"]
+const PARTICLE_VALUES := [0.1, 0.25, 0.5, 1.0]
 const PARTICLE_DEFAULT := "high"  # 상
 
 # 킬캠 — 처치/사망 시 슬로우 + 카메라 줌인 (사용자 옵션, 기본 on)
@@ -27,22 +27,29 @@ const KILL_CAM_DEFAULT := true
 const HERO_ZOOM_DEFAULT := true
 
 # 카메라 줌 속도 (영웅 줌인/줌아웃) — 값이 클수록 빠름. 트윈 시간 = base 0.3s / value
-const CAM_ZOOM_SPEED_KEYS    := ["slow", "normal", "fast"]
-const CAM_ZOOM_SPEED_VALUES  := [0.6, 1.0, 1.7]  # slow=0.5s / normal=0.3s / fast=0.18s
+const CAM_ZOOM_SPEED_KEYS := ["slow", "normal", "fast"]
+const CAM_ZOOM_SPEED_VALUES := [0.6, 1.0, 1.7]  # slow=0.5s / normal=0.3s / fast=0.18s
 const CAM_ZOOM_SPEED_DEFAULT := "normal"
 
 # MSAA 2D — 카드 부채꼴 회전·StyleBox 외곽·둥근 모서리 가장자리 anti-alias.
 # Viewport.MSAA enum: 0=DISABLED, 1=MSAA_2X, 2=MSAA_4X, 3=MSAA_8X
-const MSAA_KEYS    := ["off", "2x", "4x", "8x"]
-const MSAA_VALUES  := [0, 1, 2, 3]
+const MSAA_KEYS := ["off", "2x", "4x", "8x"]
+const MSAA_VALUES := [0, 1, 2, 3]
 const MSAA_DEFAULT := "2x"
 
 # 윈도우 해상도 — resizable=false 라 사용자 임의 resize 안 됨. 설정창에서만 변경.
 # 1080p (viewport 와 동일) = 1:1 sharp. 그 외는 비례 stretch (raster atlas 보간).
 # "fullscreen" = 독점 전체화면 (WINDOW_MODE_EXCLUSIVE_FULLSCREEN) — 진짜 풀스크린.
 # "borderless" = 테두리 없는 전체화면 창 (WINDOW_MODE_FULLSCREEN) — alt-tab 빠름.
-const WINDOW_SIZE_KEYS    := ["720p", "1080p", "1440p", "2160p", "fullscreen", "borderless"]
-const WINDOW_SIZE_VALUES  := [Vector2i(1280, 720), Vector2i(1920, 1080), Vector2i(2560, 1440), Vector2i(3840, 2160), Vector2i.ZERO, Vector2i.ZERO]
+const WINDOW_SIZE_KEYS := ["720p", "1080p", "1440p", "2160p", "fullscreen", "borderless"]
+const WINDOW_SIZE_VALUES := [
+	Vector2i(1280, 720),
+	Vector2i(1920, 1080),
+	Vector2i(2560, 1440),
+	Vector2i(3840, 2160),
+	Vector2i.ZERO,
+	Vector2i.ZERO,
+]
 const WINDOW_SIZE_DEFAULT := "1080p"
 
 const _CONFIG_PATH := "user://game_settings.cfg"
@@ -70,11 +77,13 @@ var window_size_key: String = WINDOW_SIZE_DEFAULT
 @warning_ignore("unused_signal")
 signal hero_zoom_enabled_changed(enabled: bool)
 
+
 func _ready() -> void:
 	load_settings()
 	# 멀티 모니터 환경에서 부팅 시 윈도우 위치가 화면 밖에 걸칠 수 있음
 	# (헤더 잘림 등) → 첫 1회만 현재 모니터 중앙으로 정렬.
 	call_deferred("_center_window_on_boot")
+
 
 func _center_window_on_boot() -> void:
 	if DisplayServer.window_get_mode() != DisplayServer.WINDOW_MODE_WINDOWED:
@@ -91,6 +100,7 @@ func _center_window_on_boot() -> void:
 	var y: int = int(max(y_centered, usable.position.y + header_h))
 	DisplayServer.window_set_position(Vector2i(x, y))
 
+
 # Godot 의 window_set_position 은 client area 기준이라 헤더(타이틀바)는 그 위에 그려짐.
 # decoration 포함 위치와 client 위치의 차이로 헤더 높이를 계산.
 func _get_header_height() -> int:
@@ -98,17 +108,23 @@ func _get_header_height() -> int:
 	var deco_pos := DisplayServer.window_get_position_with_decorations()
 	return max(0, content_pos.y - deco_pos.y)
 
+
 # 현재 모니터에 들어가는 크기만 설정 목록에 보여 준다. fullscreen/borderless 는 항상 들어간다.
 func get_available_window_size_keys() -> Array:
-	return WINDOW_SIZE_KEYS.filter(func(key: String) -> bool: return fit_window_size_key(key) == key)
+	return WINDOW_SIZE_KEYS.filter(
+			func(key: String) -> bool: return fit_window_size_key(key) == key
+	)
+
 
 # 창이 작업 영역(작업 표시줄 제외)에 제목줄까지 들어가지 않으면 테두리 없는 전체 화면으로 바꾼다.
 # 1920×1080 모니터에서 1080p 창을 열면 손패 아래쪽이 화면 밖으로 나간다.
 func fit_window_size_key(key: String) -> String:
 	return window_key_for(key, _usable_size(), maxi(_get_header_height(), MIN_HEADER_H))
 
+
 func _usable_size() -> Vector2i:
 	return DisplayServer.screen_get_usable_rect(DisplayServer.window_get_current_screen()).size
+
 
 static func window_key_for(key: String, usable: Vector2i, header_h: int) -> String:
 	var idx := WINDOW_SIZE_KEYS.find(key)
@@ -116,6 +132,7 @@ static func window_key_for(key: String, usable: Vector2i, header_h: int) -> Stri
 		return key
 	var need: Vector2i = WINDOW_SIZE_VALUES[idx] + Vector2i(0, header_h)
 	return key if need.x <= usable.x and need.y <= usable.y else "borderless"
+
 
 # ── setter (segment 키 받음. multiplier 자동 갱신) ──
 func set_vfx_speed(key: String) -> void:
@@ -125,12 +142,14 @@ func set_vfx_speed(key: String) -> void:
 	vfx_speed_key = key
 	vfx_speed_multiplier = VFX_SPEED_VALUES[idx]
 
+
 func set_anim_speed(key: String) -> void:
 	var idx := ANIM_SPEED_KEYS.find(key)
 	if idx < 0:
 		return
 	anim_speed_key = key
 	anim_speed_multiplier = ANIM_SPEED_VALUES[idx]
+
 
 func set_turn_interval(key: String) -> void:
 	var idx := TURN_INTERVAL_KEYS.find(key)
@@ -139,6 +158,7 @@ func set_turn_interval(key: String) -> void:
 	turn_interval_key = key
 	turn_interval_multiplier = TURN_INTERVAL_VALUES[idx]
 
+
 func set_particle_quality(key: String) -> void:
 	var idx := PARTICLE_KEYS.find(key)
 	if idx < 0:
@@ -146,12 +166,15 @@ func set_particle_quality(key: String) -> void:
 	particle_key = key
 	particle_quality = idx
 
+
 func set_kill_cam_enabled(enabled: bool) -> void:
 	kill_cam_enabled = enabled
+
 
 func set_hero_zoom_enabled(enabled: bool) -> void:
 	hero_zoom_enabled = enabled
 	hero_zoom_enabled_changed.emit(enabled)
+
 
 func set_cam_zoom_speed(key: String) -> void:
 	var idx := CAM_ZOOM_SPEED_KEYS.find(key)
@@ -160,14 +183,17 @@ func set_cam_zoom_speed(key: String) -> void:
 	cam_zoom_speed_key = key
 	cam_zoom_speed_multiplier = CAM_ZOOM_SPEED_VALUES[idx]
 
+
 # 카드(card_scene_v2) 는 native size 가 옛 카드 기준의 1.4 배 (font raster atlas 가 render size 와 일치 → sharp).
 # 외부 spawn 사이트가 v1 기준 scale 을 적용해도 effective size 가 동일하도록 1/1.4 보정 multiplier 제공.
 # pivot_offset 도 같은 값으로 곱해야 함 (multiplier 의 역수 — pivot 은 native 좌표라 v2 가 이미 1.4 배).
 func get_card_native_scale() -> float:
 	return 1.0 / 1.4
 
+
 func get_card_native_pivot_mul() -> float:
 	return 1.4
+
 
 # v2 native 1.4 배 + pivot/scale multiplier 적용 시 카드 visual offset 어긋남 (우측 하단 이동) 보정.
 # 기존 spawn 코드가 v1 기준 (pivot × (1 - outer_scale)) 의 visual offset 을 가정하고 position 계산.
@@ -181,17 +207,22 @@ func get_card_visual_offset(base_pivot: Vector2, outer_scale: float) -> Vector2:
 	var new_visual := new_pivot * (1.0 - new_scale)
 	return old_visual - new_visual
 
+
 # 카드 노드의 transform (position/pivot/scale) 일괄 적용 — multiplier + visual_offset 자동 처리.
 # 사용: GameSettings.apply_card_transform(node, base_pos, Vector2(70, 200), 0.975)
-func apply_card_transform(node: Control, base_pos: Vector2, base_pivot: Vector2, outer_scale: float) -> void:
+func apply_card_transform(
+		node: Control, base_pos: Vector2, base_pivot: Vector2, outer_scale: float
+) -> void:
 	node.position = base_pos + get_card_visual_offset(base_pivot, outer_scale)
 	node.pivot_offset = base_pivot * get_card_native_pivot_mul()
 	node.scale = Vector2(outer_scale, outer_scale) * get_card_native_scale()
+
 
 # Hover/Reset tween 의 target scale — multiplier 자동 적용.
 # 사용: tw.tween_property(node, "scale", GameSettings.get_card_scale(1.5), 0.22)
 func get_card_scale(outer_scale: float) -> Vector2:
 	return Vector2(outer_scale, outer_scale) * get_card_native_scale()
+
 
 func set_msaa(key: String) -> void:
 	var idx := MSAA_KEYS.find(key)
@@ -202,6 +233,7 @@ func set_msaa(key: String) -> void:
 	var tree := Engine.get_main_loop() as SceneTree
 	if tree != null and tree.root != null:
 		tree.root.msaa_2d = MSAA_VALUES[idx]
+
 
 func set_window_size(key: String) -> void:
 	var idx := WINDOW_SIZE_KEYS.find(key)
@@ -228,21 +260,30 @@ func set_window_size(key: String) -> void:
 	var pos := DisplayServer.window_get_position()
 	pos.x = clamp(pos.x, usable.position.x, usable.position.x + max(0, usable.size.x - new_size.x))
 	# y 최소값에 헤더 마진을 더해 client area 가 헤더만큼 아래로 — 헤더가 usable 안에 들어옴
-	pos.y = clamp(pos.y, usable.position.y + header_h, usable.position.y + max(header_h, usable.size.y - new_size.y))
+	pos.y = clamp(
+			pos.y,
+			usable.position.y + header_h,
+			usable.position.y + max(header_h, usable.size.y - new_size.y)
+	)
 	DisplayServer.window_set_position(pos)
+
 
 # ── 적용된 값 조회 (battle_manager 등이 사용) ──
 func get_vfx_delay(base: float) -> float:
 	return base * vfx_speed_multiplier
 
+
 func get_turn_interval(base: float) -> float:
 	return base * turn_interval_multiplier
+
 
 func get_anim_scale() -> float:
 	return anim_speed_multiplier
 
+
 func particle_count_scale() -> float:
 	return PARTICLE_VALUES[particle_quality]
+
 
 # ── save / load (ConfigFile) ──
 func save_settings() -> void:
@@ -257,6 +298,7 @@ func save_settings() -> void:
 	cfg.set_value("graphics", "msaa", msaa_key)
 	cfg.set_value("graphics", "window_size", window_size_key)
 	cfg.save(_CONFIG_PATH)
+
 
 func load_settings() -> void:
 	var cfg := ConfigFile.new()
@@ -276,10 +318,16 @@ func load_settings() -> void:
 	set_vfx_speed(cfg.get_value("gameplay", "vfx_speed", VFX_SPEED_DEFAULT))
 	set_anim_speed(cfg.get_value("gameplay", "anim_speed", ANIM_SPEED_DEFAULT))
 	# 옛 키 "monster_interval" 하위 호환 — 없으면 default
-	var ti_key: String = cfg.get_value("gameplay", "turn_interval", cfg.get_value("gameplay", "monster_interval", TURN_INTERVAL_DEFAULT))
+	var ti_key: String = cfg.get_value(
+			"gameplay",
+			"turn_interval",
+			cfg.get_value("gameplay", "monster_interval", TURN_INTERVAL_DEFAULT)
+	)
 	set_turn_interval(ti_key)
 	set_kill_cam_enabled(cfg.get_value("gameplay", "kill_cam_enabled", KILL_CAM_DEFAULT))
 	set_hero_zoom_enabled(cfg.get_value("gameplay", "hero_zoom_enabled", HERO_ZOOM_DEFAULT))
 	set_cam_zoom_speed(cfg.get_value("gameplay", "cam_zoom_speed", CAM_ZOOM_SPEED_DEFAULT))
 	set_msaa(cfg.get_value("graphics", "msaa", MSAA_DEFAULT))
-	set_window_size(fit_window_size_key(cfg.get_value("graphics", "window_size", WINDOW_SIZE_DEFAULT)))
+	set_window_size(
+			fit_window_size_key(cfg.get_value("graphics", "window_size", WINDOW_SIZE_DEFAULT))
+	)

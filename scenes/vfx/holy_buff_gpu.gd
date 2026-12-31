@@ -12,33 +12,21 @@ const _Helpers = preload("res://scenes/vfx/gpu_particle_helpers.gd")
 
 var _particle_scale_override: float = -1.0
 
-func _pcount(n: int) -> int:
-	if _particle_scale_override > 0.0:
-		return maxi(1, int(round(n * _particle_scale_override)))
-	var gs := get_node_or_null("/root/GameSettings")
-	return n if gs == null else maxi(1, int(round(n * gs.particle_count_scale())))
-
-func _scale() -> float:
-	if _particle_scale_override > 0.0:
-		return _particle_scale_override
-	var gs := get_node_or_null("/root/GameSettings")
-	return 1.0 if gs == null else gs.particle_count_scale()
-
-const COL_HOT     := Color(1.0, 0.965, 0.776)
-const COL_MID     := Color(1.0, 0.831, 0.439)
-const COL_DEEP    := Color(0.8, 0.541, 0.102)
+const COL_HOT := Color(1.0, 0.965, 0.776)
+const COL_MID := Color(1.0, 0.831, 0.439)
+const COL_DEEP := Color(0.8, 0.541, 0.102)
 const COL_FEATHER := Color(1.0, 0.902, 0.627)
 
 const ORB_CHARGE_START := 0.10
-const ORB_CHARGE_FULL  := 0.45
-const ORB_OFFSET_Y     := -90.0
-const CHARGE_TIME      := 0.3
-const IMPACT_DELAY     := CHARGE_TIME
-const BUFF_TIME        := 1.5
-const RING_SQUASH      := 0.34
-const PILLAR_HEIGHT    := 240.0
-const PILLAR_WIDTH     := 90.0
-const RING_RADIUS      := 110.0
+const ORB_CHARGE_FULL := 0.45
+const ORB_OFFSET_Y := -90.0
+const CHARGE_TIME := 0.3
+const IMPACT_DELAY := CHARGE_TIME
+const BUFF_TIME := 1.5
+const RING_SQUASH := 0.34
+const PILLAR_HEIGHT := 240.0
+const PILLAR_WIDTH := 90.0
+const RING_RADIUS := 110.0
 
 signal screen_effect
 
@@ -46,17 +34,10 @@ var _target := Vector2.ZERO
 var _ground_pos := Vector2.ZERO
 var _has_ground: bool = false
 
-func set_ground_anchor(pos: Vector2) -> void:
-	_ground_pos = pos
-	_has_ground = true
-	if _ground_layer != null:
-		_ground_layer.z_as_relative = false
-		_ground_layer.z_index = int(pos.y) - 1
-
 # CPU 폴리곤 레이어
 var _charge_orb: Sprite2D
-var _ground_layer: Node2D   # 룬링 (가산, 맨 아래)
-var _glow_layer: Node2D     # 빛기둥 (가산)
+var _ground_layer: Node2D  # 룬링 (가산, 맨 아래)
+var _glow_layer: Node2D  # 빛기둥 (가산)
 var _ring_age := -1.0
 var _pillar_age := -1.0
 var _ring_spin := 0.0
@@ -67,10 +48,35 @@ var _feather_rising: GPUParticles2D
 var _mote_burst: GPUParticles2D
 var _mote_rising: GPUParticles2D
 
+
+func _pcount(n: int) -> int:
+	if _particle_scale_override > 0.0:
+		return maxi(1, int(round(n * _particle_scale_override)))
+	var gs := get_node_or_null("/root/GameSettings")
+	return n if gs == null else maxi(1, int(round(n * gs.particle_count_scale())))
+
+
+func _scale() -> float:
+	if _particle_scale_override > 0.0:
+		return _particle_scale_override
+	var gs := get_node_or_null("/root/GameSettings")
+	return 1.0 if gs == null else gs.particle_count_scale()
+
+
+func set_ground_anchor(pos: Vector2) -> void:
+	_ground_pos = pos
+	_has_ground = true
+	if _ground_layer != null:
+		_ground_layer.z_as_relative = false
+		_ground_layer.z_index = int(pos.y) - 1
+
+
 static func _make_orb_tex(c_core: Color, c_mid: Color, c_edge: Color) -> GradientTexture2D:
 	var grad := Gradient.new()
 	grad.offsets = PackedFloat32Array([0.0, 0.42, 0.72, 1.0])
-	grad.colors = PackedColorArray([c_core, c_mid, c_edge, Color(c_edge.r, c_edge.g, c_edge.b, 0.0)])
+	grad.colors = PackedColorArray(
+			[c_core, c_mid, c_edge, Color(c_edge.r, c_edge.g, c_edge.b, 0.0)]
+	)
 	var tex := GradientTexture2D.new()
 	tex.gradient = grad
 	tex.fill = GradientTexture2D.FILL_RADIAL
@@ -79,6 +85,7 @@ static func _make_orb_tex(c_core: Color, c_mid: Color, c_edge: Color) -> Gradien
 	tex.width = 256
 	tex.height = 256
 	return tex
+
 
 func _ready() -> void:
 	set_process(false)
@@ -100,15 +107,19 @@ func _ready() -> void:
 	add_child(_glow_layer)
 	# 6~7. mote emitter 자리 — _spawn_burst 에서 add (빛기둥 위)
 
+
 func play(_caster_pos: Vector2, target_pos: Vector2) -> void:
 	_target = target_pos
 	_charge_orb.position = target_pos + Vector2(0.0, ORB_OFFSET_Y)
 	_run()
 
+
 func _run() -> void:
 	var tw := create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	tw.tween_property(_charge_orb, "modulate:a", 1.0, 0.18)
-	tw.parallel().tween_property(_charge_orb, "scale", Vector2(ORB_CHARGE_FULL, ORB_CHARGE_FULL), CHARGE_TIME)
+	tw.parallel().tween_property(
+			_charge_orb, "scale", Vector2(ORB_CHARGE_FULL, ORB_CHARGE_FULL), CHARGE_TIME
+	)
 	set_process(true)
 	await get_tree().create_timer(CHARGE_TIME).timeout
 	if not is_inside_tree():
@@ -127,9 +138,11 @@ func _run() -> void:
 	if is_inside_tree():
 		queue_free()
 
+
 func _foot_spawn_pos() -> Vector2:
 	# 별가루/깃털 spawn 기준 — 발바닥 (set_ground_anchor 로 주입). fallback target + 30.
 	return _ground_pos if _has_ground else _target + Vector2(0.0, 30.0)
+
 
 func _spawn_burst() -> void:
 	var ctr := _foot_spawn_pos()
@@ -168,13 +181,14 @@ func _spawn_burst() -> void:
 		"size_base": 4.0,  # sparkle 코어 반경
 		"texture": _Helpers.sparkle_tex(),
 		"color_ramp": _Helpers.make_color_ramp(
-			Color(1.0, 245.0/255.0, 215.0/255.0),   # k=0
-			Color(1.0, 240.0/255.0, 220.0/255.0),   # k=0.5
-			Color(1.0, 235.0/255.0, 225.0/255.0),   # k=1
+			Color(1.0, 245.0/255.0, 215.0/255.0),  # k=0
+			Color(1.0, 240.0/255.0, 220.0/255.0),  # k=0.5
+			Color(1.0, 235.0/255.0, 225.0/255.0),  # k=1
 			1.0, 0.5, 0.0),  # alpha linear (1-k)
 	})
 	_mote_burst.position = ctr
 	add_child(_mote_burst)  # 마지막 = 빛기둥 위
+
 
 func _spawn_rising() -> void:
 	var ctr := _foot_spawn_pos()
@@ -224,6 +238,7 @@ func _spawn_rising() -> void:
 	_mote_rising.position = ctr
 	add_child(_mote_rising)  # 마지막 = 위
 
+
 func _process(delta: float) -> void:
 	if _ring_age >= 0.0:
 		_ring_age += delta
@@ -234,11 +249,13 @@ func _process(delta: float) -> void:
 	if _ground_layer:
 		_ground_layer.queue_redraw()
 
+
 # ── CPU 폴리곤 — 빛기둥 ──
 func _draw_glow_pass(canvas: CanvasItem) -> void:
 	if _pillar_age < 0.0:
 		return
 	_draw_pillar(canvas)
+
 
 func _draw_pillar(canvas: CanvasItem) -> void:
 	var grow: float = clampf(_pillar_age / 0.55, 0.0, 1.0)
@@ -265,6 +282,7 @@ func _draw_pillar(canvas: CanvasItem) -> void:
 		Vector2(_target.x + w_top * 0.5, top_y),
 		Vector2(_target.x - w_top * 0.5, top_y),
 	]), Color(COL_HOT, 0.5 * alpha))
+
 
 # ── CPU 폴리곤 — 룬링 ──
 func _draw_ring(canvas: CanvasItem) -> void:
@@ -305,9 +323,11 @@ func _draw_ring(canvas: CanvasItem) -> void:
 		tri.append(tri[0])
 		canvas.draw_polyline(tri, Color(COL_MID, a * 0.8), 1.5)
 
+
 func _draw_ground_pass(canvas: CanvasItem) -> void:
 	if _ring_age >= 0.0:
 		_draw_ring(canvas)
+
 
 class _DrawLayer:
 	extends Node2D
@@ -319,6 +339,7 @@ class _DrawLayer:
 		material = m
 	func _draw() -> void:
 		_fx._draw_glow_pass(self)
+
 
 class _GroundLayer:
 	extends Node2D

@@ -13,6 +13,7 @@ var _env: Dictionary = {}
 var _timer: Timer = null
 var _active: int = 0
 
+
 func setup(env: Dictionary) -> void:
 	_env = env
 	if _timer == null:
@@ -22,11 +23,13 @@ func setup(env: Dictionary) -> void:
 		add_child(_timer)
 	_schedule_next()
 
+
 func _schedule_next() -> void:
 	if _timer == null:
 		return
 	_timer.wait_time = randf_range(5.0, 15.0)
 	_timer.start()
+
 
 func _on_tick() -> void:
 	# 환경에 따라 새/별똥별 비율
@@ -38,6 +41,7 @@ func _on_tick() -> void:
 	elif _active < 3:
 		_spawn_bird()
 	_schedule_next()
+
 
 func _spawn_bird() -> void:
 	var spr := Sprite2D.new()
@@ -75,6 +79,7 @@ func _spawn_bird() -> void:
 		spr.queue_free()
 		_active = max(0, _active - 1))
 
+
 func _spawn_shooting_star() -> void:
 	# 우수수 — 3~6개 별이 같은 각도/속도/길이로 시간차 출현. 다발 전체는 매번 랜덤.
 	var count: int = randi_range(3, 6)
@@ -87,6 +92,7 @@ func _spawn_shooting_star() -> void:
 		var tw_delay := create_tween()
 		tw_delay.tween_interval(delay)
 		tw_delay.tween_callback(func() -> void: _spawn_single_meteor(ang, length, duration, width))
+
 
 func _spawn_single_meteor(ang: float, length: float, duration: float, width: float) -> void:
 	var line := Line2D.new()

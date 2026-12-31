@@ -9,11 +9,54 @@ extends Node2D
 
 var _particle_scale_override: float = -1.0
 
+const COL_HOT := Color(1.0, 1.0, 1.0)
+const COL_BRASS := Color(0.956, 0.862, 0.627)  # #f4dca0
+const COL_BRASS_D := Color(0.721, 0.564, 0.164)  # #b8902a
+const COL_FIRE := Color(1.0, 0.478, 0.227)  # #ff7a3a
+const COL_FIRE_D := Color(0.752, 0.156, 0.184)  # #c0282f
+const COL_BLOOD := Color(0.419, 0.078, 0.094)  # #6b1418
+const COL_BURGUNDY := Color(0.560, 0.094, 0.125)  # #8f1820 슬레이트 텍스트 (살짝 밝은 버건디)
+const COL_DEBRIS := Color(0.290, 0.164, 0.078)  # 어두운 돌
+const COL_CHAR := Color(0.101, 0.054, 0.031)  # 검탄
+
+# 필기체 이탤릭 — slate 텍스트용
+const _SLATE_FONT := preload("res://assets/fonts/IMFellEnglish-Italic.ttf")
+
+const CRACK_DELAY := 0.0  # 균열 그리기 시작
+const INHALE_DELAY := 0.55  # 흰 빛 모임
+const IMPACT_DELAY := 1.1  # BIG EXPLOSION (screen_effect emit)
+const SHOCK_TIME := 1.4  # shock ring 확장 시간
+const PILLAR_TIME := 1.2  # 화염 기둥
+const CROWN_DELAY := 2.0  # 왕관 등장
+const CROWN_FALL := 1.0  # 왕관 추락
+const SLATE_DELAY := 2.4  # slate 텍스트
+const HOLD_TIME := 2.0  # IMPACT 이후 hold (warning: 전체 = IMPACT + HOLD + FADE)
+const FADE_TIME := 1.0
+const BOSS_W := 200.0
+const BOSS_H := 280.0
+const PSPEED := 60.0
+
+signal screen_effect
+
+var _target := Vector2.ZERO
+var _ground_pos := Vector2.ZERO
+var _has_ground: bool = false
+
+var _age := -1.0
+var _impact_emitted := false
+var _particles: Array = []
+var _ground_layer: Node2D  # 가산 — wash, shock, pillar
+var _glow_layer: Node2D  # 가산 — cracks, core blast, embers, flash
+var _solid_layer: Node2D  # normal — debris (돌 조각), 왕관
+var _text_layer: Node2D  # normal — Fallen 텍스트 (모든 파티클 위)
+
+
 func _pcount(n: int) -> int:
 	if _particle_scale_override > 0.0:
 		return maxi(1, int(round(n * _particle_scale_override)))
 	var gs := get_node_or_null("/root/GameSettings")
 	return n if gs == null else maxi(1, int(round(n * gs.particle_count_scale())))
+
 
 func _scale() -> float:
 	if _particle_scale_override > 0.0:
@@ -22,57 +65,19 @@ func _scale() -> float:
 	return 1.0 if gs == null else gs.particle_count_scale()
 
 
-const COL_HOT       := Color(1.0, 1.0, 1.0)
-const COL_BRASS     := Color(0.956, 0.862, 0.627)   # #f4dca0
-const COL_BRASS_D   := Color(0.721, 0.564, 0.164)   # #b8902a
-const COL_FIRE      := Color(1.0, 0.478, 0.227)     # #ff7a3a
-const COL_FIRE_D    := Color(0.752, 0.156, 0.184)   # #c0282f
-const COL_BLOOD     := Color(0.419, 0.078, 0.094)   # #6b1418
-const COL_BURGUNDY  := Color(0.560, 0.094, 0.125)   # #8f1820 슬레이트 텍스트 (살짝 밝은 버건디)
-const COL_DEBRIS    := Color(0.290, 0.164, 0.078)   # 어두운 돌
-const COL_CHAR      := Color(0.101, 0.054, 0.031)   # 검탄
-
-# 필기체 이탤릭 — slate 텍스트용
-const _SLATE_FONT := preload("res://assets/fonts/IMFellEnglish-Italic.ttf")
-
-const CRACK_DELAY   := 0.0          # 균열 그리기 시작
-const INHALE_DELAY  := 0.55         # 흰 빛 모임
-const IMPACT_DELAY  := 1.1          # BIG EXPLOSION (screen_effect emit)
-const SHOCK_TIME    := 1.4          # shock ring 확장 시간
-const PILLAR_TIME   := 1.2          # 화염 기둥
-const CROWN_DELAY   := 2.0          # 왕관 등장
-const CROWN_FALL    := 1.0          # 왕관 추락
-const SLATE_DELAY   := 2.4          # slate 텍스트
-const HOLD_TIME     := 2.0          # IMPACT 이후 hold (warning: 전체 = IMPACT + HOLD + FADE)
-const FADE_TIME     := 1.0
-const BOSS_W        := 200.0
-const BOSS_H        := 280.0
-const PSPEED        := 60.0
-
-signal screen_effect
-
-var _target := Vector2.ZERO
-var _ground_pos := Vector2.ZERO
-var _has_ground: bool = false
-
 func set_ground_anchor(pos: Vector2) -> void:
 	_ground_pos = pos
 	_has_ground = true
 
+
 func _foot_pos() -> Vector2:
 	return _ground_pos if _has_ground else _target + Vector2(0.0, BOSS_H * 0.5)
+
 
 # explosion 중심 (보스 몸 중앙)
 func _blast_pos() -> Vector2:
 	return _target
 
-var _age := -1.0
-var _impact_emitted := false
-var _particles: Array = []
-var _ground_layer: Node2D  # 가산 — wash, shock, pillar
-var _glow_layer: Node2D    # 가산 — cracks, core blast, embers, flash
-var _solid_layer: Node2D   # normal — debris (돌 조각), 왕관
-var _text_layer: Node2D    # normal — Fallen 텍스트 (모든 파티클 위)
 
 func _ready() -> void:
 	set_process(false)
@@ -93,6 +98,7 @@ func _ready() -> void:
 	add_child(_text_layer)
 	_text_layer.set_meta("pass", "text")
 
+
 func play(_caster_pos: Vector2, target_pos: Vector2) -> void:
 	_target = target_pos
 	_age = 0.0
@@ -100,6 +106,7 @@ func play(_caster_pos: Vector2, target_pos: Vector2) -> void:
 	await get_tree().create_timer(IMPACT_DELAY + HOLD_TIME + FADE_TIME + 0.5).timeout
 	if is_inside_tree():
 		queue_free()
+
 
 # 폭발 시점 — debris 사방 분출
 func _spawn_debris_burst() -> void:
@@ -119,6 +126,7 @@ func _spawn_debris_burst() -> void:
 			"grav": 0.06,
 		})
 
+
 # 폭발 시점부터 — embers 지속 spawn
 func _spawn_ember() -> void:
 	var ctr: Vector2 = _blast_pos()
@@ -134,6 +142,7 @@ func _spawn_ember() -> void:
 		"size": 1.8 + randf() * 2.0,
 		"kind": "ember",
 	})
+
 
 func _process(delta: float) -> void:
 	_age += delta
@@ -163,12 +172,14 @@ func _process(delta: float) -> void:
 	_glow_layer.queue_redraw()
 	_text_layer.queue_redraw()
 
+
 func _global_alpha() -> float:
 	var end_phase: float = IMPACT_DELAY + HOLD_TIME
 	if _age < end_phase:
 		return clampf(_age / 0.2, 0.0, 1.0)
 	var t: float = (_age - end_phase) / FADE_TIME
 	return clampf(1.0 - t, 0.0, 1.0)
+
 
 # ── ground (가산) — shock rings + pillar + inhale wash ──
 func _draw_ground_pass(canvas: CanvasItem) -> void:
@@ -179,6 +190,7 @@ func _draw_ground_pass(canvas: CanvasItem) -> void:
 	if _impact_emitted:
 		_draw_shock_rings(canvas, ga)
 		_draw_pillar(canvas, ga)
+
 
 # 폭발 직전 흰 빛 모임 — 보스 위치 중심 큰 옅은 동심원
 func _draw_inhale(canvas: CanvasItem, ga: float) -> void:
@@ -195,6 +207,7 @@ func _draw_inhale(canvas: CanvasItem, ga: float) -> void:
 		var li: float = float(i) / float(layers - 1)
 		var rad: float = lerpf(360.0, 80.0, t) * (1.0 - li * 0.5)
 		canvas.draw_circle(ctr, rad, Color(COL_BRASS.r, COL_BRASS.g, COL_BRASS.b, alpha * 0.15))
+
 
 # 3 shock ring — staggered 0.15s 간격
 func _draw_shock_rings(canvas: CanvasItem, ga: float) -> void:
@@ -215,6 +228,7 @@ func _draw_shock_rings(canvas: CanvasItem, ga: float) -> void:
 		var rad: float = 60.0 * sc
 		var thick: float = lerpf(4.0, 0.8, t)
 		canvas.draw_arc(ctr, rad, 0.0, TAU, 48, Color(ring_cols[ri], alpha), thick, true)
+
 
 # 위로 솟구치는 화염 기둥
 func _draw_pillar(canvas: CanvasItem, ga: float) -> void:
@@ -253,6 +267,7 @@ func _draw_pillar(canvas: CanvasItem, ga: float) -> void:
 		Vector2(ctr.x + w_top * 0.15, top_y), Vector2(ctr.x - w_top * 0.15, top_y),
 	]), Color(COL_HOT.r, COL_HOT.g, COL_HOT.b, alpha * 0.85))
 
+
 # ── solid (normal) — debris (돌 조각) + 왕관 ──
 func _draw_solid_pass(canvas: CanvasItem) -> void:
 	var ga: float = _global_alpha()
@@ -277,6 +292,7 @@ func _draw_solid_pass(canvas: CanvasItem) -> void:
 		canvas.draw_colored_polygon(pts, Color(COL_DEBRIS.r, COL_DEBRIS.g, COL_DEBRIS.b, a))
 	_draw_crown(canvas, ga)
 
+
 # 왕관 SVG → polygon (5 첨탑 — HTML 의 crown svg 단순화)
 func _draw_crown(canvas: CanvasItem, ga: float) -> void:
 	if _age < CROWN_DELAY:
@@ -284,7 +300,7 @@ func _draw_crown(canvas: CanvasItem, ga: float) -> void:
 	var post: float = _age - CROWN_DELAY
 	var t: float = clampf(post / CROWN_FALL, 0.0, 1.0)
 	# 떨어짐 — 위에서 시작 → 바닥 (foot.y)
-	var ease_t: float = t * t   # easeIn (가속 떨어짐)
+	var ease_t: float = t * t  # easeIn (가속 떨어짐)
 	var ctr: Vector2 = _blast_pos()
 	var start_y: float = ctr.y - 200.0
 	var end_y: float = _foot_pos().y - 10.0
@@ -304,15 +320,15 @@ func _draw_crown(canvas: CanvasItem, ga: float) -> void:
 	var w := 80.0
 	var h := 32.0
 	var local_pts := [
-		Vector2(-w * 0.5,         h * 0.5),   # 좌하
-		Vector2(-w * 0.5 + 5.0,  -h * 0.25),  # 좌측 첨탑 베이스
-		Vector2(-w * 0.3,         h * 0.0),   # 좌측 첨탑 사이 골
-		Vector2(-w * 0.15,       -h * 0.5),   # 중앙 좌측 첨탑
-		Vector2( 0.0,             h * 0.0),   # 중심 골
-		Vector2( w * 0.15,       -h * 0.5),   # 중앙 우측 첨탑
-		Vector2( w * 0.3,         h * 0.0),   # 우측 골
-		Vector2( w * 0.5 - 5.0,  -h * 0.25),  # 우측 첨탑 베이스
-		Vector2( w * 0.5,         h * 0.5),   # 우하
+		Vector2(-w * 0.5, h * 0.5),  # 좌하
+		Vector2(-w * 0.5 + 5.0, -h * 0.25),  # 좌측 첨탑 베이스
+		Vector2(-w * 0.3, h * 0.0),  # 좌측 첨탑 사이 골
+		Vector2(-w * 0.15, -h * 0.5),  # 중앙 좌측 첨탑
+		Vector2( 0.0, h * 0.0),  # 중심 골
+		Vector2( w * 0.15, -h * 0.5),  # 중앙 우측 첨탑
+		Vector2( w * 0.3, h * 0.0),  # 우측 골
+		Vector2( w * 0.5 - 5.0, -h * 0.25),  # 우측 첨탑 베이스
+		Vector2( w * 0.5, h * 0.5),  # 우하
 	]
 	var pts := PackedVector2Array()
 	for lp in local_pts:
@@ -323,12 +339,14 @@ func _draw_crown(canvas: CanvasItem, ga: float) -> void:
 	canvas.draw_colored_polygon(pts, Color(COL_BRASS.r, COL_BRASS.g, COL_BRASS.b, alpha * 0.85))
 	canvas.draw_polyline(pts, Color(COL_BRASS_D.r, COL_BRASS_D.g, COL_BRASS_D.b, alpha), 2.0, true)
 
+
 # ── text (normal, 가장 앞) — Fallen 슬레이트 ──
 func _draw_text_pass(canvas: CanvasItem) -> void:
 	var ga: float = _global_alpha()
 	if ga <= 0.0:
 		return
 	_draw_slate(canvas, ga)
+
 
 # ── glow (가산) — cracks + core blast + embers + slate ──
 func _draw_glow_pass(canvas: CanvasItem) -> void:
@@ -344,8 +362,11 @@ func _draw_glow_pass(canvas: CanvasItem) -> void:
 		var k: float = p["life"] / p["max_life"]
 		var a: float = (1.0 - k) * ga
 		var pr: float = p["size"]
-		canvas.draw_circle(p["pos"], pr * 1.8, Color(COL_BRASS.r, COL_BRASS.g, COL_BRASS.b, a * 0.45))
+		canvas.draw_circle(
+				p["pos"], pr * 1.8, Color(COL_BRASS.r, COL_BRASS.g, COL_BRASS.b, a * 0.45)
+		)
 		canvas.draw_circle(p["pos"], pr, Color(COL_BRASS.r, COL_BRASS.g, COL_BRASS.b, a))
+
 
 # 균열 — 보스 영역에 5 zigzag 빛나는 선 (위에서 아래로 그려짐)
 @warning_ignore("shadowed_variable_base_class")
@@ -364,11 +385,23 @@ func _draw_cracks(canvas: CanvasItem, ga: float) -> void:
 	var ctr: Vector2 = _target
 	# 5 zigzag — 중심에서 4 방향
 	var cracks := [
-		{"col": COL_BRASS, "pts": [Vector2(0, -60), Vector2(-10, -10), Vector2(10, 10), Vector2(-20, 50), Vector2(0, 100)]},
-		{"col": COL_FIRE,  "pts": [Vector2(0, -60), Vector2(30, -30), Vector2(20, 20), Vector2(50, 60)]},
+		{
+			"col": COL_BRASS,
+			"pts": [
+				Vector2(0, -60),
+				Vector2(-10, -10),
+				Vector2(10, 10),
+				Vector2(-20, 50),
+				Vector2(0, 100),
+			],
+		},
+		{
+			"col": COL_FIRE,
+			"pts": [Vector2(0, -60), Vector2(30, -30), Vector2(20, 20), Vector2(50, 60)],
+		},
 		{"col": COL_BRASS, "pts": [Vector2(0, -60), Vector2(-30, -20), Vector2(-50, 30)]},
-		{"col": COL_HOT,   "pts": [Vector2(0, 20), Vector2(40, 100)]},
-		{"col": COL_HOT,   "pts": [Vector2(0, 20), Vector2(-40, 110)]},
+		{"col": COL_HOT, "pts": [Vector2(0, 20), Vector2(40, 100)]},
+		{"col": COL_HOT, "pts": [Vector2(0, 20), Vector2(-40, 110)]},
 	]
 	for i in range(cracks.size()):
 		var crack_t: float = clampf((_age - float(i) * 0.1) / 0.4, 0.0, 1.0)
@@ -386,6 +419,7 @@ func _draw_cracks(canvas: CanvasItem, ga: float) -> void:
 		canvas.draw_polyline(pts, Color(col.r, col.g, col.b, alpha), 2.5, true)
 		# 흰 코어 (얇음)
 		canvas.draw_polyline(pts, Color(COL_HOT.r, COL_HOT.g, COL_HOT.b, alpha * 0.6), 1.0, true)
+
 
 # 폭발 코어 — 큰 흰 → 황금 동심원 (시간에 따라 확장)
 func _draw_core_blast(canvas: CanvasItem, ga: float) -> void:
@@ -416,6 +450,7 @@ func _draw_core_blast(canvas: CanvasItem, ga: float) -> void:
 			c = Color(COL_FIRE.r, COL_FIRE.g, COL_FIRE.b, a)
 		canvas.draw_circle(ctr, r, c)
 
+
 # slate 텍스트 — 화면 중앙 "BOSS DEFEATED"
 func _draw_slate(canvas: CanvasItem, ga: float) -> void:
 	if _age < SLATE_DELAY:
@@ -435,6 +470,7 @@ func _draw_slate(canvas: CanvasItem, ga: float) -> void:
 		HORIZONTAL_ALIGNMENT_CENTER, 480.0, main_size,
 		Color(COL_BURGUNDY.r, COL_BURGUNDY.g, COL_BURGUNDY.b, alpha))
 
+
 # ── 블렌드 분리 레이어 ──
 class _DrawLayer:
 	extends Node2D
@@ -449,7 +485,11 @@ class _DrawLayer:
 
 	func _draw() -> void:
 		match get_meta("pass", "glow"):
-			"ground": _fx._draw_ground_pass(self)
-			"solid":  _fx._draw_solid_pass(self)
-			"text":   _fx._draw_text_pass(self)
-			_:        _fx._draw_glow_pass(self)
+			"ground":
+				_fx._draw_ground_pass(self)
+			"solid":
+				_fx._draw_solid_pass(self)
+			"text":
+				_fx._draw_text_pass(self)
+			_:
+				_fx._draw_glow_pass(self)

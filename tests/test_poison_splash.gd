@@ -8,12 +8,14 @@ const PoisonSplash = preload("res://scenes/vfx/poison_splash.gd")
 var passed: int = 0
 var failed: int = 0
 
+
 func run_all() -> Dictionary:
 	test_flask_point_count()
 	test_flask_top_corners()
 	test_proj_endpoints()
 	test_proj_arc_apex()
 	return {"passed": passed, "failed": failed}
+
 
 func _assert(cond: bool, msg: String) -> void:
 	if cond:
@@ -23,11 +25,13 @@ func _assert(cond: bool, msg: String) -> void:
 		failed += 1
 		print("  FAIL: " + msg)
 
+
 func test_flask_point_count() -> void:
 	print("[TestPoisonSplash] test_flask_point_count")
 	# 직선 3점 + 베지어 2개 × 6샘플 = 15점
 	var f: PackedVector2Array = PoisonSplash.flask_shape()
 	_assert(f.size() == 15, "플라스크 윤곽 15점 (실제: %d)" % f.size())
+
 
 func test_flask_top_corners() -> void:
 	print("[TestPoisonSplash] test_flask_top_corners")
@@ -36,12 +40,14 @@ func test_flask_top_corners() -> void:
 	_assert(f[0].is_equal_approx(Vector2(-5, -10)), "첫 점 = 병목 좌측 (-5,-10)")
 	_assert(f[1].is_equal_approx(Vector2(5, -10)), "둘째 점 = 병목 우측 (5,-10)")
 
+
 func test_proj_endpoints() -> void:
 	print("[TestPoisonSplash] test_proj_endpoints")
 	var a := Vector2(120, 480)
 	var b := Vector2(880, 480)
 	_assert(PoisonSplash.proj_pos(a, b, 0.0, 100.0).is_equal_approx(a), "t=0 → 시전자 좌표")
 	_assert(PoisonSplash.proj_pos(a, b, 1.0, 100.0).is_equal_approx(b), "t=1 → 타겟 좌표")
+
 
 func test_proj_arc_apex() -> void:
 	print("[TestPoisonSplash] test_proj_arc_apex")

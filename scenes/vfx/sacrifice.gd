@@ -9,40 +9,27 @@ extends Node2D
 # 파티클 갯수 — GameSettings.particle_count_scale 적용
 var _particle_scale_override: float = -1.0
 
-func _pcount(n: int) -> int:
-	if _particle_scale_override > 0.0:
-		return maxi(1, int(round(n * _particle_scale_override)))
-	var gs := get_node_or_null("/root/GameSettings")
-	return n if gs == null else maxi(1, int(round(n * gs.particle_count_scale())))
+const COL_HOT := Color(1.0, 1.0, 1.0)
+const COL_BLOOD := Color(0.850, 0.290, 0.313)  # #d94a50
+const COL_BLOOD_MID := Color(0.545, 0.101, 0.121)  # #8b1a1f
+const COL_BLOOD_DEEP := Color(0.290, 0.050, 0.062)  # #4a0d10
+const COL_BRASS := Color(0.909, 0.784, 0.470)  # #e8c878 (sigil 강조)
 
-func _scale() -> float:
-	if _particle_scale_override > 0.0:
-		return _particle_scale_override
-	var gs := get_node_or_null("/root/GameSettings")
-	return 1.0 if gs == null else gs.particle_count_scale()
-
-
-const COL_HOT        := Color(1.0, 1.0, 1.0)
-const COL_BLOOD      := Color(0.850, 0.290, 0.313)         # #d94a50
-const COL_BLOOD_MID  := Color(0.545, 0.101, 0.121)         # #8b1a1f
-const COL_BLOOD_DEEP := Color(0.290, 0.050, 0.062)         # #4a0d10
-const COL_BRASS      := Color(0.909, 0.784, 0.470)         # #e8c878 (sigil 강조)
-
-const CHARGE_TIME    := 0.2     # brace
-const IMPACT_DELAY   := 0.35    # slash 시점 (peak)
-const HOLD_TIME      := 0.7     # empowered hold (spiral·column·sigil 잔존)
-const FADE_TIME      := 0.4
-const SPIRAL_R       := 130.0   # 바닥 spiral 반경
-const RING_SQUASH    := 0.32    # 바닥 perspective
-const COLUMN_W       := 130.0
-const COLUMN_H       := 200.0
-const AURA_W         := 110.0
-const AURA_H         := 180.0
+const CHARGE_TIME := 0.2  # brace
+const IMPACT_DELAY := 0.35  # slash 시점 (peak)
+const HOLD_TIME := 0.7  # empowered hold (spiral·column·sigil 잔존)
+const FADE_TIME := 0.4
+const SPIRAL_R := 130.0  # 바닥 spiral 반경
+const RING_SQUASH := 0.32  # 바닥 perspective
+const COLUMN_W := 130.0
+const COLUMN_H := 200.0
+const AURA_W := 110.0
+const AURA_H := 180.0
 const SIGIL_Y_OFFSET := -130.0  # 머리 위 sigil
-const SIGIL_R        := 32.0
-const SLASH_W        := 120.0
-const SLASH_THICK    := 8.0
-const PSPEED         := 60.0
+const SIGIL_R := 32.0
+const SLASH_W := 120.0
+const SLASH_THICK := 8.0
+const PSPEED := 60.0
 
 ## 화면 플래시 + screen shake + SFX (peak = slash 시점)
 signal screen_effect
@@ -51,6 +38,27 @@ var _target := Vector2.ZERO
 var _ground_pos := Vector2.ZERO
 var _has_ground: bool = false
 
+var _age := -1.0
+var _impact_emitted := false
+var _particles: Array = []
+var _ground_layer: Node2D
+var _glow_layer: Node2D
+
+
+func _pcount(n: int) -> int:
+	if _particle_scale_override > 0.0:
+		return maxi(1, int(round(n * _particle_scale_override)))
+	var gs := get_node_or_null("/root/GameSettings")
+	return n if gs == null else maxi(1, int(round(n * gs.particle_count_scale())))
+
+
+func _scale() -> float:
+	if _particle_scale_override > 0.0:
+		return _particle_scale_override
+	var gs := get_node_or_null("/root/GameSettings")
+	return 1.0 if gs == null else gs.particle_count_scale()
+
+
 func set_ground_anchor(pos: Vector2) -> void:
 	_ground_pos = pos
 	_has_ground = true
@@ -58,14 +66,10 @@ func set_ground_anchor(pos: Vector2) -> void:
 		_ground_layer.z_as_relative = false
 		_ground_layer.z_index = int(pos.y) - 1
 
+
 func _foot_pos() -> Vector2:
 	return _ground_pos if _has_ground else _target + Vector2(0.0, 60.0)
 
-var _age := -1.0
-var _impact_emitted := false
-var _particles: Array = []
-var _ground_layer: Node2D
-var _glow_layer: Node2D
 
 func _ready() -> void:
 	set_process(false)
@@ -78,6 +82,7 @@ func _ready() -> void:
 	add_child(_glow_layer)
 	_glow_layer.set_meta("pass", "glow")
 
+
 func play(_caster_pos: Vector2, target_pos: Vector2) -> void:
 	_target = target_pos
 	_age = 0.0
@@ -85,6 +90,7 @@ func play(_caster_pos: Vector2, target_pos: Vector2) -> void:
 	await get_tree().create_timer(IMPACT_DELAY + HOLD_TIME + FADE_TIME + 0.1).timeout
 	if is_inside_tree():
 		queue_free()
+
 
 # peak (slash 시점) — 외곽 핏방울 spray + 발치 dust
 func _spawn_peak_burst() -> void:
@@ -117,6 +123,7 @@ func _spawn_peak_burst() -> void:
 			"grav": -0.005,
 		})
 
+
 # hold 동안 — aura 잔존 ember + spiral 따라 도는 모트
 func _spawn_hold_ember() -> void:
 	var foot: Vector2 = _foot_pos()
@@ -129,6 +136,7 @@ func _spawn_hold_ember() -> void:
 			"size": 1.0 + randf() * 1.0,
 			"kind": "ember",
 		})
+
 
 func _process(delta: float) -> void:
 	_age += delta
@@ -153,11 +161,13 @@ func _process(delta: float) -> void:
 	_ground_layer.queue_redraw()
 	_glow_layer.queue_redraw()
 
+
 func _global_alpha() -> float:
 	if _age < IMPACT_DELAY + HOLD_TIME:
 		return clampf(_age / 0.15, 0.0, 1.0)
 	var t: float = (_age - (IMPACT_DELAY + HOLD_TIME)) / FADE_TIME
 	return clampf(1.0 - t, 0.0, 1.0)
+
 
 # ── ground (가산, 캐릭터 뒤) — 회전 spiral ring + 피 column rising + 바닥 dust ──
 func _draw_ground_pass(canvas: CanvasItem) -> void:
@@ -173,6 +183,7 @@ func _draw_ground_pass(canvas: CanvasItem) -> void:
 		var a: float = (1.0 - k) * 0.45 * ga
 		var r: float = p["size"] * (1.0 + k * 1.3)
 		canvas.draw_circle(p["pos"], r, Color(COL_BLOOD_DEEP, a))
+
 
 # ── glow (가산, 캐릭터 앞) — aura outline + slash + drip + sigil + ember + 핏방울 ──
 func _draw_glow_pass(canvas: CanvasItem) -> void:
@@ -208,6 +219,7 @@ func _draw_glow_pass(canvas: CanvasItem) -> void:
 			canvas.draw_circle(p["pos"], pr * 1.6, Color(col2.r, col2.g, col2.b, col2.a * 0.45))
 			canvas.draw_circle(p["pos"], pr, col2)
 
+
 # 발치 회전 spiral — 빨간 동심원 + 5개 방사 선 (피 spiral 효과)
 func _draw_blood_spiral(canvas: CanvasItem, ga: float) -> void:
 	var grow: float = clampf(_age / 0.4, 0.0, 1.0)
@@ -236,6 +248,7 @@ func _draw_blood_spiral(canvas: CanvasItem, ga: float) -> void:
 		var p0: Vector2 = foot + Vector2(cos(ang) * r * 0.2, sin(ang) * r * 0.2 * RING_SQUASH)
 		var p1: Vector2 = foot + Vector2(cos(ang) * r, sin(ang) * r * RING_SQUASH)
 		canvas.draw_line(p0, p1, Color(COL_BLOOD_MID, alpha * 0.85), 1.5, true)
+
 
 # 발치에서 위로 솟는 피 column (사다리꼴 + 옅은 글로우)
 func _draw_blood_column(canvas: CanvasItem, ga: float) -> void:
@@ -270,6 +283,7 @@ func _draw_blood_column(canvas: CanvasItem, ga: float) -> void:
 		Vector2(foot.x - w * 0.08, top_y),
 	]), Color(COL_BLOOD, alpha * 0.7))
 
+
 # 캐릭터 둘러싼 빨간 aura 외곽 사각 ring (pulse)
 func _draw_aura(canvas: CanvasItem, ga: float) -> void:
 	var grow: float = clampf(_age / 0.45, 0.0, 1.0)
@@ -301,6 +315,7 @@ func _draw_aura(canvas: CanvasItem, ga: float) -> void:
 	# 내부 옅은 글로우
 	canvas.draw_polyline(pts, Color(COL_BLOOD, alpha * 0.4), 4.0, true)
 
+
 # slash mark — 가슴 부근 횡단선 (peak 시 1회)
 func _draw_slash(canvas: CanvasItem, ga: float) -> void:
 	var slash_age: float = _age - IMPACT_DELAY * 0.55
@@ -330,6 +345,7 @@ func _draw_slash(canvas: CanvasItem, ga: float) -> void:
 	canvas.draw_line(p0, p1, Color(COL_BLOOD, alpha * 0.85), SLASH_THICK * 1.5, true)
 	canvas.draw_line(p0, p1, Color(COL_HOT, alpha), SLASH_THICK * 0.5, true)
 
+
 # sigil — 머리 위 빨간 십자 + 황동 원 (sacrifice 표식)
 func _draw_sigil(canvas: CanvasItem, ga: float) -> void:
 	var post: float = _age - IMPACT_DELAY
@@ -352,16 +368,41 @@ func _draw_sigil(canvas: CanvasItem, ga: float) -> void:
 	var arm_long: float = r * 1.1
 	var arm_short: float = r * 0.65
 	# 세로 가시 (위·아래 — 더 김, 순교 십자)
-	canvas.draw_line(ctr + Vector2(0, -arm_long), ctr + Vector2(0, -arm_short * 0.8), Color(COL_BLOOD, alpha), 2.0, true)
-	canvas.draw_line(ctr + Vector2(0, arm_long), ctr + Vector2(0, arm_short * 0.8), Color(COL_BLOOD, alpha), 2.0, true)
-	canvas.draw_line(ctr + Vector2(-arm_long, 0), ctr + Vector2(-arm_short * 0.8, 0), Color(COL_BLOOD, alpha), 2.0, true)
-	canvas.draw_line(ctr + Vector2(arm_long, 0), ctr + Vector2(arm_short * 0.8, 0), Color(COL_BLOOD, alpha), 2.0, true)
+	canvas.draw_line(
+			ctr + Vector2(0, -arm_long),
+			ctr + Vector2(0, -arm_short * 0.8),
+			Color(COL_BLOOD, alpha),
+			2.0,
+			true
+	)
+	canvas.draw_line(
+			ctr + Vector2(0, arm_long),
+			ctr + Vector2(0, arm_short * 0.8),
+			Color(COL_BLOOD, alpha),
+			2.0,
+			true
+	)
+	canvas.draw_line(
+			ctr + Vector2(-arm_long, 0),
+			ctr + Vector2(-arm_short * 0.8, 0),
+			Color(COL_BLOOD, alpha),
+			2.0,
+			true
+	)
+	canvas.draw_line(
+			ctr + Vector2(arm_long, 0),
+			ctr + Vector2(arm_short * 0.8, 0),
+			Color(COL_BLOOD, alpha),
+			2.0,
+			true
+	)
 	# 중심 다이아 (흰)
 	var dsz: float = 4.0 * sc
 	canvas.draw_colored_polygon(PackedVector2Array([
 		ctr + Vector2(0, -dsz), ctr + Vector2(dsz, 0),
 		ctr + Vector2(0, dsz), ctr + Vector2(-dsz, 0),
 	]), Color(COL_HOT, alpha))
+
 
 # ── 블렌드 분리 레이어 ──
 class _DrawLayer:

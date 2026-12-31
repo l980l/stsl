@@ -7,25 +7,19 @@ extends Node2D
 # 파티클 갯수 — GameSettings.particle_count_scale 적용 (하/중/상 = 0.25/0.5/1.0배)
 var _particle_scale_override: float = -1.0  # vfx_preview 3-way 비교용 (음수=GameSettings)
 
-func _pcount(n: int) -> int:
-	if _particle_scale_override > 0.0:
-		return maxi(1, int(round(n * _particle_scale_override)))
-	var gs := get_node_or_null("/root/GameSettings")
-	return n if gs == null else maxi(1, int(round(n * gs.particle_count_scale())))
-
-const COL_GLOW   := Color(0.486, 0.769, 1.0)  # #7cc4ff — 외곽 글로우
-const COL_MID    := Color(0.812, 0.902, 1.0)  # #cfe6ff — 중간
-const COL_CORE   := Color(1, 1, 1)            # 흰 코어
+const COL_GLOW := Color(0.486, 0.769, 1.0)  # #7cc4ff — 외곽 글로우
+const COL_MID := Color(0.812, 0.902, 1.0)  # #cfe6ff — 중간
+const COL_CORE := Color(1, 1, 1)  # 흰 코어
 const COL_BRANCH := Color(0.706, 0.863, 1.0)  # #b4dcff — 가지
 
 # 구체 텍스처는 256×256 라디얼 그라데이션 — scale 0.16 ≈ 41px. 크기 조정은 이 상수만.
 const ORB_CHARGE_START := 0.16  # 차지 구체 시작
-const ORB_CHARGE_FULL  := 0.40  # 차지 완료
-const ORB_FIRE         := 0.72  # 발사 폭발
-const IMPACT_START     := 0.20  # 임팩트 팝 시작
-const IMPACT_MID       := 0.80  # 임팩트 중간
-const IMPACT_END       := 1.60  # 임팩트 잔광 끝
-const IMPACT_DELAY     := 0.55  # 차지 종료 = 첫 볼트 명중 시점 (battle_manager 동기화용)
+const ORB_CHARGE_FULL := 0.40  # 차지 완료
+const ORB_FIRE := 0.72  # 발사 폭발
+const IMPACT_START := 0.20  # 임팩트 팝 시작
+const IMPACT_MID := 0.80  # 임팩트 중간
+const IMPACT_END := 1.60  # 임팩트 잔광 끝
+const IMPACT_DELAY := 0.55  # 차지 종료 = 첫 볼트 명중 시점 (battle_manager 동기화용)
 
 ## 발사 순간 화면 플래시·흔들림 요청 (battle_scene이 수신)
 signal screen_effect
@@ -37,9 +31,19 @@ var _charge_orb: Sprite2D
 var _impact: Sprite2D
 var _sparks: CPUParticles2D
 
+
+func _pcount(n: int) -> int:
+	if _particle_scale_override > 0.0:
+		return maxi(1, int(round(n * _particle_scale_override)))
+	var gs := get_node_or_null("/root/GameSettings")
+	return n if gs == null else maxi(1, int(round(n * gs.particle_count_scale())))
+
+
 # ── 지그재그 볼트 생성 (HTML makeBolt 1:1 포팅) ───────────────
 # autoload 비의존 static — 단위 테스트 가능. 반환 점 개수 = segs+1, 양 끝점 == a/b.
-static func make_bolt(a: Vector2, b: Vector2, segs: int, offset: float, branches: int) -> Dictionary:
+static func make_bolt(
+		a: Vector2, b: Vector2, segs: int, offset: float, branches: int
+) -> Dictionary:
 	var pts := PackedVector2Array([a])
 	var d: Vector2 = b - a
 	var length: float = maxf(d.length(), 1.0)
@@ -62,11 +66,14 @@ static func make_bolt(a: Vector2, b: Vector2, segs: int, offset: float, branches
 		branch_list.append(make_bolt(start, ex, 8, 18.0, 0)["main"])
 	return {"main": pts, "branches": branch_list}
 
+
 # 라디얼 그라데이션 구체 텍스처 — orb.png는 배경이 불투명해 검은 박스로 보이므로 코드 생성.
 static func _make_orb_tex(c_core: Color, c_mid: Color, c_edge: Color) -> GradientTexture2D:
 	var grad := Gradient.new()
 	grad.offsets = PackedFloat32Array([0.0, 0.42, 0.72, 1.0])
-	grad.colors = PackedColorArray([c_core, c_mid, c_edge, Color(c_edge.r, c_edge.g, c_edge.b, 0.0)])
+	grad.colors = PackedColorArray(
+			[c_core, c_mid, c_edge, Color(c_edge.r, c_edge.g, c_edge.b, 0.0)]
+	)
 	var tex := GradientTexture2D.new()
 	tex.gradient = grad
 	tex.fill = GradientTexture2D.FILL_RADIAL
@@ -75,6 +82,7 @@ static func _make_orb_tex(c_core: Color, c_mid: Color, c_edge: Color) -> Gradien
 	tex.width = 256
 	tex.height = 256
 	return tex
+
 
 func _ready() -> void:
 	# 모든 레이어를 가산 블렌드로 — Godot엔 shadowBlur가 없어 굵은 반투명 + 가산으로 글로우 근사
@@ -112,6 +120,7 @@ func _ready() -> void:
 	_sparks.color = COL_MID
 	add_child(_sparks)
 
+
 # caster_pos / target_pos 는 global 좌표 (노드가 (0,0)에 있다는 전제)
 func play(caster_pos: Vector2, target_pos: Vector2) -> void:
 	_caster = caster_pos
@@ -121,11 +130,14 @@ func play(caster_pos: Vector2, target_pos: Vector2) -> void:
 	_sparks.position = target_pos
 	_run()
 
+
 func _run() -> void:
 	# 1) 차지 — 시전자 손의 구체가 부풀어 오름 (0.55s)
 	var tw := create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	tw.tween_property(_charge_orb, "modulate:a", 1.0, 0.15)
-	tw.parallel().tween_property(_charge_orb, "scale", Vector2(ORB_CHARGE_FULL, ORB_CHARGE_FULL), 0.55)
+	tw.parallel().tween_property(
+			_charge_orb, "scale", Vector2(ORB_CHARGE_FULL, ORB_CHARGE_FULL), 0.55
+	)
 	await get_tree().create_timer(0.55).timeout
 	if not is_inside_tree():
 		return
@@ -158,6 +170,7 @@ func _run() -> void:
 	if is_inside_tree():
 		queue_free()
 
+
 func _spawn_bolts(n: int) -> void:
 	for _i in range(_pcount(n)):
 		_active_bolts.append({
@@ -166,6 +179,7 @@ func _spawn_bolts(n: int) -> void:
 			"dur": randf_range(0.18, 0.26),
 		})
 	queue_redraw()
+
 
 func _process(delta: float) -> void:
 	var alive: Array = []
@@ -177,6 +191,7 @@ func _process(delta: float) -> void:
 	queue_redraw()
 	if _active_bolts.is_empty():
 		set_process(false)
+
 
 func _draw() -> void:
 	for ab in _active_bolts:

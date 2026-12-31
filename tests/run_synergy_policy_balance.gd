@@ -14,6 +14,7 @@ const FULL_HP := [100, 50, 25]
 var _policy_name := "baseline_hand_order"
 var _decisions := {}
 
+
 func _run() -> void:
 	AudioServer.set_bus_mute(0, true)
 	_set_legacy_combat(true)
@@ -57,27 +58,117 @@ func _run() -> void:
 				_hp_percent = hp_percent
 				for grade in grades:
 					for seed_value in seeds:
-						var segment := {"label": definition.id, "hero_ids": heroes, "probe_card": ""}
+						var segment := {
+							"label": definition.id,
+							"hero_ids": heroes,
+							"probe_card": "",
+						}
 						_policy_name = "baseline_hand_order"
 						_revert_martyr = false
-						var baseline := await _simulate(_encounter[0], segment, grade, seed_value, true)
+						var baseline := await _simulate(
+								_encounter[0], segment, grade, seed_value, true
+						)
 						_policy_name = "synergy_policy"
 						_revert_martyr = false
-						var candidate := await _simulate(_encounter[0], segment, grade, seed_value, true)
+						var candidate := await _simulate(
+								_encounter[0], segment, grade, seed_value, true
+						)
 						var initial_equal: bool = baseline.initial_hash == candidate.initial_hash
 						if not initial_equal:
-							invalid.append("Initial mismatch: %s/%s/%d/%d/%d" % [definition.id, encounter, hp_percent, grade, seed_value])
+							invalid.append(
+									"Initial mismatch: %s/%s/%d/%d/%d" % [
+										definition.id,
+										encounter,
+										hp_percent,
+										grade,
+										seed_value,
+									]
+							)
 						if baseline.outcome == "incomplete" or candidate.outcome == "incomplete":
-							invalid.append("Incomplete: %s/%s/%d/%d/%d" % [definition.id, encounter, hp_percent, grade, seed_value])
-						rows.append({"deck": definition.id, "hero": _owner, "archetype": definition.archetype, "heroes": heroes.duplicate(), "cards": _package.duplicate(), "encounter": encounter, "initial_hp_percent": hp_percent, "grade": grade, "seed": seed_value, "baseline": baseline, "candidate": candidate, "initial_equal": initial_equal, "paired_trajectory_hash": JSON.stringify([baseline.trace, candidate.trace]).sha256_text(), "hp_delta": candidate.remaining_hp - baseline.remaining_hp, "input_delta": candidate.hero_input_turns - baseline.hero_input_turns})
+							invalid.append(
+									"Incomplete: %s/%s/%d/%d/%d" % [
+										definition.id,
+										encounter,
+										hp_percent,
+										grade,
+										seed_value,
+									]
+							)
+						rows.append(
+								{
+									"deck": definition.id,
+									"hero": _owner,
+									"archetype": definition.archetype,
+									"heroes": heroes.duplicate(),
+									"cards": _package.duplicate(),
+									"encounter": encounter,
+									"initial_hp_percent": hp_percent,
+									"grade": grade,
+									"seed": seed_value,
+									"baseline": baseline,
+									"candidate": candidate,
+									"initial_equal": initial_equal,
+									"paired_trajectory_hash": JSON.stringify(
+											[baseline.trace, candidate.trace]
+									).sha256_text(),
+									"hp_delta": candidate.remaining_hp - baseline.remaining_hp,
+									"input_delta": candidate.hero_input_turns
+											- baseline.hero_input_turns,
+								}
+						)
 		print("Synergy policy completed: " + definition.id)
-	var expected_pairs := definitions.size() * POLICY_SCENARIOS.size() * hp_values.size() * grades.size() * seeds.size()
+	var expected_pairs := (
+			definitions.size()
+			* POLICY_SCENARIOS.size()
+			* hp_values.size()
+			* grades.size()
+			* seeds.size()
+	)
 	if rows.size() != expected_pairs:
 		invalid.append("Expected %d pairs, got %d" % [expected_pairs, rows.size()])
 	var hashes := _fingerprints()
-	for path in ["res://tests/run_synergy_policy_balance.gd", "res://tools/synergy_decision_policy.gd", "res://tools/charm_decision_policy.gd", "res://tests/run_archetype_deck_balance.gd", "res://tests/archetype_balance_decks.gd", "res://tests/run_block_balance.gd", "res://tests/block_balance_battle_manager.gd", "res://tests/run_archetype_playtest.gd", "res://tools/simulate_small_number_battles.gd"]:
+	for path in [
+		"res://tests/run_synergy_policy_balance.gd",
+		"res://tools/synergy_decision_policy.gd",
+		"res://tools/charm_decision_policy.gd",
+		"res://tests/run_archetype_deck_balance.gd",
+		"res://tests/archetype_balance_decks.gd",
+		"res://tests/run_block_balance.gd",
+		"res://tests/block_balance_battle_manager.gd",
+		"res://tests/run_archetype_playtest.gd",
+		"res://tools/simulate_small_number_battles.gd",
+	]:
 		hashes[path] = FileAccess.get_sha256(path)
-	var report := {"schema": 1, "contract": "docs/game_design/synergy_policy_evaluation.md", "mode": "smoke" if smoke else "full", "smoke_declared": smoke, "source_commit": _source_commit, "dirty": _dirty, "source_sha256": hashes, "decks": definitions, "scenarios": POLICY_SCENARIOS, "seeds": seeds, "grades": grades, "hp_percent": hp_values, "cap": _cap, "expected_pairs": expected_pairs, "full_expected_pairs": Definitions.DECKS.size() * POLICY_SCENARIOS.size() * FULL_HP.size() * FULL_GRADES.size() * FULL_SEEDS.size(), "policy": {"baseline": "inherited first affordable hand-order; first living enemy; lowest-HP ally; transfers exclude self", "candidate": "synergy_decision_policy.choose plus policy discard_choice"}, "fixtures": "18 owner starter10+6 distinct rewards, two partners starter10; current small-number production rules on both sides; no relic, crit off", "boundary": "policy ablation only, not a card-buff ablation; adoption is not automatic when new losses occur; no fun or campaign claim", "integrity_failures": invalid, "summary": _summary(rows), "runs": rows}
+	var report := {
+		"schema": 1,
+		"contract": "docs/game_design/synergy_policy_evaluation.md",
+		"mode": "smoke" if smoke else "full",
+		"smoke_declared": smoke,
+		"source_commit": _source_commit,
+		"dirty": _dirty,
+		"source_sha256": hashes,
+		"decks": definitions,
+		"scenarios": POLICY_SCENARIOS,
+		"seeds": seeds,
+		"grades": grades,
+		"hp_percent": hp_values,
+		"cap": _cap,
+		"expected_pairs": expected_pairs,
+		"full_expected_pairs": Definitions.DECKS.size()
+				* POLICY_SCENARIOS.size()
+				* FULL_HP.size()
+				* FULL_GRADES.size()
+				* FULL_SEEDS.size(),
+		"policy": {
+			"baseline": "inherited first affordable hand-order; first living enemy; lowest-HP ally; transfers exclude self",
+			"candidate": "synergy_decision_policy.choose plus policy discard_choice",
+		},
+		"fixtures": "18 owner starter10+6 distinct rewards, two partners starter10; current small-number production rules on both sides; no relic, crit off",
+		"boundary": "policy ablation only, not a card-buff ablation; adoption is not automatic when new losses occur; no fun or campaign claim",
+		"integrity_failures": invalid,
+		"summary": _summary(rows),
+		"runs": rows,
+	}
 	var path := "user://synergy_policy_balance.json"
 	var file := FileAccess.open(path, FileAccess.WRITE)
 	if file == null:
@@ -90,10 +181,12 @@ func _run() -> void:
 	print(JSON.stringify(report.summary))
 	quit(0 if invalid.is_empty() else 1)
 
+
 func _on_battle_ready(bm: Object) -> void:
 	super._on_battle_ready(bm)
 	bm.set_meta("initial_hash", JSON.stringify(_snapshot(bm, "initial", "", 0)).sha256_text())
 	_decisions[bm.get_instance_id()] = []
+
 
 func _play_hand_order(bm: Object, hero_id: String) -> int:
 	if _policy_name == "baseline_hand_order":
@@ -103,7 +196,14 @@ func _play_hand_order(bm: Object, hero_id: String) -> int:
 	while bm.is_player_turn:
 		var choice: Dictionary = Policy.choose(bm, hero_id)
 		var card: Resource = choice.get("card", null)
-		var entry := {"hero": hero_id, "card": card.card_name if card != null else "", "target": int(choice.get("target", -1)), "ally": str(choice.get("ally", "")), "reason": str(choice.get("reason", "")), "score": float(choice.get("score", 0.0))}
+		var entry := {
+			"hero": hero_id,
+			"card": card.card_name if card != null else "",
+			"target": int(choice.get("target", -1)),
+			"ally": str(choice.get("ally", "")),
+			"reason": str(choice.get("reason", "")),
+			"score": float(choice.get("score", 0.0)),
+		}
 		if card == null:
 			entry["played"] = false
 			log_entries.append(entry)
@@ -116,11 +216,13 @@ func _play_hand_order(bm: Object, hero_id: String) -> int:
 		_resolve_policy_discard(bm)
 	return played
 
+
 func _resolve_policy_discard(bm: Object) -> void:
 	if bm._pending_discard_pick.is_empty():
 		return
 	var owner: String = bm.get_pending_discard_owner()
 	bm.resolve_pending_discard_pick(Policy.discard_choice(bm, owner))
+
 
 func _result(bm: Object, turns: int, trace: Array, reason: String = "") -> Dictionary:
 	var result := super._result(bm, turns, trace, reason)
@@ -130,8 +232,21 @@ func _result(bm: Object, turns: int, trace: Array, reason: String = "") -> Dicti
 	_decisions.erase(bm.get_instance_id())
 	return result
 
+
 func _summary(rows: Array) -> Dictionary:
-	var out := {"pairs": rows.size(), "initial_unique": 0, "paired_unique_trajectories": 0, "outcomes": {"baseline": {}, "candidate": {}}, "caps": {"baseline": 0, "candidate": 0}, "incomplete": {"baseline": 0, "candidate": 0}, "new_wins": 0, "new_losses": 0, "common_win_hp_delta": {"count": 0, "sum": 0, "min": 0, "max": 0}, "common_win_action_delta": {"count": 0, "sum": 0, "min": 0, "max": 0}, "by_hp_deck_encounter": {}}
+	var out := {
+		"pairs": rows.size(),
+		"initial_unique": 0,
+		"paired_unique_trajectories": 0,
+		"outcomes": {"baseline": {}, "candidate": {}},
+		"caps": {"baseline": 0, "candidate": 0},
+		"incomplete": {"baseline": 0, "candidate": 0},
+		"new_wins": 0,
+		"new_losses": 0,
+		"common_win_hp_delta": {"count": 0, "sum": 0, "min": 0, "max": 0},
+		"common_win_action_delta": {"count": 0, "sum": 0, "min": 0, "max": 0},
+		"by_hp_deck_encounter": {},
+	}
 	var initial := {}
 	var trajectories := {}
 	for row in rows:
@@ -146,7 +261,15 @@ func _summary(rows: Array) -> Dictionary:
 		out.new_losses += int(row.baseline.won and not row.candidate.won)
 		var key := "%s|HP%d|%s" % [row.deck, row.initial_hp_percent, row.encounter]
 		if not out.by_hp_deck_encounter.has(key):
-			out.by_hp_deck_encounter[key] = {"pairs": 0, "baseline": {"wins": 0, "losses": 0, "caps": 0, "incomplete": 0}, "candidate": {"wins": 0, "losses": 0, "caps": 0, "incomplete": 0}, "new_wins": 0, "new_losses": 0, "common_win_hp_delta_sum": 0, "common_win_action_delta_sum": 0}
+			out.by_hp_deck_encounter[key] = {
+				"pairs": 0,
+				"baseline": {"wins": 0, "losses": 0, "caps": 0, "incomplete": 0},
+				"candidate": {"wins": 0, "losses": 0, "caps": 0, "incomplete": 0},
+				"new_wins": 0,
+				"new_losses": 0,
+				"common_win_hp_delta_sum": 0,
+				"common_win_action_delta_sum": 0,
+			}
 		var bucket: Dictionary = out.by_hp_deck_encounter[key]
 		bucket.pairs += 1
 		for side in ["baseline", "candidate"]:
@@ -158,7 +281,10 @@ func _summary(rows: Array) -> Dictionary:
 		bucket.new_wins += int(not row.baseline.won and row.candidate.won)
 		bucket.new_losses += int(row.baseline.won and not row.candidate.won)
 		if row.baseline.won and row.candidate.won:
-			for metric in [["common_win_hp_delta", row.hp_delta], ["common_win_action_delta", row.input_delta]]:
+			for metric in [
+				["common_win_hp_delta", row.hp_delta],
+				["common_win_action_delta", row.input_delta],
+			]:
 				out[metric[0]].count += 1
 				out[metric[0]].sum += metric[1]
 				out[metric[0]].min = mini(out[metric[0]].min, metric[1])

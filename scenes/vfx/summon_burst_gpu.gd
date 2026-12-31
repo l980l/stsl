@@ -8,6 +8,7 @@ const _Helpers = preload("res://scenes/vfx/gpu_particle_helpers.gd")
 
 var _bursts_made: Dictionary = {}  # ctr 별 spawn 중복 방지
 
+
 func _spawn_burst(ctr: Vector2) -> void:
 	var key := str(ctr)
 	if _bursts_made.has(key):

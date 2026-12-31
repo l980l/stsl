@@ -9,33 +9,20 @@ extends Node2D
 # 파티클 갯수 — GameSettings.particle_count_scale 적용 (하/중/상 = 0.25/0.5/1.0배)
 var _particle_scale_override: float = -1.0  # vfx_preview 3-way 비교용 (음수=GameSettings)
 
-func _pcount(n: int) -> int:
-	if _particle_scale_override > 0.0:
-		return maxi(1, int(round(n * _particle_scale_override)))
-	var gs := get_node_or_null("/root/GameSettings")
-	return n if gs == null else maxi(1, int(round(n * gs.particle_count_scale())))
-
-# ambient/trail 의 확률 spawn 에 사용 — _pcount 와 동일 스케일
-func _scale() -> float:
-	if _particle_scale_override > 0.0:
-		return _particle_scale_override
-	var gs := get_node_or_null("/root/GameSettings")
-	return 1.0 if gs == null else gs.particle_count_scale()
-
-const COL_HOT     := Color(1, 1, 1)             # 흰 코어
-const COL_MID     := Color(1.0, 0.914, 0.659)   # #ffe9a8 — 황금
-const COL_DEEP    := Color(0.8, 0.588, 0.282)   # #cc9648 — 진황금
-const COL_HAZE    := Color(1.0, 0.941, 0.784)   # rgba(255,240,200) — 안개
-const COL_FEATHER := Color(1.0, 0.980, 0.863)   # rgba(255,250,220) — 깃털
+const COL_HOT := Color(1, 1, 1)  # 흰 코어
+const COL_MID := Color(1.0, 0.914, 0.659)  # #ffe9a8 — 황금
+const COL_DEEP := Color(0.8, 0.588, 0.282)  # #cc9648 — 진황금
+const COL_HAZE := Color(1.0, 0.941, 0.784)  # rgba(255,240,200) — 안개
+const COL_FEATHER := Color(1.0, 0.980, 0.863)  # rgba(255,250,220) — 깃털
 
 # 크기/타이밍 — 이 상수만 만지면 된다.
-const PILLAR_TIME   := 0.7    # 빛기둥 강하 시간(s)
-const PILLAR_WIDTH  := 200.0  # 빛기둥 너비(px)
+const PILLAR_TIME := 0.7  # 빛기둥 강하 시간(s)
+const PILLAR_WIDTH := 200.0  # 빛기둥 너비(px)
 const PILLAR_HEIGHT := 420.0  # 빛기둥 높이 — 타겟 위로(px)
-const RING_RADIUS   := 130.0  # 바닥 고리 기준 반경(px)
-const RING_SQUASH   := 0.34   # 누운 원근 — y축 압축 (rotateX 70°)
-const REVIVE_TIME   := 2.5    # 명중 후 기둥·고리 유지(s)
-const PSPEED        := 60.0   # HTML(dt*0.06) → Godot(delta*60) 환산 계수
+const RING_RADIUS := 130.0  # 바닥 고리 기준 반경(px)
+const RING_SQUASH := 0.34  # 누운 원근 — y축 압축 (rotateX 70°)
+const REVIVE_TIME := 2.5  # 명중 후 기둥·고리 유지(s)
+const PSPEED := 60.0  # HTML(dt*0.06) → Godot(delta*60) 환산 계수
 
 ## 빔 VFX와 인터페이스 통일용 — 부활 VFX는 emit하지 않는다.
 @warning_ignore("unused_signal")
@@ -46,23 +33,43 @@ var _target := Vector2.ZERO
 var _ground_pos := Vector2.ZERO
 var _has_ground: bool = false
 
+var _smoke_layer: Node2D  # 일반 블렌드 — 기둥·안개·깃털
+var _glow_layer: Node2D  # 가산 블렌드 — 빛 입자
+var _ground_layer: Node2D  # 바닥 고리 (캐릭터 뒤로 z set)
+var _particles: Array = []  # [{pos, vel, life, max_life, r, kind, grav, rot, spin}]
+var _pillar_age := -1.0  # <0 = 비활성, 경과 초 (빛기둥)
+var _ring_age := -1.0  # <0 = 비활성, 경과 초 (바닥 고리)
+var _bursted := false
+
+
+func _pcount(n: int) -> int:
+	if _particle_scale_override > 0.0:
+		return maxi(1, int(round(n * _particle_scale_override)))
+	var gs := get_node_or_null("/root/GameSettings")
+	return n if gs == null else maxi(1, int(round(n * gs.particle_count_scale())))
+
+
+# ambient/trail 의 확률 spawn 에 사용 — _pcount 와 동일 스케일
+func _scale() -> float:
+	if _particle_scale_override > 0.0:
+		return _particle_scale_override
+	var gs := get_node_or_null("/root/GameSettings")
+	return 1.0 if gs == null else gs.particle_count_scale()
+
+
 func set_ground_anchor(pos: Vector2) -> void:
 	_ground_pos = pos
 	_has_ground = true
 	if _ground_layer != null:
 		_ground_layer.z_as_relative = false
 		_ground_layer.z_index = int(pos.y) - 1
-var _smoke_layer: Node2D  # 일반 블렌드 — 기둥·안개·깃털
-var _glow_layer: Node2D   # 가산 블렌드 — 빛 입자
-var _ground_layer: Node2D # 바닥 고리 (캐릭터 뒤로 z set)
-var _particles: Array = []  # [{pos, vel, life, max_life, r, kind, grav, rot, spin}]
-var _pillar_age := -1.0   # <0 = 비활성, 경과 초 (빛기둥)
-var _ring_age := -1.0     # <0 = 비활성, 경과 초 (바닥 고리)
-var _bursted := false
+
 
 # ── 빛기둥 사다리꼴 4점 (autoload 비의존 static — 단위 테스트 가능) ──
 # grow 0 → 위 모서리만 (높이 0), grow 1 → 전체 높이. target 바로 위로 자란다.
-static func pillar_quad(target: Vector2, width: float, height: float, grow: float) -> PackedVector2Array:
+static func pillar_quad(
+		target: Vector2, width: float, height: float, grow: float
+) -> PackedVector2Array:
 	var hw := width * 0.5
 	var top := target.y - height
 	var bot := lerpf(top, target.y, clampf(grow, 0.0, 1.0))
@@ -70,6 +77,7 @@ static func pillar_quad(target: Vector2, width: float, height: float, grow: floa
 		Vector2(target.x - hw, top), Vector2(target.x + hw, top),
 		Vector2(target.x + hw, bot), Vector2(target.x - hw, bot),
 	])
+
 
 func _ready() -> void:
 	set_process(false)
@@ -86,10 +94,12 @@ func _ready() -> void:
 	_glow_layer.setup(self, true)
 	add_child(_glow_layer)
 
+
 # 첫 인자(caster)는 무시 — 부활 VFX는 부활 대상 위치에서만 발동
 func play(_caster_pos: Vector2, target_pos: Vector2) -> void:
 	_target = target_pos
 	_run()
+
 
 func _run() -> void:
 	# 1) 빛기둥 강하 (0.7s)
@@ -107,10 +117,12 @@ func _run() -> void:
 	if is_inside_tree():
 		queue_free()
 
+
 func _mk(pos: Vector2, vel: Vector2, max_life: float, r: float, kind: String,
 		grav: float, rot: float = 0.0, spin: float = 0.0) -> Dictionary:
 	return {"pos": pos, "vel": vel, "life": 0.0, "max_life": max_life, "r": r,
 		"kind": kind, "grav": grav, "rot": rot, "spin": spin}
+
 
 # 빛기둥 안에서 천천히 내려오는 빛 입자
 func _spawn_pillar_mote() -> void:
@@ -118,6 +130,7 @@ func _spawn_pillar_mote() -> void:
 		_target + Vector2(randf_range(-90.0, 90.0), -randf() * PILLAR_HEIGHT),
 		Vector2(randf_range(-0.2, 0.2), 0.6 + randf() * 0.8),
 		1.4 + randf() * 0.9, 1.4 + randf() * 1.4, "mote", 0.0))
+
 
 # 폭발 — 빛 입자 + 깃털 + 황금 안개
 func _spawn_burst() -> void:
@@ -138,6 +151,7 @@ func _spawn_burst() -> void:
 		var sp := 0.6 + randf() * 1.8
 		_particles.append(_mk(origin, Vector2(cos(a) * sp, sin(a) * sp * 0.6 - 0.5),
 			1.8 + randf() * 0.9, 28.0 + randf() * 22.0, "haze", -0.01))
+
 
 func _process(delta: float) -> void:
 	# 기둥·고리 진행
@@ -171,6 +185,7 @@ func _process(delta: float) -> void:
 	if _ground_layer:
 		_ground_layer.queue_redraw()
 
+
 # ── 그리기 패스 — _DrawLayer 가 블렌드 모드별로 호출 ──
 func _draw_smoke_pass(canvas: CanvasItem) -> void:
 	# 빛기둥 — 위에서 아래로 자라는 세로 그라데이션 띠
@@ -203,6 +218,7 @@ func _draw_smoke_pass(canvas: CanvasItem) -> void:
 			continue
 		_draw_feather(canvas, p)
 
+
 func _draw_glow_pass(canvas: CanvasItem) -> void:
 	# 빛 입자 (밝은 점 + 십자 반짝임)
 	for p in _particles:
@@ -216,6 +232,7 @@ func _draw_glow_pass(canvas: CanvasItem) -> void:
 		canvas.draw_circle(pos, pr, col)
 		canvas.draw_rect(Rect2(pos.x - pr * 2.5, pos.y - 0.3, pr * 5.0, 0.6), col)
 		canvas.draw_rect(Rect2(pos.x - 0.3, pos.y - pr * 2.5, 0.6, pr * 5.0), col)
+
 
 func _draw_feather(canvas: CanvasItem, p: Dictionary) -> void:
 	var a: float = 1.0 - p["life"] / p["max_life"]
@@ -238,6 +255,7 @@ func _draw_feather(canvas: CanvasItem, p: Dictionary) -> void:
 	# 깃대
 	canvas.draw_line(pos + Vector2(0.0, -r).rotated(rot), pos + Vector2(0.0, r).rotated(rot),
 		Color(COL_DEEP, 0.5 * a), 0.8)
+
 
 func _draw_ring(canvas: CanvasItem) -> void:
 	var appear: float = clampf(_ring_age / 0.6, 0.0, 1.0)
@@ -271,10 +289,12 @@ func _draw_ring(canvas: CanvasItem) -> void:
 		var pr := rc + Vector2(cos(rr), sin(rr) * RING_SQUASH) * 86.0 * sc
 		canvas.draw_polyline(PackedVector2Array([pl, tip, pr]), Color(COL_MID, 0.8 * a), 1.2, true)
 
+
 # ── 바닥 고리 (캐릭터 뒤) — _ground_layer 가 z 캐릭터 아래로 set ──
 func _draw_ground_pass(canvas: CanvasItem) -> void:
 	if _ring_age >= 0.0:
 		_draw_ring(canvas)
+
 
 # ── 블렌드 모드가 다른 두 그리기 레이어 ──
 # 어두운 황금 안개는 가산이면 흐려지므로 일반 블렌드, 빛 입자는 글로우용 가산 블렌드.
@@ -296,6 +316,7 @@ class _DrawLayer:
 			_fx._draw_glow_pass(self)
 		else:
 			_fx._draw_smoke_pass(self)
+
 
 # 바닥 고리 전용 레이어 — 일반 블렌드. z_index 캐릭터 아래로.
 class _GroundLayer:

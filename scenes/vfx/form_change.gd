@@ -8,59 +8,36 @@ extends Node2D
 
 var _particle_scale_override: float = -1.0
 
-func _pcount(n: int) -> int:
-	if _particle_scale_override > 0.0:
-		return maxi(1, int(round(n * _particle_scale_override)))
-	var gs := get_node_or_null("/root/GameSettings")
-	return n if gs == null else maxi(1, int(round(n * gs.particle_count_scale())))
+const COL_HOT := Color(1.0, 1.0, 1.0)
+const COL_CYAN := Color(0.36, 0.862, 1.0)  # #5cdcff — 이전 폼
+const COL_CYAN_DEEP := Color(0.10, 0.290, 0.480)  # #1a4a7a
+const COL_BRASS := Color(0.909, 0.784, 0.470)  # #e8c878 — 새 폼
+const COL_BRASS_HOT := Color(1.0, 0.953, 0.752)  # #fff3c0
+const COL_BRASS_DEEP := Color(0.584, 0.454, 0.129)  # #957421
+const COL_CRACK := Color(1.0, 0.839, 0.502)  # #ffd680
 
-func _scale() -> float:
-	if _particle_scale_override > 0.0:
-		return _particle_scale_override
-	var gs := get_node_or_null("/root/GameSettings")
-	return 1.0 if gs == null else gs.particle_count_scale()
+const CHARGE_TIME := 0.5
+const PILLAR_DELAY := 0.15  # charge 끝 → pillar 등장
+const CRACK_DELAY := 0.15  # pillar 끝 → crack 시작
+const IMPACT_DELAY := CHARGE_TIME + PILLAR_DELAY + CRACK_DELAY  # SHATTER + screen_effect
+const REVEAL_TIME := 0.4
+const HOLD_TIME := 0.4
+const FADE_TIME := 0.4
 
-
-const COL_HOT       := Color(1.0, 1.0, 1.0)
-const COL_CYAN      := Color(0.36, 0.862, 1.0)         # #5cdcff — 이전 폼
-const COL_CYAN_DEEP := Color(0.10, 0.290, 0.480)       # #1a4a7a
-const COL_BRASS     := Color(0.909, 0.784, 0.470)      # #e8c878 — 새 폼
-const COL_BRASS_HOT := Color(1.0, 0.953, 0.752)        # #fff3c0
-const COL_BRASS_DEEP := Color(0.584, 0.454, 0.129)     # #957421
-const COL_CRACK     := Color(1.0, 0.839, 0.502)        # #ffd680
-
-const CHARGE_TIME   := 0.5
-const PILLAR_DELAY  := 0.15      # charge 끝 → pillar 등장
-const CRACK_DELAY   := 0.15      # pillar 끝 → crack 시작
-const IMPACT_DELAY  := CHARGE_TIME + PILLAR_DELAY + CRACK_DELAY  # SHATTER + screen_effect
-const REVEAL_TIME   := 0.4
-const HOLD_TIME     := 0.4
-const FADE_TIME     := 0.4
-
-const RING_RADIUS   := 90.0
-const RING_SQUASH   := 0.34
-const HALO_W        := 130.0
-const HALO_H        := 190.0
-const PILLAR_W      := 110.0
-const PILLAR_H      := 380.0
-const SHOCK_R       := 40.0
-const PSPEED        := 60.0
+const RING_RADIUS := 90.0
+const RING_SQUASH := 0.34
+const HALO_W := 130.0
+const HALO_H := 190.0
+const PILLAR_W := 110.0
+const PILLAR_H := 380.0
+const SHOCK_R := 40.0
+const PSPEED := 60.0
 
 signal screen_effect
 
 var _target := Vector2.ZERO
 var _ground_pos := Vector2.ZERO
 var _has_ground: bool = false
-
-func set_ground_anchor(pos: Vector2) -> void:
-	_ground_pos = pos
-	_has_ground = true
-	if _ground_layer != null:
-		_ground_layer.z_as_relative = false
-		_ground_layer.z_index = int(pos.y) - 1
-
-func _foot_pos() -> Vector2:
-	return _ground_pos if _has_ground else _target + Vector2(0.0, 60.0)
 
 var _age := -1.0
 var _impact_emitted := false
@@ -69,6 +46,33 @@ var _glow_layer: Node2D
 var _particles: Array = []
 var _shatter_spawned: bool = false
 var _reveal_spawned: bool = false
+
+
+func _pcount(n: int) -> int:
+	if _particle_scale_override > 0.0:
+		return maxi(1, int(round(n * _particle_scale_override)))
+	var gs := get_node_or_null("/root/GameSettings")
+	return n if gs == null else maxi(1, int(round(n * gs.particle_count_scale())))
+
+
+func _scale() -> float:
+	if _particle_scale_override > 0.0:
+		return _particle_scale_override
+	var gs := get_node_or_null("/root/GameSettings")
+	return 1.0 if gs == null else gs.particle_count_scale()
+
+
+func set_ground_anchor(pos: Vector2) -> void:
+	_ground_pos = pos
+	_has_ground = true
+	if _ground_layer != null:
+		_ground_layer.z_as_relative = false
+		_ground_layer.z_index = int(pos.y) - 1
+
+
+func _foot_pos() -> Vector2:
+	return _ground_pos if _has_ground else _target + Vector2(0.0, 60.0)
+
 
 func _ready() -> void:
 	set_process(false)
@@ -81,6 +85,7 @@ func _ready() -> void:
 	add_child(_glow_layer)
 	_glow_layer.set_meta("pass", "glow")
 
+
 func play(_caster_pos: Vector2, target_pos: Vector2) -> void:
 	_target = target_pos
 	_age = 0.0
@@ -88,6 +93,7 @@ func play(_caster_pos: Vector2, target_pos: Vector2) -> void:
 	await get_tree().create_timer(IMPACT_DELAY + REVEAL_TIME + HOLD_TIME + FADE_TIME + 0.1).timeout
 	if is_inside_tree():
 		queue_free()
+
 
 func _process(delta: float) -> void:
 	_age += delta
@@ -120,12 +126,14 @@ func _process(delta: float) -> void:
 	_ground_layer.queue_redraw()
 	_glow_layer.queue_redraw()
 
+
 func _global_alpha() -> float:
 	var end_phase: float = IMPACT_DELAY + REVEAL_TIME + HOLD_TIME
 	if _age < end_phase:
 		return clampf(_age / 0.08, 0.0, 1.0)
 	var t: float = (_age - end_phase) / FADE_TIME
 	return clampf(1.0 - t, 0.0, 1.0)
+
 
 func _spawn_cyan_mote() -> void:
 	var _foot := _foot_pos()
@@ -136,6 +144,7 @@ func _spawn_cyan_mote() -> void:
 		"life": 0.0, "max_life": 0.9 + randf() * 0.5,
 		"size": 1.4 + randf() * 1.6, "kind": "cyan_mote", "grav": -0.005 * PSPEED,
 	})
+
 
 func _spawn_shatter_burst() -> void:
 	# cyan shard burst — 이전 폼 폭발
@@ -149,6 +158,7 @@ func _spawn_shatter_burst() -> void:
 			"life": 0.0, "max_life": 0.7 + randf() * 0.5,
 			"size": 1.4 + randf() * 1.4, "kind": "cyan_shard", "grav": 0.04 * PSPEED,
 		})
+
 
 func _spawn_reveal_burst() -> void:
 	# brass sparks burst — 새 폼 등장
@@ -184,6 +194,7 @@ func _spawn_reveal_burst() -> void:
 			"size": 1.6 + randf() * 1.4, "kind": "brass_ember", "grav": -0.004 * PSPEED,
 		})
 
+
 # ── ground pass — 캐릭터 발치/뒤 ──
 func _draw_ground_pass(canvas: CanvasItem) -> void:
 	var ga := _global_alpha()
@@ -212,6 +223,7 @@ func _draw_ground_pass(canvas: CanvasItem) -> void:
 		var a: float = (1.0 - k) * ga * 0.55
 		var r: float = p["size"] * (1.0 + k * 1.2)
 		canvas.draw_circle(p["pos"], r, Color(0.78, 0.67, 0.47, a))
+
 
 # ── glow pass — 캐릭터 앞 ──
 func _draw_glow_pass(canvas: CanvasItem) -> void:
@@ -255,7 +267,10 @@ func _draw_glow_pass(canvas: CanvasItem) -> void:
 	# 파티클 (cyan_mote / cyan_shard / brass_spark / brass_ember)
 	_draw_particles(canvas, ga)
 
-func _draw_squashed_ring(canvas: CanvasItem, c: Vector2, radius: float, squash: float, col: Color, width: float) -> void:
+
+func _draw_squashed_ring(
+		canvas: CanvasItem, c: Vector2, radius: float, squash: float, col: Color, width: float
+) -> void:
 	var seg: int = 36
 	var pts := PackedVector2Array()
 	for i in range(seg + 1):
@@ -263,6 +278,7 @@ func _draw_squashed_ring(canvas: CanvasItem, c: Vector2, radius: float, squash: 
 		pts.append(c + Vector2(cos(ang) * radius, sin(ang) * radius * squash))
 	for i in range(pts.size() - 1):
 		canvas.draw_line(pts[i], pts[i + 1], col, width, true)
+
 
 func _draw_cracks(canvas: CanvasItem, ga: float, t: float) -> void:
 	# 캐릭터 중심에서 위로 5가닥 균열 — 진행도 t 만큼 그려짐
@@ -291,6 +307,7 @@ func _draw_cracks(canvas: CanvasItem, ga: float, t: float) -> void:
 			canvas.draw_line(s, e,
 				Color(COL_CRACK.r, COL_CRACK.g, COL_CRACK.b, ga * 0.35), 6.0, true)
 
+
 func _draw_particles(canvas: CanvasItem, ga: float) -> void:
 	for p in _particles:
 		var kind: String = p["kind"]
@@ -317,6 +334,7 @@ func _draw_particles(canvas: CanvasItem, ga: float) -> void:
 			canvas.draw_circle(p["pos"], pr,
 				Color(1.0, 0.78 - 0.24 * k, 0.43 - 0.16 * k, a * 0.9))
 
+
 # ── 블렌드 분리 레이어 ──
 class _DrawLayer:
 	extends Node2D
@@ -331,5 +349,7 @@ class _DrawLayer:
 
 	func _draw() -> void:
 		match get_meta("pass", "glow"):
-			"ground": _fx._draw_ground_pass(self)
-			_:       _fx._draw_glow_pass(self)
+			"ground":
+				_fx._draw_ground_pass(self)
+			_:
+				_fx._draw_glow_pass(self)

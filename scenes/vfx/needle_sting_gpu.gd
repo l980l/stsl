@@ -6,6 +6,7 @@ extends "res://scenes/vfx/needle_sting.gd"
 
 const _Helpers = preload("res://scenes/vfx/gpu_particle_helpers.gd")
 
+
 # CPU 부모의 _spawn_blood override — _particles array 비워두고 GPU emitter 만 spawn
 func _spawn_blood(impact_pos: Vector2) -> void:
 	# 작은 피 22 — 위 헤미스피어 사방 (HTML -PI/2 ± 0.7PI = ±126°), 어두운 빨강 일반 블렌드

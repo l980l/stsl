@@ -1,9 +1,15 @@
 extends SceneTree
 var d: RefCounted
-func _initialize() -> void: _run.call_deferred()
+
+
+func _initialize() -> void:
+	_run.call_deferred()
+
+
 func _run() -> void:
 	d = load("res://tools/video/director.gd").new(self)
-	if not d.start(6): return
+	if not d.start(6):
+		return
 	var t := "특별한 적"
 	var yi := {"yi_sun_sin": ["디펜드", "스트라이크", "디펜드", "스트라이크", "디펜드", "스트라이크", "디펜드", "스트라이크"]}
 	var na := {"napoleon": ["스트라이크", "디펜드", "스트라이크", "디펜드", "스트라이크", "일기당천", "디펜드", "스트라이크"]}

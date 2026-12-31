@@ -6,7 +6,7 @@ extends "res://tests/run_synergy_policy_balance.gd"
 # 측정 조건 (바꾸면 지난 결과와 비교할 수 없다)
 #   - 3인 파티: 덱 주인 + 나폴레옹·이순신·클레오파트라 중 앞에서부터 두 명. 각자 체력 100, 합 300.
 #   - 덱 주인은 시작 덱 10장 + 보상 6장(tests/archetype_balance_decks.gd 의 고정 16장), 동료는 시작 덱 10장.
-#   - 유물 없음. 막 보정(_apply_act_difficulty 의 체력·공격 배율) 없음. 치명타 꺼짐.
+#   - 유물 없음. 막 보정(EnemyFactory.scale_for_act 의 체력·공격 배율) 없음. 치명타 꺼짐.
 #   - 카드는 봇(tools/synergy_decision_policy.gd)이 고른다. 강화 전(grade 0)과 강화 후(grade 1)를 각각 돌린다.
 #   - 영웅 입력 턴 120번에서 끊는다(outcome = capped).
 #   - 전투 규칙과 작은 수 변환은 실제 BattleManager·EnemySmallNumbers 를 그대로 쓴다.
@@ -21,34 +21,81 @@ extends "res://tests/run_synergy_policy_balance.gd"
 #   MON_NO_ESCORT=1  엘리트·보스를 호위 없이 잰다(기본은 게임처럼 3인 기준 호위가 붙는다. id 는 같다)
 const GameManagerScript = preload("res://autoload/game_manager.gd")
 const EscortPacks = preload("res://resources/enemies/escort_packs.gd")
+const EnemyFactory := preload("res://autoload/run/enemy_factory.gd")
 const KINDS := ["normal", "variant", "elite", "boss"]
 
 var _packages := {}
 var _table_errors: Array = []
 
+
 # 조우 목록은 게임이 전투를 만들 때 보는 등록부에서 가져온다. 신화나 조우를 추가하면 저절로 포함된다.
 func _table() -> Array:
-	var gm = GameManagerScript.new()
-	var registry: Dictionary = gm._get_mythology_registry()
+	var gm: Variant = GameManagerScript.new()
+	var registry: Dictionary = EnemyFactory.MYTHOLOGIES
 	gm.free()
 	var out: Array = []
 	for myth in registry:
 		var normals: GDScript = registry[myth]["normals"]
 		var encounters: Array = normals.encounters()
 		for i in range(encounters.size()):
-			out.append(_entry("%s.n%02d" % [myth, i + 1], myth, "normal", i + 1, encounters[i], [normals]))
+			out.append(
+					_entry(
+							"%s.n%02d" % [myth, i + 1],
+							myth,
+							"normal",
+							i + 1,
+							encounters[i],
+							[normals]
+					)
+			)
 		for variant: Dictionary in normals.encounter_variants():
-			out.append(_entry("%s.v%02d" % [myth, variant["stage"]], myth, "variant", variant["stage"], variant["pack"], [normals]))
+			out.append(
+					_entry(
+							"%s.v%02d" % [myth, variant["stage"]],
+							myth,
+							"variant",
+							variant["stage"],
+							variant["pack"],
+							[normals]
+					)
+			)
 		var acts: Array = registry[myth]["acts"]
 		for a in range(acts.size()):
 			var act_file: GDScript = acts[a]
 			if act_file == null:
 				continue
 			for elite in act_file.elites():
-				out.append(_escorted(_entry("%s.e%d.%s" % [myth, a + 1, elite], myth, "elite", a + 1, [elite], [act_file]), act_file, normals))
+				out.append(
+						_escorted(
+								_entry(
+										"%s.e%d.%s" % [myth, a + 1, elite],
+										myth,
+										"elite",
+										a + 1,
+										[elite],
+										[act_file]
+								),
+								act_file,
+								normals
+						)
+				)
 			var boss: String = act_file.boss()
-			out.append(_escorted(_entry("%s.b%d.%s" % [myth, a + 1, boss], myth, "boss", a + 1, [boss], [act_file]), act_file, normals))
+			out.append(
+					_escorted(
+							_entry(
+									"%s.b%d.%s" % [myth, a + 1, boss],
+									myth,
+									"boss",
+									a + 1,
+									[boss],
+									[act_file]
+							),
+							act_file,
+							normals
+					)
+			)
 	return out
+
 
 # 게임과 같은 방법으로 3인 기준 호위를 붙인다. 본체는 0번 그대로다.
 func _escorted(enc: Dictionary, act_file: GDScript, normals: GDScript) -> Dictionary:
@@ -61,10 +108,19 @@ func _escorted(enc: Dictionary, act_file: GDScript, normals: GDScript) -> Dictio
 	enc.members.append_array(escorts)
 	enc.names = [main_name] + EscortPacks.spec(act_file, main_name)["pack"]
 	enc.label = "+".join(enc.names)
-	enc.shown = " + ".join(enc.members.map(func(enemy: Resource) -> String: return str(TranslationServer.translate(enemy.enemy_name))))
+	enc.shown = " + ".join(
+			enc.members.map(
+					func(enemy: Resource) -> String: return str(
+							TranslationServer.translate(enemy.enemy_name)
+					)
+			)
+	)
 	return enc
 
-func _entry(id: String, myth: String, kind: String, step: int, names: Array, files: Array) -> Dictionary:
+
+func _entry(
+		id: String, myth: String, kind: String, step: int, names: Array, files: Array
+) -> Dictionary:
 	var members: Array = []
 	var shown: Array = []
 	for member in names:
@@ -78,10 +134,21 @@ func _entry(id: String, myth: String, kind: String, step: int, names: Array, fil
 			continue
 		members.append(enemy)
 		shown.append(str(TranslationServer.translate(enemy.enemy_name)))
-	return {"id": id, "myth": myth, "kind": kind, "step": step, "label": "+".join(names), "names": names, "shown": " + ".join(shown), "members": members}
+	return {
+		"id": id,
+		"myth": myth,
+		"kind": kind,
+		"step": step,
+		"label": "+".join(names),
+		"names": names,
+		"shown": " + ".join(shown),
+		"members": members,
+	}
+
 
 func _env_list(key: String) -> PackedStringArray:
 	return OS.get_environment(key).split(",", false)
+
 
 func _env_ints(key: String, fallback: Array) -> Array:
 	var out: Array = []
@@ -89,8 +156,12 @@ func _env_ints(key: String, fallback: Array) -> Array:
 		out.append(int(raw))
 	return out if not out.is_empty() else fallback
 
+
 func _matches(enc: Dictionary, token: String) -> bool:
-	return token == enc.id or enc.names.any(func(member: String) -> bool: return token == "%s.%s" % [enc.myth, member])
+	return token == enc.id or enc.names.any(
+			func(member: String) -> bool: return token == "%s.%s" % [enc.myth, member]
+	)
+
 
 # 고른 조우만 남긴다. 아무것도 가리키지 않는 이름은 조용히 넘기지 않고 오류로 돌려준다.
 func _filter_table(table: Array, errors: Array) -> Array:
@@ -107,19 +178,25 @@ func _filter_table(table: Array, errors: Array) -> Array:
 		if not table.any(func(enc: Dictionary) -> bool: return _matches(enc, token)):
 			errors.append("모르는 조우·몬스터 id: " + token)
 	var out: Array = table.filter(func(enc: Dictionary) -> bool:
-		return (kinds.is_empty() or enc.kind in kinds) \
-			and (myths.is_empty() or enc.myth in myths) \
-			and (only.is_empty() or Array(only).any(func(token: String) -> bool: return _matches(enc, token))))
+		if not (kinds.is_empty() or enc.kind in kinds):
+			return false
+		if not (myths.is_empty() or enc.myth in myths):
+			return false
+		var wanted := func(token: String) -> bool: return _matches(enc, token)
+		return only.is_empty() or Array(only).any(wanted))
 	if out.is_empty() and errors.is_empty():
 		errors.append("조건에 맞는 조우가 없음")
 	return out
+
 
 func _pick_decks(errors: Array) -> Array:
 	var wanted := _env_list("MON_DECKS")
 	for id in wanted:
 		if not Definitions.DECKS.any(func(deck: Dictionary) -> bool: return deck.id == id):
 			errors.append("모르는 덱: " + id)
-	var decks: Array = Definitions.DECKS.filter(func(deck: Dictionary) -> bool: return wanted.is_empty() or deck.id in wanted)
+	var decks: Array = Definitions.DECKS.filter(
+			func(deck: Dictionary) -> bool: return wanted.is_empty() or deck.id in wanted
+	)
 	var shard := OS.get_environment("MON_SHARD").split("/", false)
 	if shard.size() != 2:
 		return decks
@@ -128,6 +205,7 @@ func _pick_decks(errors: Array) -> Array:
 		if i % int(shard[1]) == int(shard[0]):
 			out.append(decks[i])
 	return out
+
 
 func _run() -> void:
 	AudioServer.set_bus_mute(0, true)
@@ -182,9 +260,29 @@ func _run() -> void:
 				for grade in [0, 1]:
 					for seed_value in seeds:
 						var segment := {"label": deck.id, "hero_ids": heroes, "probe_card": ""}
-						var r: Dictionary = await _simulate(_encounter[0], segment, grade, seed_value, true)
-						out.store_line(JSON.stringify({"deck": deck.id, "hero": deck.hero, "enc": enc.id, "kind": enc.kind, "myth": enc.myth, "step": enc.step, "label": enc.label,
-							"hp": hp_percent, "grade": grade, "seed": seed_value, "outcome": r.outcome, "turns": r.hero_input_turns, "hp_left": r.remaining_hp, "alive": r.living_heroes}))
+						var r: Dictionary = await _simulate(
+								_encounter[0], segment, grade, seed_value, true
+						)
+						out.store_line(
+								JSON.stringify(
+										{
+											"deck": deck.id,
+											"hero": deck.hero,
+											"enc": enc.id,
+											"kind": enc.kind,
+											"myth": enc.myth,
+											"step": enc.step,
+											"label": enc.label,
+											"hp": hp_percent,
+											"grade": grade,
+											"seed": seed_value,
+											"outcome": r.outcome,
+											"turns": r.hero_input_turns,
+											"hp_left": r.remaining_hp,
+											"alive": r.living_heroes,
+										}
+								)
+						)
 						count += 1
 		out.flush()
 		print("MON done %s (%d battles so far)" % [deck.id, count])
@@ -192,8 +290,11 @@ func _run() -> void:
 	print("MON finished: %d battles" % count)
 	quit(0)
 
+
 func _starter_cards(hero_id: String, grade: int, candidate: bool) -> Array:
 	var result := super._starter_cards(hero_id, grade, candidate)
 	for slug in _packages.get(hero_id, []):
-		result.append(_variant_card(_sources["card.%s.%s.name" % [hero_id, slug]], grade, candidate))
+		result.append(
+				_variant_card(_sources["card.%s.%s.name" % [hero_id, slug]], grade, candidate)
+		)
 	return result

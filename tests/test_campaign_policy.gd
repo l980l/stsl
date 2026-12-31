@@ -1,15 +1,31 @@
 extends SceneTree
 
+
 func _initialize() -> void:
-	var policy = load("res://tools/campaign_bot.gd")
+	var policy: GDScript = load("res://tools/campaign_bot.gd")
 	var restored_ids: Array = policy._integer_ids(JSON.parse_string("[24, 59]"))
 	var restored_node_ok: bool = 24 in restored_ids and 59 in restored_ids
 	var ok: bool = policy._budget_pick([180.0, 288.0, 180.0, 180.0], [1, 2, 1, 1], 3) != 1
 	ok = ok and policy._valid_decision_ablation("none", "", "corrected")
-	ok = ok and policy._valid_decision_ablation("corrected-targets", "checkpoint.json", "guard-aware")
-	ok = ok and policy._valid_decision_ablation("corrected-targets", "checkpoint.json", "synergy-aware")
+	ok = (
+			ok
+			and policy._valid_decision_ablation(
+					"corrected-targets", "checkpoint.json", "guard-aware"
+			)
+	)
+	ok = (
+			ok
+			and policy._valid_decision_ablation(
+					"corrected-targets", "checkpoint.json", "synergy-aware"
+			)
+	)
 	ok = ok and not policy._valid_decision_ablation("corrected-targets", "", "guard-aware")
-	ok = ok and not policy._valid_decision_ablation("corrected-targets", "checkpoint.json", "corrected")
+	ok = (
+			ok
+			and not policy._valid_decision_ablation(
+					"corrected-targets", "checkpoint.json", "corrected"
+			)
+	)
 	ok = ok and not policy._valid_decision_ablation("typo", "checkpoint.json", "guard-aware")
 	ok = ok and restored_node_ok
 	ok = ok and policy._budget_pick([180.0, 45.0], [1, 0], 1) == 1
@@ -20,7 +36,7 @@ func _initialize() -> void:
 	ok = ok and not policy._input_matches_turn(2, 2, "", "hero:napoleon", true)
 	ok = ok and not policy._input_matches_turn(2, 2, "hero:napoleon", "hero:napoleon", false)
 	ok = ok and policy._input_matches_turn(2, 2, "hero:napoleon", "hero:napoleon", true)
-	var effect = load("res://resources/effect_resource.gd").new()
+	var effect: Variant = load("res://resources/effect_resource.gd").new()
 	ok = ok and policy._cleanse_value({"poison_dmg": 4, "poison_dur": 3}, 10) == 360.0
 	ok = ok and policy._cleanse_value({"poison_dmg": 40, "poison_dur": 3}, 1) == 360.0
 	ok = ok and policy._cleanse_value({"poison_dmg": 4, "poison_dur": 0}, 10) == 0.0

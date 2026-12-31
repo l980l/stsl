@@ -4,10 +4,12 @@ extends RefCounted
 
 const GameManagerClass = preload("res://autoload/game_manager.gd")
 const MapGen = preload("res://autoload/map_generator.gd")
+const EnemyFactory := preload("res://autoload/run/enemy_factory.gd")
 
 var passed: int = 0
 var failed: int = 0
 var _to_free: Array = []
+
 
 func run_all() -> Dictionary:
 	test_run_map_initialized()
@@ -35,6 +37,7 @@ func run_all() -> Dictionary:
 	_to_free.clear()
 	return {"passed": passed, "failed": failed}
 
+
 func _assert(cond: bool, msg: String) -> void:
 	if cond:
 		passed += 1
@@ -42,6 +45,7 @@ func _assert(cond: bool, msg: String) -> void:
 	else:
 		failed += 1
 		push_error("  FAIL: " + msg)
+
 
 func _make_gm() -> GameManagerClass:
 	var gm := GameManagerClass.new()
@@ -54,6 +58,7 @@ func _make_gm() -> GameManagerClass:
 	_to_free.append(gm)
 	return gm
 
+
 func test_run_map_initialized() -> void:
 	print("[TestGameManager] test_run_map_initialized")
 	var gm := _make_gm()
@@ -63,6 +68,7 @@ func test_run_map_initialized() -> void:
 	_assert(gm.available_node_ids.size() >= 2 and gm.available_node_ids.size() <= 6,
 		"초기 접근 가능 노드 2~6개")
 
+
 func test_enter_node_marks_visited() -> void:
 	print("[TestGameManager] test_enter_node_marks_visited")
 	var gm := _make_gm()
@@ -71,12 +77,14 @@ func test_enter_node_marks_visited() -> void:
 	_assert(gm.run_map[0].visited, "enter_node 후 visited = true")
 	_assert(gm.current_node_id == 0, "current_node_id == 0")
 
+
 func test_enter_battle_sets_pending_enemies() -> void:
 	print("[TestGameManager] test_enter_battle_sets_pending_enemies")
 	var gm := _make_gm()
 	# node 0 = floor 0, col 0 = BATTLE 타입
 	gm.enter_node(0)
 	_assert(gm.pending_enemies.size() > 0, "BATTLE 노드 진입 시 pending_enemies 설정")
+
 
 func test_complete_battle_generates_rewards() -> void:
 	print("[TestGameManager] test_complete_battle_generates_rewards")
@@ -86,7 +94,9 @@ func test_complete_battle_generates_rewards() -> void:
 	# 로컬 gm 인스턴스는 SceneTree 외부 → TeamManager 싱글톤 접근 불가
 	# → card_rewards는 빈 배열. complete_battle이 예외 없이 완료되면 정상
 	_assert(gm.card_rewards is Array, "complete_battle 후 card_rewards는 Array")
-	_assert(gm.current_state == 2, "complete_battle 후 상태 CARD_PICK(2)으로 변경")  # GameState.CARD_PICK == 2
+	# GameState.CARD_PICK == 2
+	_assert(gm.current_state == 2, "complete_battle 후 상태 CARD_PICK(2)으로 변경")
+
 
 func test_battle_lost_goes_to_game_over() -> void:
 	print("[TestGameManager] test_battle_lost_goes_to_game_over")
@@ -96,46 +106,51 @@ func test_battle_lost_goes_to_game_over() -> void:
 	_assert(gm.run_won == false, "패배 시 run_won == false")
 	_assert(gm.current_state == 6, "패배 시 상태 GAME_OVER(6)으로 변경")  # GameState.GAME_OVER == 6
 
+
 func test_enter_shop_sets_state() -> void:
 	print("[TestGameManager] test_enter_shop_sets_state")
-	var MapNodeRes = load("res://resources/map_node_resource.gd")
+	var MapNodeRes: GDScript = load("res://resources/map_node_resource.gd")
 	var gm := _make_gm()
 	gm.run_map[0].room_type = MapNodeRes.RoomType.SHOP
 	gm.enter_node(0)
 	_assert(gm.current_state == 4, "SHOP 노드 진입 시 상태 SHOP(4)으로 변경")  # GameState.SHOP == 4
 
+
 func test_complete_shop_returns_to_map() -> void:
 	print("[TestGameManager] test_complete_shop_returns_to_map")
-	var MapNodeRes = load("res://resources/map_node_resource.gd")
+	var MapNodeRes: GDScript = load("res://resources/map_node_resource.gd")
 	var gm := _make_gm()
 	gm.run_map[0].room_type = MapNodeRes.RoomType.SHOP
 	gm.enter_node(0)
 	gm.complete_shop()
 	_assert(gm.current_state == 0, "complete_shop 후 상태 MAP(0)으로 변경")  # GameState.MAP == 0
 
+
 func test_elite_battle_gives_two_card_picks() -> void:
 	print("[TestGameManager] test_elite_battle_gives_two_card_picks")
-	var MapNodeRes = load("res://resources/map_node_resource.gd")
+	var MapNodeRes: GDScript = load("res://resources/map_node_resource.gd")
 	var gm := _make_gm()
 	gm.run_map[0].room_type = MapNodeRes.RoomType.ELITE
 	gm.enter_node(0)
 	gm.complete_battle(true)
 	_assert(gm.card_rewards_pick_count == 2, "엘리트 전투 승리 시 카드 2장 선택 가능")
 
+
 func test_complete_rest_returns_to_map() -> void:
 	print("[TestGameManager] test_complete_rest_returns_to_map")
-	var MapNodeRes = load("res://resources/map_node_resource.gd")
+	var MapNodeRes: GDScript = load("res://resources/map_node_resource.gd")
 	var gm := _make_gm()
 	gm.run_map[0].room_type = MapNodeRes.RoomType.REST
 	gm.enter_node(0)
 	gm.complete_rest()
 	_assert(gm.current_state == 0, "complete_rest 후 상태 MAP(0)으로 변경")  # GameState.MAP == 0
 
+
 func test_upgrade_card_damage() -> void:
 	print("[TestGameManager] test_upgrade_card_damage")
 	var gm := _make_gm()
-	var CardRes = load("res://resources/card_resource.gd")
-	var EffRes = load("res://resources/effect_resource.gd")
+	var CardRes: GDScript = load("res://resources/card_resource.gd")
+	var EffRes: GDScript = load("res://resources/effect_resource.gd")
 	var card: Resource = CardRes.new()
 	card.cost = 1
 	card.rarity = CardRes.Rarity.UNCOMMON  # rate=0.10, max_upgrade_level=1
@@ -148,11 +163,12 @@ func test_upgrade_card_damage() -> void:
 	_assert(card.upgrade_level == 1, "업그레이드 후 upgrade_level == 1")
 	_assert(eff.value == 11, "UNCOMMON DAMAGE: int(10 * 1.10) == 11")
 
+
 func test_upgrade_card_rare_block() -> void:
 	print("[TestGameManager] test_upgrade_card_rare_block")
 	var gm := _make_gm()
-	var CardRes = load("res://resources/card_resource.gd")
-	var EffRes = load("res://resources/effect_resource.gd")
+	var CardRes: GDScript = load("res://resources/card_resource.gd")
+	var EffRes: GDScript = load("res://resources/effect_resource.gd")
 	var card: Resource = CardRes.new()
 	card.rarity = CardRes.Rarity.RARE  # rate=0.12, max_upgrade_level=1
 	var eff: Resource = EffRes.new()
@@ -164,11 +180,12 @@ func test_upgrade_card_rare_block() -> void:
 	_assert(card.upgrade_level == 1, "업그레이드 후 upgrade_level == 1")
 	_assert(eff.value == 11, "RARE BLOCK: int(10 * 1.12) == 11")
 
+
 func test_upgrade_card_no_op_if_already_upgraded() -> void:
 	print("[TestGameManager] test_upgrade_card_no_op_if_already_upgraded")
 	var gm := _make_gm()
-	var CardRes = load("res://resources/card_resource.gd")
-	var EffRes = load("res://resources/effect_resource.gd")
+	var CardRes: GDScript = load("res://resources/card_resource.gd")
+	var EffRes: GDScript = load("res://resources/effect_resource.gd")
 	var card: Resource = CardRes.new()
 	card.rarity = CardRes.Rarity.UNCOMMON  # max_upgrade_level=1
 	card.upgrade_level = 1  # 이미 최대 강화
@@ -181,18 +198,21 @@ func test_upgrade_card_no_op_if_already_upgraded() -> void:
 	_assert(card.upgrade_level == 1, "최대 강화 카드는 upgrade_level 변경 없음")
 	_assert(eff.value == 11, "최대 강화 카드는 수치 변경 없음")
 
+
 func test_enter_card_upgrade_sets_state() -> void:
 	print("[TestGameManager] test_enter_card_upgrade_sets_state")
-	var MapNodeRes = load("res://resources/map_node_resource.gd")
+	var MapNodeRes: GDScript = load("res://resources/map_node_resource.gd")
 	var gm := _make_gm()
 	gm.run_map[0].room_type = MapNodeRes.RoomType.REST
 	gm.enter_node(0)
 	gm.enter_card_upgrade()
-	_assert(gm.current_state == 7, "카드 강화 진입 시 상태 CARD_UPGRADE(7)으로 변경")  # GameState.CARD_UPGRADE == 7
+	# GameState.CARD_UPGRADE == 7
+	_assert(gm.current_state == 7, "카드 강화 진입 시 상태 CARD_UPGRADE(7)으로 변경")
+
 
 func test_boss_card_pick_goes_to_upgrade() -> void:
 	print("[TestGameManager] test_boss_card_pick_goes_to_upgrade")
-	var MapNodeRes = load("res://resources/map_node_resource.gd")
+	var MapNodeRes: GDScript = load("res://resources/map_node_resource.gd")
 	var gm := _make_gm()
 	gm.run_map[0].room_type = MapNodeRes.RoomType.BOSS
 	gm.enter_node(0)
@@ -200,6 +220,7 @@ func test_boss_card_pick_goes_to_upgrade() -> void:
 	gm.complete_card_pick()
 	_assert(gm.current_state == 7, "보스 카드픽 완료 후 CARD_UPGRADE(7) 상태")
 	_assert(gm.pending_boss_upgrade == true, "pending_boss_upgrade == true")
+
 
 func test_complete_event_returns_to_map() -> void:
 	print("[TestGameManager] test_complete_event_returns_to_map")
@@ -209,6 +230,7 @@ func test_complete_event_returns_to_map() -> void:
 	_assert(gm.current_state == 0, "complete_event 후 MAP(0) 상태")
 	_assert(gm.pending_event == null, "pending_event 초기화")
 
+
 func test_start_run_with_cleopatra() -> void:
 	print("[TestGameManager] test_start_run_with_cleopatra")
 	var gm := _make_gm()
@@ -217,6 +239,7 @@ func test_start_run_with_cleopatra() -> void:
 	_assert(gm.run_map.size() >= 30, "클레오파트라로 시작해도 맵 30+ 노드")
 	_assert(gm.available_node_ids.size() >= 2 and gm.available_node_ids.size() <= 6,
 		"초기 접근 가능 노드 2~6개")
+
 
 func test_act_serialization() -> void:
 	print("[TestGameManager] test_act_serialization")
@@ -229,11 +252,12 @@ func test_act_serialization() -> void:
 	_assert(gm.current_act == 2, "from_dict restores current_act")
 	passed += 1
 
+
 func test_act_transition() -> void:
 	print("[TestGameManager] test_act_transition")
 	var gm := _make_gm()
 	gm.current_act = 1
-	gm._start_next_act()
+	gm.start_next_act()
 	_assert(gm.current_act == 2, "act incremented to 2")
 	_assert(gm.current_floor == 0, "floor reset")
 	_assert(gm.current_node_id == -1, "node_id reset")
@@ -242,18 +266,19 @@ func test_act_transition() -> void:
 		"available nodes reset (2~6개)")
 	passed += 1
 
+
 func test_act_difficulty() -> void:
 	print("[TestGameManager] test_act_difficulty")
 	var gm := _make_gm()
-	var GreekNormals = preload("res://resources/enemies/greek/greek_normals.gd")
+	var GreekNormals := preload("res://resources/enemies/greek/greek_normals.gd")
 	var scene := load("res://characters/enemies/satyr/satyr.tscn") as PackedScene
 
 	var e1: Resource = GreekNormals.satyr(scene)
-	gm._apply_act_difficulty([e1], 1)
+	EnemyFactory.scale_for_act([e1], 1)
 	var hp1: int = e1.max_hp
 
 	var e2: Resource = GreekNormals.satyr(scene)
-	gm._apply_act_difficulty([e2], 2)
+	EnemyFactory.scale_for_act([e2], 2)
 	var hp2: int = e2.max_hp
 
 	_assert(hp2 > hp1, "Act 2 enemy HP > Act 1 HP (multiplier 1.3)")

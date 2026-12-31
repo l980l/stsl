@@ -9,6 +9,7 @@ const _Helpers = preload("res://scenes/vfx/gpu_particle_helpers.gd")
 var _muzzle_made: bool = false
 var _impact_made: bool = false
 
+
 func _spawn_muzzle() -> void:
 	if _muzzle_made:
 		return
@@ -49,6 +50,7 @@ func _spawn_muzzle() -> void:
 		side * randf_range(-0.6, -0.4) + Vector2(0.0, -3.0 - randf()),
 		1.6, 5.0, "casing", 0.32, randf() * TAU, randf_range(-0.5, 0.5)))
 
+
 func _spawn_impact(pos: Vector2, ang: float) -> void:
 	if _impact_made:
 		return
@@ -82,6 +84,8 @@ func _spawn_impact(pos: Vector2, ang: float) -> void:
 	dust.position = pos
 	add_child(dust)
 	# chip 8 (회전 파편) — 원본 COL_STEEL (밝은 회색 #cfd4dd)
-	var chip := _Helpers.make_chunk_emitter(COL_STEEL, _pcount(8), 1.3, 180.0, 480.0, 1080.0, 2.0, 4.0)
+	var chip := _Helpers.make_chunk_emitter(
+			COL_STEEL, _pcount(8), 1.3, 180.0, 480.0, 1080.0, 2.0, 4.0
+	)
 	chip.position = pos
 	add_child(chip)

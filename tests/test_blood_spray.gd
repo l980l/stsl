@@ -8,11 +8,13 @@ const BloodSpray = preload("res://scenes/vfx/blood_spray.gd")
 var passed: int = 0
 var failed: int = 0
 
+
 func run_all() -> Dictionary:
 	test_ellipse_point_count()
 	test_ellipse_axis_aligned()
 	test_ellipse_rotated()
 	return {"passed": passed, "failed": failed}
+
 
 func _assert(cond: bool, msg: String) -> void:
 	if cond:
@@ -22,10 +24,12 @@ func _assert(cond: bool, msg: String) -> void:
 		failed += 1
 		print("  FAIL: " + msg)
 
+
 func test_ellipse_point_count() -> void:
 	print("[TestBloodSpray] test_ellipse_point_count")
 	var e: PackedVector2Array = BloodSpray.ellipse_poly(Vector2(100, 100), 16.0, 7.0, 0.0, 10)
 	_assert(e.size() == 10, "타원 윤곽 10점 (실제: %d)" % e.size())
+
 
 func test_ellipse_axis_aligned() -> void:
 	print("[TestBloodSpray] test_ellipse_axis_aligned")
@@ -34,6 +38,7 @@ func test_ellipse_axis_aligned() -> void:
 	var e: PackedVector2Array = BloodSpray.ellipse_poly(c, 16.0, 7.0, 0.0, 8)
 	_assert(e[0].is_equal_approx(c + Vector2(16, 0)), "회전0 첫 점 = center + (rx,0)")
 	_assert(e[2].is_equal_approx(c + Vector2(0, 7)), "회전0 1/4점 = center + (0,ry)")
+
 
 func test_ellipse_rotated() -> void:
 	print("[TestBloodSpray] test_ellipse_rotated")

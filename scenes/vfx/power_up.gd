@@ -7,35 +7,22 @@ extends Node2D
 # 파티클 갯수 — GameSettings.particle_count_scale 적용 (하/중/상 = 0.25/0.5/1.0배)
 var _particle_scale_override: float = -1.0
 
-func _pcount(n: int) -> int:
-	if _particle_scale_override > 0.0:
-		return maxi(1, int(round(n * _particle_scale_override)))
-	var gs := get_node_or_null("/root/GameSettings")
-	return n if gs == null else maxi(1, int(round(n * gs.particle_count_scale())))
+const COL_HOT := Color(1.0, 1.0, 1.0)  # 흰 코어
+const COL_CYAN := Color(0.486, 0.875, 1.0)  # #7cdfff 청록 에너지
+const COL_DEEP := Color(0.117, 0.435, 0.722)  # #1e6fb8 진청
+const COL_WARM := Color(1.0, 0.706, 0.329)  # #ffb454 따뜻한 강조
+const COL_DUST := Color(0.549, 0.706, 0.863)  # 청색 dust
 
-func _scale() -> float:
-	if _particle_scale_override > 0.0:
-		return _particle_scale_override
-	var gs := get_node_or_null("/root/GameSettings")
-	return 1.0 if gs == null else gs.particle_count_scale()
-
-
-const COL_HOT   := Color(1.0, 1.0, 1.0)            # 흰 코어
-const COL_CYAN  := Color(0.486, 0.875, 1.0)        # #7cdfff 청록 에너지
-const COL_DEEP  := Color(0.117, 0.435, 0.722)      # #1e6fb8 진청
-const COL_WARM  := Color(1.0, 0.706, 0.329)        # #ffb454 따뜻한 강조
-const COL_DUST  := Color(0.549, 0.706, 0.863)      # 청색 dust
-
-const CHARGE_TIME  := 0.5    # inflow + aura ramp
+const CHARGE_TIME := 0.5  # inflow + aura ramp
 const IMPACT_DELAY := CHARGE_TIME  # battle_manager 동기화
-const HOLD_TIME    := 0.3    # peak hold
-const FADE_TIME    := 0.35   # 페이드아웃
-const AURA_W       := 110.0
-const AURA_H       := 160.0
-const STREAK_W     := 220.0  # 솟구치는 streak 가로 폭
-const STREAK_H     := 200.0  # streak 솟구치는 높이
+const HOLD_TIME := 0.3  # peak hold
+const FADE_TIME := 0.35  # 페이드아웃
+const AURA_W := 110.0
+const AURA_H := 160.0
+const STREAK_W := 220.0  # 솟구치는 streak 가로 폭
+const STREAK_H := 200.0  # streak 솟구치는 높이
 const STREAK_COUNT := 8
-const PSPEED       := 60.0
+const PSPEED := 60.0
 
 ## 화면 플래시 + power-up SFX 트리거 (peak 시점)
 signal screen_effect
@@ -46,6 +33,27 @@ var _caster := Vector2.ZERO
 var _ground_pos := Vector2.ZERO
 var _has_ground: bool = false
 
+var _age := -1.0  # 0..CHARGE_TIME+HOLD+FADE
+var _impact_emitted := false
+var _particles: Array = []
+var _ground_layer: Node2D  # 가산 블렌드, 캐릭터 뒤 — aura + 바닥 dust
+var _glow_layer: Node2D  # 가산 블렌드, 캐릭터 앞 — streak, inflow mote, peak shock
+
+
+func _pcount(n: int) -> int:
+	if _particle_scale_override > 0.0:
+		return maxi(1, int(round(n * _particle_scale_override)))
+	var gs := get_node_or_null("/root/GameSettings")
+	return n if gs == null else maxi(1, int(round(n * gs.particle_count_scale())))
+
+
+func _scale() -> float:
+	if _particle_scale_override > 0.0:
+		return _particle_scale_override
+	var gs := get_node_or_null("/root/GameSettings")
+	return 1.0 if gs == null else gs.particle_count_scale()
+
+
 func set_ground_anchor(pos: Vector2) -> void:
 	_ground_pos = pos
 	_has_ground = true
@@ -53,14 +61,10 @@ func set_ground_anchor(pos: Vector2) -> void:
 		_ground_layer.z_as_relative = false
 		_ground_layer.z_index = int(pos.y) - 1  # 캐릭터(y_sort) 뒤로
 
-var _age := -1.0          # 0..CHARGE_TIME+HOLD+FADE
-var _impact_emitted := false
-var _particles: Array = []
-var _ground_layer: Node2D  # 가산 블렌드, 캐릭터 뒤 — aura + 바닥 dust
-var _glow_layer: Node2D    # 가산 블렌드, 캐릭터 앞 — streak, inflow mote, peak shock
 
 func _foot_pos() -> Vector2:
 	return _ground_pos if _has_ground else _caster
+
 
 func _ready() -> void:
 	set_process(false)
@@ -75,6 +79,7 @@ func _ready() -> void:
 	add_child(_glow_layer)
 	_glow_layer.set_meta("pass", "glow")
 
+
 # caster_pos = 적 위치 (몸체 중심), target_pos 무시. 바닥 좌표는 set_ground_anchor 로 별도 지정.
 func play(caster_pos: Vector2, _target_pos: Vector2) -> void:
 	_caster = caster_pos
@@ -83,6 +88,7 @@ func play(caster_pos: Vector2, _target_pos: Vector2) -> void:
 	await get_tree().create_timer(CHARGE_TIME + HOLD_TIME + FADE_TIME + 0.1).timeout
 	if is_inside_tree():
 		queue_free()
+
 
 # 외곽에서 적 위치로 inflow 파티클 spawn (homing)
 func _spawn_inflow(n: int) -> void:
@@ -108,6 +114,7 @@ func _spawn_inflow(n: int) -> void:
 			"homing": true,
 		})
 
+
 # 바닥 부유 dust (캐릭터 발치에서 위로 솟구침) — _foot_pos 기준
 func _spawn_dust(n: int) -> void:
 	var foot: Vector2 = _foot_pos()
@@ -123,6 +130,7 @@ func _spawn_dust(n: int) -> void:
 			"homing": false,
 			"grav": -0.005,
 		})
+
 
 # peak 시 폭발 — 외곽으로 튀는 mote + dust ring
 func _spawn_peak_burst() -> void:
@@ -155,6 +163,7 @@ func _spawn_peak_burst() -> void:
 			"homing": false,
 			"grav": -0.005,
 		})
+
 
 func _process(delta: float) -> void:
 	_age += delta
@@ -195,12 +204,14 @@ func _process(delta: float) -> void:
 	_ground_layer.queue_redraw()
 	_glow_layer.queue_redraw()
 
+
 # 페이드 알파 계산 — Phase 끝나면 0 으로
 func _global_alpha() -> float:
 	if _age < CHARGE_TIME + HOLD_TIME:
 		return clampf(_age / 0.2, 0.0, 1.0)  # 빠른 페이드인
 	var t: float = (_age - (CHARGE_TIME + HOLD_TIME)) / FADE_TIME
 	return clampf(1.0 - t, 0.0, 1.0)
+
 
 # ── ground (가산 블렌드, 캐릭터 뒤) — aura + dust (발치 효과) ──
 func _draw_ground_pass(canvas: CanvasItem) -> void:
@@ -215,6 +226,7 @@ func _draw_ground_pass(canvas: CanvasItem) -> void:
 		var a: float = (1.0 - k) * 0.4 * ga
 		var r: float = p["size"] * (1.0 + k * 1.3)
 		canvas.draw_circle(p["pos"], r, Color(COL_DUST, a))
+
 
 # ── glow (가산 블렌드, 캐릭터 앞) — vertical streaks, inflow mote, peak shock ──
 func _draw_glow_pass(canvas: CanvasItem) -> void:
@@ -242,11 +254,16 @@ func _draw_glow_pass(canvas: CanvasItem) -> void:
 	if _impact_emitted:
 		_draw_peak_shock(canvas, ga)
 
+
 func _mote_color(tint: String, a: float) -> Color:
 	match tint:
-		"warm":  return Color(1.0, 0.823, 0.549, a)
-		"cyan":  return Color(0.588, 0.921, 1.0, a)
-		_:        return Color(0.941, 0.980, 1.0, a)
+		"warm":
+			return Color(1.0, 0.823, 0.549, a)
+		"cyan":
+			return Color(0.588, 0.921, 1.0, a)
+		_:
+			return Color(0.941, 0.980, 1.0, a)
+
 
 # 발치 청록 aura — 발 밑에서 위로 솟는 빛기둥 (캐릭터 뒤로 렌더링)
 func _draw_aura(canvas: CanvasItem, ga: float) -> void:
@@ -276,6 +293,7 @@ func _draw_aura(canvas: CanvasItem, ga: float) -> void:
 		Vector2(foot.x - w_top, top_y),
 	]), Color(COL_CYAN, alpha * 0.45))
 
+
 # 적 머리 위로 솟구치는 vertical light streaks (HTML spires)
 func _draw_streaks(canvas: CanvasItem, ga: float) -> void:
 	var grow: float = clampf(_age / 0.35, 0.0, 1.0)
@@ -292,7 +310,10 @@ func _draw_streaks(canvas: CanvasItem, ga: float) -> void:
 		y_bot = min(y_bot, _caster.y)  # 시작은 아래쪽 cap
 		var line_a: float = alpha * (1.0 - phase)
 		canvas.draw_line(Vector2(x, y_bot), Vector2(x, y_top), Color(COL_CYAN, line_a), 2.0, true)
-		canvas.draw_line(Vector2(x, y_bot), Vector2(x, y_top), Color(COL_HOT, line_a * 0.5), 1.0, true)
+		canvas.draw_line(
+				Vector2(x, y_bot), Vector2(x, y_top), Color(COL_HOT, line_a * 0.5), 1.0, true
+		)
+
 
 # peak 시 한 번의 shockwave ring
 func _draw_peak_shock(canvas: CanvasItem, ga: float) -> void:
@@ -311,7 +332,10 @@ func _draw_peak_shock(canvas: CanvasItem, ga: float) -> void:
 	var rad: float = 20.0 * sc
 	var thick: float = lerpf(5.0, 1.0, t)
 	canvas.draw_arc(_caster, rad, 0.0, TAU, 48, Color(COL_CYAN, alpha), thick, true)
-	canvas.draw_arc(_caster, rad * 0.85, 0.0, TAU, 36, Color(COL_HOT, alpha * 0.7), thick * 0.5, true)
+	canvas.draw_arc(
+			_caster, rad * 0.85, 0.0, TAU, 36, Color(COL_HOT, alpha * 0.7), thick * 0.5, true
+	)
+
 
 # ── 블렌드 분리 레이어 — meta("pass") 로 ground/glow 분기 ──
 class _DrawLayer:

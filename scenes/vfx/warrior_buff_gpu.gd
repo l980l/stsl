@@ -7,48 +7,29 @@ const _Helpers = preload("res://scenes/vfx/gpu_particle_helpers.gd")
 
 var _particle_scale_override: float = -1.0
 
-func _pcount(n: int) -> int:
-	if _particle_scale_override > 0.0:
-		return maxi(1, int(round(n * _particle_scale_override)))
-	var gs := get_node_or_null("/root/GameSettings")
-	return n if gs == null else maxi(1, int(round(n * gs.particle_count_scale())))
-
-func _scale() -> float:
-	if _particle_scale_override > 0.0:
-		return _particle_scale_override
-	var gs := get_node_or_null("/root/GameSettings")
-	return 1.0 if gs == null else gs.particle_count_scale()
-
-const COL_HOT   := Color(1.0, 0.941, 0.753)
-const COL_MID   := Color(1.0, 0.478, 0.165)
-const COL_DEEP  := Color(0.784, 0.188, 0.078)
-const COL_DUST  := Color(0.784, 0.549, 0.353)
+const COL_HOT := Color(1.0, 0.941, 0.753)
+const COL_MID := Color(1.0, 0.478, 0.165)
+const COL_DEEP := Color(0.784, 0.188, 0.078)
+const COL_DUST := Color(0.784, 0.549, 0.353)
 const COL_CHUNK := Color(0.431, 0.275, 0.157)
 
 const ORB_CHARGE_START := 0.10
-const ORB_CHARGE_FULL  := 0.45
-const ORB_OFFSET_Y     := -80.0
-const CHARGE_TIME      := 0.3
-const IMPACT_DELAY     := CHARGE_TIME
-const BUFF_TIME        := 1.5
-const RING_SQUASH      := 0.34
-const RING_RADIUS      := 130.0
-const AURA_HEIGHT      := 260.0
-const AURA_WIDTH       := 80.0
-const SHOCK_TIME       := 0.55
+const ORB_CHARGE_FULL := 0.45
+const ORB_OFFSET_Y := -80.0
+const CHARGE_TIME := 0.3
+const IMPACT_DELAY := CHARGE_TIME
+const BUFF_TIME := 1.5
+const RING_SQUASH := 0.34
+const RING_RADIUS := 130.0
+const AURA_HEIGHT := 260.0
+const AURA_WIDTH := 80.0
+const SHOCK_TIME := 0.55
 
 signal screen_effect
 
 var _target := Vector2.ZERO
 var _ground_pos := Vector2.ZERO
 var _has_ground: bool = false
-
-func set_ground_anchor(pos: Vector2) -> void:
-	_ground_pos = pos
-	_has_ground = true
-	if _ground_layer != null:
-		_ground_layer.z_as_relative = false
-		_ground_layer.z_index = int(pos.y) - 1
 
 var _charge_orb: Sprite2D
 var _glow_layer: Node2D
@@ -62,17 +43,44 @@ var _ring_spin := 0.0
 var _ember_rising: GPUParticles2D
 var _flame_rising: GPUParticles2D
 
+
+func _pcount(n: int) -> int:
+	if _particle_scale_override > 0.0:
+		return maxi(1, int(round(n * _particle_scale_override)))
+	var gs := get_node_or_null("/root/GameSettings")
+	return n if gs == null else maxi(1, int(round(n * gs.particle_count_scale())))
+
+
+func _scale() -> float:
+	if _particle_scale_override > 0.0:
+		return _particle_scale_override
+	var gs := get_node_or_null("/root/GameSettings")
+	return 1.0 if gs == null else gs.particle_count_scale()
+
+
+func set_ground_anchor(pos: Vector2) -> void:
+	_ground_pos = pos
+	_has_ground = true
+	if _ground_layer != null:
+		_ground_layer.z_as_relative = false
+		_ground_layer.z_index = int(pos.y) - 1
+
+
 static func _make_orb_tex(c_core: Color, c_mid: Color, c_edge: Color) -> GradientTexture2D:
 	var grad := Gradient.new()
 	grad.offsets = PackedFloat32Array([0.0, 0.42, 0.72, 1.0])
-	grad.colors = PackedColorArray([c_core, c_mid, c_edge, Color(c_edge.r, c_edge.g, c_edge.b, 0.0)])
+	grad.colors = PackedColorArray(
+			[c_core, c_mid, c_edge, Color(c_edge.r, c_edge.g, c_edge.b, 0.0)]
+	)
 	var tex := GradientTexture2D.new()
 	tex.gradient = grad
 	tex.fill = GradientTexture2D.FILL_RADIAL
 	tex.fill_from = Vector2(0.5, 0.5)
 	tex.fill_to = Vector2(1.0, 0.5)
-	tex.width = 256; tex.height = 256
+	tex.width = 256
+	tex.height = 256
 	return tex
+
 
 func _ready() -> void:
 	set_process(false)
@@ -88,15 +96,19 @@ func _ready() -> void:
 	_glow_layer.setup(self)
 	add_child(_glow_layer)
 
+
 func play(_caster_pos: Vector2, target_pos: Vector2) -> void:
 	_target = target_pos
 	_charge_orb.position = target_pos + Vector2(0.0, ORB_OFFSET_Y)
 	_run()
 
+
 func _run() -> void:
 	var tw := create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	tw.tween_property(_charge_orb, "modulate:a", 1.0, 0.15)
-	tw.parallel().tween_property(_charge_orb, "scale", Vector2(ORB_CHARGE_FULL, ORB_CHARGE_FULL), CHARGE_TIME)
+	tw.parallel().tween_property(
+			_charge_orb, "scale", Vector2(ORB_CHARGE_FULL, ORB_CHARGE_FULL), CHARGE_TIME
+	)
 	set_process(true)
 	await get_tree().create_timer(CHARGE_TIME).timeout
 	if not is_inside_tree():
@@ -116,6 +128,7 @@ func _run() -> void:
 	if is_inside_tree():
 		queue_free()
 
+
 func _spawn_burst() -> void:
 	var ctr := _target + Vector2(0.0, -30.0)
 	var floor_y: Vector2 = _ground_pos if _has_ground else _target + Vector2(0.0, 30.0)
@@ -129,7 +142,7 @@ func _spawn_burst() -> void:
 		"color_ramp": _Helpers.make_color_ramp(
 			Color(1.0, 200.0/255.0, 90.0/255.0),
 			Color(1.0, 140.0/255.0, 50.0/255.0),
-			Color(1.0, 80.0/255.0,  10.0/255.0),
+			Color(1.0, 80.0/255.0, 10.0/255.0),
 			1.0, 0.7, 0.0),
 	})
 	ember_burst.position = ctr
@@ -157,27 +170,44 @@ func _spawn_burst() -> void:
 	})
 	flame_burst.position = ctr
 	add_child(flame_burst)
-	# chunk 8 at floor — speed 180~480, y -180~-270, lifetime 1.35, size 3~7, gravity 1152 (down strong), rotation
-	var chunk_burst := _Helpers.make_chunk_emitter(COL_CHUNK, _pcount(8), 1.35, 180.0, 480.0, 1152.0, 3.0, 7.0)
+	# chunk 8 at floor — speed 180~480, y -180~-270, lifetime 1.35, size 3~7, gravity 1152 (down
+	# strong), rotation
+	var chunk_burst := _Helpers.make_chunk_emitter(
+			COL_CHUNK, _pcount(8), 1.35, 180.0, 480.0, 1152.0, 3.0, 7.0
+	)
 	chunk_burst.position = floor_y
 	add_child(chunk_burst)
 
+
 func _spawn_rising() -> void:
 	var floor_y: float = _ground_pos.y if _has_ground else _target.y + 30.0
-	_ember_rising = _Helpers.make_emitter({
-		"count": int(198 * _scale()), "lifetime": 1.65, "color": Color(1.0, 200.0/255.0, 90.0/255.0),
-		"speed_min": 72.0, "speed_max": 162.0,
-		"direction": Vector2.UP, "spread": 18.0,
-		"gravity": 72.0, "damping": 4.0,
-		"size_min": 1.6, "size_max": 3.2,
-		"emission_shape": "box", "emission_box": Vector2(75.0, 5.0),
-		"one_shot": false, "explosiveness": 0.0,
-		"color_ramp": _Helpers.make_color_ramp(
-			Color(1.0, 200.0/255.0, 90.0/255.0),
-			Color(1.0, 140.0/255.0, 50.0/255.0),
-			Color(1.0, 80.0/255.0,  10.0/255.0),
-			1.0, 0.7, 0.0),
-	})
+	_ember_rising = _Helpers.make_emitter(
+			{
+				"count": int(198 * _scale()),
+				"lifetime": 1.65,
+				"color": Color(1.0, 200.0/255.0, 90.0/255.0),
+				"speed_min": 72.0,
+				"speed_max": 162.0,
+				"direction": Vector2.UP,
+				"spread": 18.0,
+				"gravity": 72.0,
+				"damping": 4.0,
+				"size_min": 1.6,
+				"size_max": 3.2,
+				"emission_shape": "box",
+				"emission_box": Vector2(75.0, 5.0),
+				"one_shot": false,
+				"explosiveness": 0.0,
+				"color_ramp": _Helpers.make_color_ramp(
+						Color(1.0, 200.0/255.0, 90.0/255.0),
+						Color(1.0, 140.0/255.0, 50.0/255.0),
+						Color(1.0, 80.0/255.0, 10.0/255.0),
+						1.0,
+						0.7,
+						0.0
+				),
+			}
+	)
 	_ember_rising.position = Vector2(_target.x, floor_y)
 	add_child(_ember_rising)
 	_flame_rising = _Helpers.make_emitter({
@@ -193,6 +223,7 @@ func _spawn_rising() -> void:
 	_flame_rising.position = Vector2(_target.x, floor_y - 5.0)
 	add_child(_flame_rising)
 
+
 func _process(delta: float) -> void:
 	if _ring_age >= 0.0:
 		_ring_age += delta
@@ -205,12 +236,14 @@ func _process(delta: float) -> void:
 	if _ground_layer:
 		_ground_layer.queue_redraw()
 
+
 # ── CPU 폴리곤 — 오라/충격파 (원본 그대로) ──
 func _draw_glow_pass(canvas: CanvasItem) -> void:
 	if _aura_age >= 0.0:
 		_draw_aura(canvas)
 	if _shock_age >= 0.0:
 		_draw_shock(canvas)
+
 
 func _draw_aura(canvas: CanvasItem) -> void:
 	var grow: float = clampf(_aura_age / 0.4, 0.0, 1.0)
@@ -234,6 +267,7 @@ func _draw_aura(canvas: CanvasItem) -> void:
 		Vector2(_target.x + w_t * 0.5, top_y), Vector2(_target.x - w_t * 0.5, top_y),
 	]), Color(COL_MID, 0.55 * alpha))
 
+
 func _draw_shock(canvas: CanvasItem) -> void:
 	if _shock_age > SHOCK_TIME:
 		return
@@ -249,6 +283,7 @@ func _draw_shock(canvas: CanvasItem) -> void:
 	var rad := 20.0 * sc
 	canvas.draw_arc(rc, rad, 0.0, TAU, 48, Color(COL_MID, oa), thick, true)
 	canvas.draw_arc(rc, rad * 0.85, 0.0, TAU, 36, Color(COL_HOT, oa * 0.7), thick * 0.5, true)
+
 
 # ── CPU 폴리곤 — 가시 룬링 (원본 그대로) ──
 func _draw_ring(canvas: CanvasItem) -> void:
@@ -273,7 +308,9 @@ func _draw_ring(canvas: CanvasItem) -> void:
 	for i in range(16):
 		var ang: float = TAU * float(i) / 16.0 + _ring_spin
 		var base := rc + Vector2(cos(ang) * spike_r, sin(ang) * spike_r * RING_SQUASH)
-		var tip := rc + Vector2(cos(ang) * (spike_r + 18.0), sin(ang) * (spike_r + 18.0) * RING_SQUASH)
+		var tip := rc + Vector2(
+				cos(ang) * (spike_r + 18.0), sin(ang) * (spike_r + 18.0) * RING_SQUASH
+		)
 		var perp := Vector2(-sin(ang), cos(ang) * RING_SQUASH) * 6.0
 		canvas.draw_colored_polygon(PackedVector2Array([
 			base + perp, base - perp, tip,
@@ -289,9 +326,11 @@ func _draw_ring(canvas: CanvasItem) -> void:
 			pts.append(rc + Vector2(cos(ang) * dotted_r, sin(ang) * dotted_r * RING_SQUASH))
 		canvas.draw_polyline(pts, Color(COL_DEEP, a * 0.7), 1.5)
 
+
 func _draw_ground_pass(canvas: CanvasItem) -> void:
 	if _ring_age >= 0.0:
 		_draw_ring(canvas)
+
 
 class _DrawLayer:
 	extends Node2D
@@ -303,6 +342,7 @@ class _DrawLayer:
 		material = m
 	func _draw() -> void:
 		_fx._draw_glow_pass(self)
+
 
 class _GroundLayer:
 	extends Node2D

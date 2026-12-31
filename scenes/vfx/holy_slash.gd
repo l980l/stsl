@@ -8,6 +8,37 @@ extends Node2D
 # 파티클 갯수 — GameSettings.particle_count_scale 적용 (하/중/상 = 0.25/0.5/1.0배)
 var _particle_scale_override: float = -1.0  # vfx_preview 3-way 비교용 (음수=GameSettings)
 
+const COL_HOT := Color(1, 1, 1)  # 흰 코어
+const COL_MID := Color(1.0, 0.949, 0.753)  # #fff2c0 — 성광
+const COL_GOLD := Color(1.0, 0.820, 0.4)  # #ffd166 — 황금
+const COL_DEEP := Color(0.784, 0.573, 0.196)  # #c89232 — 진금빛
+const COL_FEATHER := Color(1.0, 0.980, 0.863)  # rgba(255,250,220) — 깃털
+
+# 베기 자체는 기본 slash_particle 재사용 (피 대신 깃털 분출)
+const _VFX_SLASH_PARTICLE: PackedScene = preload("res://scenes/vfx/slash_particle.tscn")
+
+# 크기/타이밍 — 이 상수만 만지면 된다.
+const ORB_CHARGE_START := 0.12  # 차지 구체 시작
+const ORB_CHARGE_FULL := 0.36  # 차지 완료
+const CHANNEL_TIME := 0.19  # 채널·후광 시간(s)
+const IMPACT_DELAY := CHANNEL_TIME  # battle_manager 동기화용 (채널 끝 = 베기 명중)
+const HALO_RADIUS := 56.0  # 시전자 뒤 후광 반경(px)
+const FEATHER_COUNT := 14  # 베기 명중 시 피 대신 튀는 깃털 개수
+const PSPEED := 60.0  # HTML(dt*0.06) → Godot(delta*60) 환산 계수
+
+## 베기 명중 순간 — 화면 플래시·흔들림·SFX·피격 피드백 요청 (battle_scene이 수신)
+signal screen_effect
+
+var _caster := Vector2.ZERO
+var _target := Vector2.ZERO
+var _charge_orb: Sprite2D
+var _smoke_layer: Node2D  # 일반 블렌드 — 깃털
+var _glow_layer: Node2D  # 가산 블렌드 — 후광·채널 빛입자
+var _particles: Array = []  # [{pos, vel, life, max_life, r, kind, grav, rot, spin}]
+var _channeling := false
+var _halo_age := -1.0  # <0 = 비활성, 경과 초 (시전자 뒤 후광)
+
+
 func _pcount(n: int) -> int:
 	if _particle_scale_override > 0.0:
 		return maxi(1, int(round(n * _particle_scale_override)))
@@ -21,41 +52,15 @@ func _scale() -> float:
 		return _particle_scale_override
 	var gs := get_node_or_null("/root/GameSettings")
 	return 1.0 if gs == null else gs.particle_count_scale()
-const COL_HOT     := Color(1, 1, 1)             # 흰 코어
-const COL_MID     := Color(1.0, 0.949, 0.753)   # #fff2c0 — 성광
-const COL_GOLD    := Color(1.0, 0.820, 0.4)     # #ffd166 — 황금
-const COL_DEEP    := Color(0.784, 0.573, 0.196) # #c89232 — 진금빛
-const COL_FEATHER := Color(1.0, 0.980, 0.863)   # rgba(255,250,220) — 깃털
 
-# 베기 자체는 기본 slash_particle 재사용 (피 대신 깃털 분출)
-const _VFX_SLASH_PARTICLE: PackedScene = preload("res://scenes/vfx/slash_particle.tscn")
-
-# 크기/타이밍 — 이 상수만 만지면 된다.
-const ORB_CHARGE_START := 0.12  # 차지 구체 시작
-const ORB_CHARGE_FULL  := 0.36  # 차지 완료
-const CHANNEL_TIME     := 0.19  # 채널·후광 시간(s)
-const IMPACT_DELAY     := CHANNEL_TIME  # battle_manager 동기화용 (채널 끝 = 베기 명중)
-const HALO_RADIUS      := 56.0  # 시전자 뒤 후광 반경(px)
-const FEATHER_COUNT    := 14    # 베기 명중 시 피 대신 튀는 깃털 개수
-const PSPEED           := 60.0  # HTML(dt*0.06) → Godot(delta*60) 환산 계수
-
-## 베기 명중 순간 — 화면 플래시·흔들림·SFX·피격 피드백 요청 (battle_scene이 수신)
-signal screen_effect
-
-var _caster := Vector2.ZERO
-var _target := Vector2.ZERO
-var _charge_orb: Sprite2D
-var _smoke_layer: Node2D  # 일반 블렌드 — 깃털
-var _glow_layer: Node2D   # 가산 블렌드 — 후광·채널 빛입자
-var _particles: Array = []  # [{pos, vel, life, max_life, r, kind, grav, rot, spin}]
-var _channeling := false
-var _halo_age := -1.0     # <0 = 비활성, 경과 초 (시전자 뒤 후광)
 
 # 라디얼 그라데이션 구체 텍스처 — orb.png는 배경이 불투명해 검은 박스로 보이므로 코드 생성.
 static func _make_orb_tex(c_core: Color, c_mid: Color, c_edge: Color) -> GradientTexture2D:
 	var grad := Gradient.new()
 	grad.offsets = PackedFloat32Array([0.0, 0.42, 0.72, 1.0])
-	grad.colors = PackedColorArray([c_core, c_mid, c_edge, Color(c_edge.r, c_edge.g, c_edge.b, 0.0)])
+	grad.colors = PackedColorArray(
+			[c_core, c_mid, c_edge, Color(c_edge.r, c_edge.g, c_edge.b, 0.0)]
+	)
 	var tex := GradientTexture2D.new()
 	tex.gradient = grad
 	tex.fill = GradientTexture2D.FILL_RADIAL
@@ -64,6 +69,7 @@ static func _make_orb_tex(c_core: Color, c_mid: Color, c_edge: Color) -> Gradien
 	tex.width = 256
 	tex.height = 256
 	return tex
+
 
 func _ready() -> void:
 	set_process(false)
@@ -79,11 +85,13 @@ func _ready() -> void:
 	_glow_layer.setup(self, true)
 	add_child(_glow_layer)
 
+
 func play(caster_pos: Vector2, target_pos: Vector2) -> void:
 	_caster = caster_pos
 	_target = target_pos
 	_charge_orb.position = caster_pos + Vector2(0.0, -40.0)
 	_run()
+
 
 func _run() -> void:
 	# 1) 채널 — 시전자 손의 성광 구체 + 등 뒤 후광
@@ -91,7 +99,9 @@ func _run() -> void:
 	_halo_age = 0.0
 	var tw := create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	tw.tween_property(_charge_orb, "modulate:a", 1.0, 0.18)
-	tw.parallel().tween_property(_charge_orb, "scale", Vector2(ORB_CHARGE_FULL, ORB_CHARGE_FULL), CHANNEL_TIME)
+	tw.parallel().tween_property(
+			_charge_orb, "scale", Vector2(ORB_CHARGE_FULL, ORB_CHARGE_FULL), CHANNEL_TIME
+	)
 	set_process(true)
 	await get_tree().create_timer(CHANNEL_TIME).timeout
 	if not is_inside_tree():
@@ -106,9 +116,11 @@ func _run() -> void:
 	if is_inside_tree():
 		queue_free()
 
+
 func _on_impact() -> void:
 	_spawn_basic_slash_and_feathers()
 	screen_effect.emit()
+
 
 # 기본 slash 임팩트 파티클(랜덤 회전) + 피 대신 깃털 분출(베기 방향 부채꼴)
 func _spawn_basic_slash_and_feathers() -> void:
@@ -133,6 +145,7 @@ func _spawn_basic_slash_and_feathers() -> void:
 			"rot": randf_range(-0.6, 0.6), "spin": randf_range(-0.18, 0.18),
 		})
 
+
 # 채널 중 시전자 손에서 피어오르는 빛 입자 (시전자 위에서만 — 명중 후 주위 별가루 아님)
 func _spawn_channel_mote() -> void:
 	_particles.append({
@@ -142,6 +155,7 @@ func _spawn_channel_mote() -> void:
 		"r": 1.4 + randf() * 1.4, "kind": "mote", "grav": -0.005,
 		"rot": 0.0, "spin": 0.0,
 	})
+
 
 func _process(delta: float) -> void:
 	if _channeling and randf() < 0.7:
@@ -167,12 +181,14 @@ func _process(delta: float) -> void:
 	_smoke_layer.queue_redraw()
 	_glow_layer.queue_redraw()
 
+
 # ── 그리기 패스 ──
 func _draw_smoke_pass(canvas: CanvasItem) -> void:
 	for p in _particles:
 		if p["kind"] != "feather":
 			continue
 		_draw_feather(canvas, p)
+
 
 func _draw_glow_pass(canvas: CanvasItem) -> void:
 	# 시전자 뒤 후광 (채널 동안 + 짧은 잔상)
@@ -191,6 +207,7 @@ func _draw_glow_pass(canvas: CanvasItem) -> void:
 		canvas.draw_rect(Rect2(pos.x - pr * 2.5, pos.y - 0.3, pr * 5.0, 0.6), col)
 		canvas.draw_rect(Rect2(pos.x - 0.3, pos.y - pr * 2.5, 0.6, pr * 5.0), col)
 
+
 func _draw_halo(canvas: CanvasItem) -> void:
 	var ap: float = clampf(_halo_age / 0.35, 0.0, 1.0)
 	var fade := 1.0
@@ -202,6 +219,7 @@ func _draw_halo(canvas: CanvasItem) -> void:
 	var hc := _caster + Vector2(-30.0, -30.0)
 	canvas.draw_arc(hc, HALO_RADIUS, 0.0, TAU, 40, Color(COL_MID, 0.85 * a), 2.0, true)
 	canvas.draw_arc(hc, HALO_RADIUS * 0.78, 0.0, TAU, 32, Color(COL_GOLD, 0.55 * a), 1.0, true)
+
 
 func _draw_feather(canvas: CanvasItem, p: Dictionary) -> void:
 	var a: float = 1.0 - p["life"] / p["max_life"]
@@ -221,6 +239,7 @@ func _draw_feather(canvas: CanvasItem, p: Dictionary) -> void:
 	canvas.draw_colored_polygon(mid, Color(COL_GOLD, 0.7 * a))
 	canvas.draw_line(pos + Vector2(0.0, -r).rotated(rot), pos + Vector2(0.0, r).rotated(rot),
 		Color(COL_DEEP, 0.5 * a), 0.7)
+
 
 # ── 블렌드 모드가 다른 두 그리기 레이어 ──
 class _DrawLayer:

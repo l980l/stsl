@@ -5,11 +5,13 @@ const PixelBackdrop := preload("res://scenes/components/pixel_backdrop.gd")
 const StatPanel := preload("res://scenes/components/stat_panel.gd")
 const _ToastScene = preload("res://scenes/ui/hero_unlock_toast.tscn")
 
+
 func _ready() -> void:
 	_build_ui()
 	if GameManager.run_won:
-		var toast = _ToastScene.instantiate()
+		var toast: Variant = _ToastScene.instantiate()
 		add_child(toast)
+
 
 func _build_ui() -> void:
 	var is_win: bool = GameManager.run_won
@@ -52,7 +54,14 @@ func _build_ui() -> void:
 		add_child(story_lbl)
 
 	var stats := [
-		[tr("ui.game_over.stat_reached"), "ACT %d · FLOOR %d / %d" % [GameManager.current_act, GameManager.current_floor + 1, MapGenerator.FLOORS]],
+		[
+			tr("ui.game_over.stat_reached"),
+			"ACT %d · FLOOR %d / %d" % [
+				GameManager.current_act,
+				GameManager.current_floor + 1,
+				MapGenerator.FLOORS,
+			],
+		],
 		[tr("ui.game_over.stat_lost_to"), _last_enemy_names()],
 		[tr("ui.game_over.stat_battles"), str(GameManager.battles_completed)],
 		[tr("ui.game_over.stat_kills"), str(GameManager.enemies_killed_this_run)],
@@ -61,7 +70,13 @@ func _build_ui() -> void:
 	]
 	if is_win:
 		stats.remove_at(1)
-	StatPanel.add(self, Vector2(580, 350), 760, tr("ui.chapter_select.chapter%d.name" % GameManager.current_chapter), stats)
+	StatPanel.add(
+			self,
+			Vector2(580, 350),
+			760,
+			tr("ui.chapter_select.chapter%d.name" % GameManager.current_chapter),
+			stats
+	)
 
 	var btn := Button.new()
 	btn.text = tr("ui.game_over.btn_main_menu")
@@ -74,6 +89,7 @@ func _build_ui() -> void:
 	LabelUtils.fit_text(btn, 24, 14)
 	SacredTheme.animate_button(btn)
 
+
 # 같은 이름은 "×2" 로 묶는다.
 func _last_enemy_names() -> String:
 	var counts := {}
@@ -83,6 +99,7 @@ func _last_enemy_names() -> String:
 	for key in counts:
 		names.append(tr(key) + (" ×%d" % counts[key] if counts[key] > 1 else ""))
 	return ", ".join(names)
+
 
 func _on_main_menu() -> void:
 	SceneTransition.go("res://scenes/main_menu/main_menu_scene.tscn")

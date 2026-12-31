@@ -10,6 +10,7 @@ var _peak_made: bool = false
 var _gpu_hold_ember: GPUParticles2D
 var _hold_made: bool = false
 
+
 func _spawn_peak_burst() -> void:
 	if _peak_made:
 		return
@@ -53,6 +54,7 @@ func _spawn_peak_burst() -> void:
 	})
 	dust.position = foot
 	add_child(dust)
+
 
 func _spawn_hold_ember() -> void:
 	if _hold_made:

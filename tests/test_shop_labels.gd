@@ -9,14 +9,16 @@ extends SceneTree
 
 const SHOP_SCRIPT := "res://scenes/shop/shop_scene.gd"
 const HERO_REGISTRY := "res://resources/heroes/hero_registry.gd"
-const BOUND_LABEL_W := 288.0   # shop_scene.gd의 bound_lbl.size.x
+const BOUND_LABEL_W := 288.0  # shop_scene.gd의 bound_lbl.size.x
 const SECTION_KEYS := ["ui.shop.sec_cards", "ui.shop.sec_relics", "ui.shop.sec_service"]
 
 var passed := 0
 var failed := 0
 
+
 func _init() -> void:
 	call_deferred("_run")
+
 
 func _run() -> void:
 	var theme_node: Node = root.get_node("SacredTheme")
@@ -39,23 +41,39 @@ func _run() -> void:
 			var who := String(TranslationServer.translate(name_key))
 			_check(who != name_key, "%s: %s 번역이 없다" % [loc, name_key])
 			var text: String = shop.hero_only_text(hero_id)
-			_check(not text.contains("_") and text.contains(who), "%s: 영웅 전용 표시가 이상하다: %s" % [loc, text])
+			_check(
+					not text.contains("_") and text.contains(who),
+					"%s: 영웅 전용 표시가 이상하다: %s" % [loc, text]
+			)
 			var w: float = font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
 			# 길면 상점이 두 줄로 놓는다. 두 줄 안에 들고, 한 낱말이 칸을 넘지 않아야 한다.
-			var lines: int = 1 if w <= BOUND_LABEL_W else roundi(font.get_multiline_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, BOUND_LABEL_W, font_size).y / font.get_height(font_size))
+			var lines: int = (
+					1
+					if w <= BOUND_LABEL_W
+					else roundi(
+							font.get_multiline_string_size(
+									text, HORIZONTAL_ALIGNMENT_LEFT, BOUND_LABEL_W, font_size
+							).y / font.get_height(font_size)
+					)
+			)
 			_check(lines <= 2, "%s: '%s'가 %d줄이다" % [loc, text, lines])
 	await _check_panels(locale, locales)
 	locale.set_locale(prev)
 
-	for player in root.get_node("AudioManager").find_children("*", "AudioStreamPlayer", true, false):
+	for player in root.get_node("AudioManager").find_children(
+			"*", "AudioStreamPlayer", true, false
+	):
 		player.stop()
 		player.stream = null
 	await create_timer(0.5).timeout
 	print("Shop labels: %d passed, %d failed" % [passed, failed])
 	quit(1 if failed else 0)
 
+
 func _check_panels(locale: Node, locales: Array) -> void:
-	var relics: Array = load("res://resources/relics/relics.gd").build_pool().filter(func(r: Resource) -> bool: return r.owner_hero_id != "")
+	var relics: Array = load("res://resources/relics/relics.gd").build_pool().filter(
+			func(r: Resource) -> bool: return r.owner_hero_id != ""
+	)
 	_check(relics.size() >= 10, "전용 유물이 %d개뿐이다" % relics.size())
 	change_scene_to_file("res://scenes/shop/shop_scene.tscn")
 	await process_frame
@@ -67,7 +85,9 @@ func _check_panels(locale: Node, locales: Array) -> void:
 		shop._rebuild_ui()
 		for i in 12:  # 글자 크기를 한 프레임에 하나씩 줄인다
 			await process_frame
-		var panels: Array = shop.get_children().filter(func(n: Node) -> bool: return n is Panel and n.has_node("OwnerTag"))
+		var panels: Array = shop.get_children().filter(
+				func(n: Node) -> bool: return n is Panel and n.has_node("OwnerTag")
+		)
 		_check(panels.size() == relics.size(), "%s: 전용 표시가 %d개다" % [loc, panels.size()])
 		for panel: Panel in panels:
 			var tag: Label = panel.get_node("OwnerTag")
@@ -75,8 +95,22 @@ func _check_panels(locale: Node, locales: Array) -> void:
 			var desc: Label = box.get_child(0)
 			var what := "%s '%s'" % [loc, tag.text]
 			_check(tag.size.x <= BOUND_LABEL_W + 0.5, "%s: 폭이 %d" % [what, tag.size.x])
-			_check(tag.position.y + tag.get_line_count() * tag.get_line_height() <= box.position.y + 0.5 and tag.get_line_count() <= 2, "%s: 설명과 겹친다 (%d줄)" % [what, tag.get_line_count()])
-			_check(desc.get_line_count() * desc.get_line_height() <= box.size.y + 0.5, "%s: 설명이 잘린다 (%d > %d) %s" % [what, desc.get_line_count() * desc.get_line_height(), box.size.y, desc.text])
+			_check(
+					tag.position.y + tag.get_line_count() * tag.get_line_height()
+							<= box.position.y + 0.5
+							and tag.get_line_count() <= 2,
+					"%s: 설명과 겹친다 (%d줄)" % [what, tag.get_line_count()]
+			)
+			_check(
+					desc.get_line_count() * desc.get_line_height() <= box.size.y + 0.5,
+					"%s: 설명이 잘린다 (%d > %d) %s" % [
+						what,
+						desc.get_line_count() * desc.get_line_height(),
+						box.size.y,
+						desc.text,
+					]
+			)
+
 
 func _check(ok: bool, msg: String) -> void:
 	if ok:
@@ -84,6 +118,7 @@ func _check(ok: bool, msg: String) -> void:
 	else:
 		failed += 1
 		print("  FAIL ", msg)
+
 
 # bound_lbl은 theme_type_variation "EyebrowLabel"이고 글꼴을 따로 정하지 않는다.
 func _eyebrow_font(th: Theme) -> Font:

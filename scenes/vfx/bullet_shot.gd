@@ -8,31 +8,25 @@ extends Node2D
 # 파티클 갯수 — GameSettings.particle_count_scale 적용 (하/중/상 = 0.25/0.5/1.0배)
 var _particle_scale_override: float = -1.0  # vfx_preview 3-way 비교용 (음수=GameSettings)
 
-func _pcount(n: int) -> int:
-	if _particle_scale_override > 0.0:
-		return maxi(1, int(round(n * _particle_scale_override)))
-	var gs := get_node_or_null("/root/GameSettings")
-	return n if gs == null else maxi(1, int(round(n * gs.particle_count_scale())))
-
-const COL_HOT     := Color(1, 1, 1)             # 흰 코어
-const COL_STEEL   := Color(0.812, 0.831, 0.867) # #cfd4dd
-const COL_AIM     := Color(1.0, 0.251, 0.251)   # #ff4040 — 조준 레이저
-const COL_TRACER  := Color(1.0, 0.816, 0.416)   # #ffd06a — 황금 트레이서
-const COL_MUZZLE  := Color(1.0, 0.965, 0.8)     # #fff6cc — 머즐 플래시
-const COL_CASING  := Color(0.784, 0.643, 0.290) # #c8a44a — 탄피 황동
-const COL_PRIMER  := Color(0.314, 0.235, 0.078) # rgba(80,60,20) — 탄피 캡
-const COL_DUST    := Color(0.706, 0.627, 0.549) # rgba(180,160,140) — 명중 먼지
-const COL_SMOKE   := Color(0.706, 0.706, 0.745) # rgba(180,180,190) — 머즐 연기
+const COL_HOT := Color(1, 1, 1)  # 흰 코어
+const COL_STEEL := Color(0.812, 0.831, 0.867)  # #cfd4dd
+const COL_AIM := Color(1.0, 0.251, 0.251)  # #ff4040 — 조준 레이저
+const COL_TRACER := Color(1.0, 0.816, 0.416)  # #ffd06a — 황금 트레이서
+const COL_MUZZLE := Color(1.0, 0.965, 0.8)  # #fff6cc — 머즐 플래시
+const COL_CASING := Color(0.784, 0.643, 0.290)  # #c8a44a — 탄피 황동
+const COL_PRIMER := Color(0.314, 0.235, 0.078)  # rgba(80,60,20) — 탄피 캡
+const COL_DUST := Color(0.706, 0.627, 0.549)  # rgba(180,160,140) — 명중 먼지
+const COL_SMOKE := Color(0.706, 0.706, 0.745)  # rgba(180,180,190) — 머즐 연기
 
 # 크기/타이밍 — 이 상수만 만지면 된다.
-const DRAW_TIME   := 0.30  # 조준 시간(s)
+const DRAW_TIME := 0.30  # 조준 시간(s)
 const FLIGHT_TIME := 0.11  # 총알 비행 시간(s) — 매우 빠름
 const IMPACT_DELAY := DRAW_TIME + FLIGHT_TIME  # battle_manager 동기화용
 # 이 VFX 에 귀속된 SFX — battle_scene 이 명중(screen_effect) 시 재생. 총탄은 총소리(impact_projectile).
 const SFX_IMPACT := "impact_projectile"
-const HOLE_TIME   := 1.5   # 탄흔 유지 시간(s)
-const HAND_LIFT   := 20.0  # 시전자 위치에서 손 높이로 올리는 값(px). 총구처럼 정확한 자리에서 쏠 때는 부르는 쪽이 도로 더한다
-const PSPEED      := 60.0  # HTML(dt*0.06) → Godot(delta*60) 환산 계수
+const HOLE_TIME := 1.5  # 탄흔 유지 시간(s)
+const HAND_LIFT := 20.0  # 시전자 위치에서 손 높이로 올리는 값(px). 총구처럼 정확한 자리에서 쏠 때는 부르는 쪽이 도로 더한다
+const PSPEED := 60.0  # HTML(dt*0.06) → Godot(delta*60) 환산 계수
 
 ## 명중 순간 — 화면 플래시·흔들림·SFX·피격 피드백 요청 (battle_scene이 수신)
 signal screen_effect
@@ -42,19 +36,28 @@ signal launched
 var _caster := Vector2.ZERO
 var _target := Vector2.ZERO
 var _normal_layer: Node2D  # 일반 블렌드 — 연기·먼지·파편·탄피·탄흔
-var _glow_layer: Node2D    # 가산 블렌드 — 트레이서·스파크·조준선·머즐플래시·총알머리
+var _glow_layer: Node2D  # 가산 블렌드 — 트레이서·스파크·조준선·머즐플래시·총알머리
 var _particles: Array = []  # [{pos, vel, life, max_life, r, kind, grav, rot, spin}]
 var _trail_pts: PackedVector2Array = PackedVector2Array()
-var _aim_t := -1.0       # <0 = 비활성, 경과 초 (조준 레이저)
-var _bullet_t := -1.0    # <0 = 비활성, 0~1 = 총알 비행
+var _aim_t := -1.0  # <0 = 비활성, 경과 초 (조준 레이저)
+var _bullet_t := -1.0  # <0 = 비활성, 0~1 = 총알 비행
 var _muzzle_age := -1.0  # <0 = 비활성, 경과 초 (머즐 플래시)
-var _hole_age := -1.0    # <0 = 비활성, 경과 초 (탄흔)
+var _hole_age := -1.0  # <0 = 비활성, 경과 초 (탄흔)
 var _impacted := false
 var _impact_ang := 0.0
+
+
+func _pcount(n: int) -> int:
+	if _particle_scale_override > 0.0:
+		return maxi(1, int(round(n * _particle_scale_override)))
+	var gs := get_node_or_null("/root/GameSettings")
+	return n if gs == null else maxi(1, int(round(n * gs.particle_count_scale())))
+
 
 # ── 총알 위치 (autoload 비의존 static — 단위 테스트 가능) ──
 static func bullet_pos(a: Vector2, b: Vector2, t: float) -> Vector2:
 	return a.lerp(b, clampf(t, 0.0, 1.0))
+
 
 func _ready() -> void:
 	set_process(false)
@@ -65,11 +68,13 @@ func _ready() -> void:
 	_glow_layer.setup(self, true)
 	add_child(_glow_layer)
 
+
 # caster_pos / target_pos 는 global 좌표 (노드가 (0,0)에 있다는 전제)
 func play(caster_pos: Vector2, target_pos: Vector2) -> void:
 	_caster = caster_pos + Vector2(0.0, -HAND_LIFT)
 	_target = target_pos
 	_run()
+
 
 func _run() -> void:
 	# 1) 조준
@@ -89,10 +94,12 @@ func _run() -> void:
 	if is_inside_tree():
 		queue_free()
 
+
 func _mk(pos: Vector2, vel: Vector2, max_life: float, r: float, kind: String,
 		grav: float, rot: float = 0.0, spin: float = 0.0) -> Dictionary:
 	return {"pos": pos, "vel": vel, "life": 0.0, "max_life": max_life, "r": r,
 		"kind": kind, "grav": grav, "rot": rot, "spin": spin}
+
 
 # 발사 — 머즐 스파크 + 머즐 연기 + 탄피 사출
 func _spawn_muzzle() -> void:
@@ -107,13 +114,16 @@ func _spawn_muzzle() -> void:
 	for _i in range(_pcount(14)):
 		var ang := dir.angle() + randf_range(-0.8, 0.8)
 		var sp := 0.6 + randf() * 1.6
-		_particles.append(_mk(_caster, Vector2(cos(ang) * sp, sin(ang) * sp * 0.7 - 0.3 - randf() * 0.5),
+		_particles.append(_mk(_caster, Vector2(
+				cos(ang) * sp, sin(ang) * sp * 0.7 - 0.3 - randf() * 0.5
+		),
 			1.1 + randf() * 0.9, 9.0 + randf() * 10.0, "smoke", -0.005))
 	# 탄피 1개 — 위로 튀고 떨어짐 (일반 회전 사각형)
 	var side := Vector2(-dir.y, dir.x)
 	_particles.append(_mk(_caster + side * -8.0,
 		side * randf_range(-0.6, -0.4) + Vector2(0.0, -3.0 - randf()),
 		1.6, 5.0, "casing", 0.32, randf() * TAU, randf_range(-0.5, 0.5)))
+
 
 # 명중 — 튕기는 스파크 + 먼지 + 파편
 func _spawn_impact(pos: Vector2, ang: float) -> void:
@@ -133,6 +143,7 @@ func _spawn_impact(pos: Vector2, ang: float) -> void:
 		_particles.append(_mk(pos, Vector2(cos(a) * sp, sin(a) * sp - 2.0),
 			0.8 + randf() * 0.5, 2.0 + randf() * 2.0, "chip", 0.3,
 			randf() * TAU, randf_range(-0.35, 0.35)))
+
 
 func _process(delta: float) -> void:
 	if _aim_t >= 0.0:
@@ -171,12 +182,14 @@ func _process(delta: float) -> void:
 	_normal_layer.queue_redraw()
 	_glow_layer.queue_redraw()
 
+
 func _on_impact() -> void:
 	_impacted = true
 	_impact_ang = (_target - _caster).angle()
 	_spawn_impact(_target, _impact_ang)
 	_hole_age = 0.0
 	screen_effect.emit()
+
 
 # ── 그리기 패스 ──
 func _draw_normal_pass(canvas: CanvasItem) -> void:
@@ -219,14 +232,22 @@ func _draw_normal_pass(canvas: CanvasItem) -> void:
 			p["pos"] + fwd * r + side * (r * 0.5), p["pos"] + fwd * -r + side * (r * 0.5),
 		]), Color(COL_CASING, 0.95 * a))
 		# 캡 (왼쪽 짧은 부분 어둡게)
-		canvas.draw_colored_polygon(PackedVector2Array([
-			p["pos"] + fwd * -r + side * (-r * 0.5), p["pos"] + fwd * (-r * 0.5) + side * (-r * 0.5),
-			p["pos"] + fwd * (-r * 0.5) + side * (r * 0.5), p["pos"] + fwd * -r + side * (r * 0.5),
-		]), Color(COL_PRIMER, 0.95 * a))
+		canvas.draw_colored_polygon(
+				PackedVector2Array(
+						[
+							p["pos"] + fwd * -r + side * (-r * 0.5),
+							p["pos"] + fwd * (-r * 0.5) + side * (-r * 0.5),
+							p["pos"] + fwd * (-r * 0.5) + side * (r * 0.5),
+							p["pos"] + fwd * -r + side * (r * 0.5),
+						]
+				),
+				Color(COL_PRIMER, 0.95 * a)
+		)
 
 	# 탄흔 (검은 원 + 균열)
 	if _hole_age >= 0.0:
 		_draw_bullet_hole(canvas)
+
 
 func _draw_glow_pass(canvas: CanvasItem) -> void:
 	# 조준 레이저
@@ -278,6 +299,7 @@ func _draw_glow_pass(canvas: CanvasItem) -> void:
 		canvas.draw_circle(p["pos"], pr, col)
 		canvas.draw_rect(Rect2(p["pos"].x - pr * 3.0, p["pos"].y - 0.3, pr * 6.0, 0.6), col)
 
+
 func _draw_bullet_hole(canvas: CanvasItem) -> void:
 	var fade := 1.0
 	if _hole_age > HOLE_TIME:
@@ -292,6 +314,7 @@ func _draw_bullet_hole(canvas: CanvasItem) -> void:
 		var p1 := _target + Vector2(cos(ang), sin(ang)) * 3.0
 		var p2 := _target + Vector2(cos(ang), sin(ang)) * 9.0
 		canvas.draw_line(p1, p2, Color(0.0, 0.0, 0.0, fade), 1.0)
+
 
 # ── 블렌드 모드가 다른 두 그리기 레이어 ──
 class _DrawLayer:

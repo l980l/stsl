@@ -14,3 +14,7 @@ For every substantive project task, use the `obsidian-work-wiki` skill:
 
 Do not use another project's Vault or supplementary personal knowledge unless the user explicitly asks.
 <!-- obsidian-work-wiki:end -->
+
+## Code style
+
+When changing GDScript, follow `docs/coding-convention.md` and make `python3 tools/gd_style.py` report nothing before finishing.

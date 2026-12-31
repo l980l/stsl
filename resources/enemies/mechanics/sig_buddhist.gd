@@ -10,10 +10,12 @@ const DEFAULTS := {
 	EnemyRes.Grade.BOSS: {"pct_reflect": 25},
 }
 
+
 # 영웅 칩의 숫자가 바뀐다.
 static func enemy_damaged(bm: Object, me: int, ev: Dictionary) -> void:
 	if ev["target"] == me and ev["source_hero"] != "":
 		bm.mech_notify(ev["source_hero"])
+
 
 static func enemy_death(bm: Object, me: int, ev: Dictionary) -> void:
 	if ev["dead"] != me or bm.team_mgr == null:
@@ -27,6 +29,7 @@ static func enemy_death(bm: Object, me: int, ev: Dictionary) -> void:
 			bm.mech_notify(hero.hero_id)
 	if fired:
 		bm.signature_fired.emit(me, "karma", "")
+
 
 # 영웅마다 칩 하나: 살아 있는 불교 적 가운데 번호가 가장 작은 적이 모두의 몫을 더해 답한다.
 static func hero_readouts(bm: Object, me: int, hero_id: String) -> Array:
@@ -43,16 +46,28 @@ static func hero_readouts(bm: Object, me: int, hero_id: String) -> Array:
 	return [{"icon": "signature:karma", "text": str(sum), "tip_key": "mech.sig_buddhist.tip",
 		"tip_args": [sum, _p(bm, me, "pct_reflect")], "color": Color(1.0, 0.85, 0.3)}]
 
+
 static func describe(enemy: Resource, params: Dictionary) -> Dictionary:
-	return {"name_key": "mech.sig_buddhist.name", "desc_key": "mech.sig_buddhist.desc", "desc_args": [_value(enemy, params, "pct_reflect")]}
+	return {
+		"name_key": "mech.sig_buddhist.name",
+		"desc_key": "mech.sig_buddhist.desc",
+		"desc_args": [_value(enemy, params, "pct_reflect")],
+	}
+
 
 # 이 적이 쓰러지면 그 영웅이 돌려받을 피해. 난이도 배율(hp_mul)로 늘어난 체력만큼은 커지지 않는다.
 static func _debt(bm: Object, me: int, hero_id: String) -> int:
 	var dealt: int = bm.mech_damage_total(me).get(hero_id, 0)
-	return int(dealt * _p(bm, me, "pct_reflect") / 100.0 / float(bm._enemies[me].get_meta("hp_mul", 1.0)))
+	return int(
+			dealt * _p(bm, me, "pct_reflect") / 100.0 / float(
+					bm._enemies[me].get_meta("hp_mul", 1.0)
+			)
+	)
+
 
 static func _p(bm: Object, me: int, key: String) -> int:
 	return _value(bm._enemies[me], bm.mech_params(me, ID), key)
+
 
 # 명시 매개변수가 먼저, 없으면 등급별 기본값.
 static func _value(enemy: Resource, params: Dictionary, key: String) -> int:

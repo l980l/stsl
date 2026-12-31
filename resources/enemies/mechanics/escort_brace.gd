@@ -7,22 +7,40 @@ const Packs := preload("res://resources/enemies/escort_packs.gd")
 const ChargeBreak := preload("res://resources/enemies/mechanics/charge_break.gd")
 const SmallNumbers := preload("res://resources/balance/enemy_small_numbers.gd")
 
+
 static func on_attach(bm: Object, me: int, _ev: Dictionary) -> void:
 	var p: Dictionary = bm.mech_params(me, ID)
 	if p.role == "main":
 		bm.mech_state(me, ID).merge({"escorts": Packs.living(bm, me, p.escort_name), "done": false})
 
+
 static func _standing(bm: Object, me: int) -> bool:
-	return bm.mech_state(me, ID).get("escorts", []).any(func(i: int) -> bool: return bm.is_enemy_alive(i))
+	return bm.mech_state(me, ID).get("escorts", []).any(
+			func(i: int) -> bool: return bm.is_enemy_alive(i)
+	)
+
 
 # 인원 보정을 받은 본체는 방어도 같은 비율로 준다.
 static func _block(bm: Object, me: int) -> int:
-	return maxi(1, roundi(bm.mech_params(me, ID).amt_brace * float(bm.get_enemy(me).get_meta("party_scale", 1.0))))
+	return maxi(
+			1,
+			roundi(
+					bm.mech_params(me, ID).amt_brace
+							* float(bm.get_enemy(me).get_meta("party_scale", 1.0))
+			)
+	)
+
 
 static func enemy_turn_end(bm: Object, me: int, ev: Dictionary) -> void:
-	if bm.mech_params(me, ID).role == "main" and ev.acted and _standing(bm, me) and ChargeBreak.is_charging(bm, me):
+	if (
+			bm.mech_params(me, ID).role == "main"
+			and ev.acted
+			and _standing(bm, me)
+			and ChargeBreak.is_charging(bm, me)
+	):
 		bm._enemy_block[me] += _block(bm, me)
 		bm.mech_notify("enemy_%d" % me)
+
 
 static func enemy_death(bm: Object, me: int, ev: Dictionary) -> void:
 	var p: Dictionary = bm.mech_params(me, ID)
@@ -44,18 +62,37 @@ static func enemy_death(bm: Object, me: int, ev: Dictionary) -> void:
 	bm.mech_toast.emit(me, "mech.escort_brace.toast", [], "status:stun")
 	bm.mech_notify("enemy_%d" % me)
 
+
 static func readouts(bm: Object, me: int) -> Array:
 	var p: Dictionary = bm.mech_params(me, ID)
 	if p.role == "main":
 		if not _standing(bm, me):
 			return []
 		var block := _block(bm, me)
-		return [{"icon": "intent:block", "text": str(block), "tip_key": "mech.escort_brace.tip", "tip_args": [Packs.shown(p.escort_name), block, p.n_stun]}]
+		return [{
+			"icon": "intent:block",
+			"text": str(block),
+			"tip_key": "mech.escort_brace.tip",
+			"tip_args": [Packs.shown(p.escort_name), block, p.n_stun],
+		}]
 	if Packs.main_of(bm, me, p) < 0:
 		return []
-	return [{"icon": "status:stun", "tip_key": "mech.escort_brace.tip_escort", "tip_args": [Packs.shown(p.main_name), p.n_stun]}]
+	return [{
+		"icon": "status:stun",
+		"tip_key": "mech.escort_brace.tip_escort",
+		"tip_args": [Packs.shown(p.main_name), p.n_stun],
+	}]
+
 
 static func describe(enemy: Resource, p: Dictionary) -> Dictionary:
-	var block: int = p.amt_brace if SmallNumbers.is_converted(enemy) else SmallNumbers.CombatScale.amount(p.amt_brace)
+	var block: int = (
+			p.amt_brace
+			if SmallNumbers.is_converted(enemy)
+			else SmallNumbers.CombatScale.amount(p.amt_brace)
+	)
 	var golem := Packs.shown(p.escort_name)
-	return {"name_key": "mech.escort_brace.name", "desc_key": "mech.escort_brace.desc", "desc_args": [golem, block, golem, p.n_stun]}
+	return {
+		"name_key": "mech.escort_brace.name",
+		"desc_key": "mech.escort_brace.desc",
+		"desc_args": [golem, block, golem, p.n_stun],
+	}

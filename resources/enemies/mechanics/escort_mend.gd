@@ -6,6 +6,7 @@ const ID := "escort_mend"
 const Packs := preload("res://resources/enemies/escort_packs.gd")
 const IntentRes := preload("res://resources/intent_resource.gd")
 
+
 static func before_intent(bm: Object, me: int, ev: Dictionary) -> bool:
 	var p: Dictionary = bm.mech_params(me, ID)
 	if p.role != "escort" or ev.intent.action_type != IntentRes.ActionType.HEAL_ALLY:

@@ -8,16 +8,18 @@ const ROOTS := ["res://scenes", "res://autoload"]
 const EXCLUDED := ["res://scenes/debug", "res://scenes/card", "res://autoload/debug_manager.gd"]
 const ORNAMENT_TAG := "장식 글리프"
 const PATTERNS := [
-	"\"font_size\", *(\\d+)\\)",            # add_theme_font_size_override / set_font_size
-	"fit_text\\([^,]+, *[^,]+, *(\\d+)",    # LabelUtils.fit_text min_px
-	"_make_label\\(.*\\), *(\\d+)\\)$",     # battle HUD label helper
+	"\"font_size\", *(\\d+)\\)",  # add_theme_font_size_override / set_font_size
+	"fit_text\\([^,]+, *[^,]+, *(\\d+)",  # LabelUtils.fit_text min_px
+	"_make_label\\(.*\\), *(\\d+)\\)$",  # battle HUD label helper
 ]
 
 var passed := 0
 var failed := 0
 
+
 func _init() -> void:
 	call_deferred("_run")
+
 
 func _run() -> void:
 	var sacred: Node = root.get_node("SacredTheme")
@@ -40,7 +42,14 @@ func _run() -> void:
 						continue
 					if int(m.get_string(1)) < floor_px:
 						failed += 1
-						printerr("FAIL: %s:%d font size %s < %d" % [path, i + 1, m.get_string(1), floor_px])
+						printerr(
+								"FAIL: %s:%d font size %s < %d" % [
+									path,
+									i + 1,
+									m.get_string(1),
+									floor_px,
+								]
+						)
 					else:
 						passed += 1
 	var theme: Theme = sacred.theme
@@ -52,6 +61,7 @@ func _run() -> void:
 			passed += 1
 	print("Font size floor: %d passed, %d failed" % [passed, failed])
 	quit(1 if failed else 0)
+
 
 func _scripts(dir_path: String) -> Array:
 	var out: Array = []

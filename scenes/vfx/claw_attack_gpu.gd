@@ -9,14 +9,14 @@ const _Helpers = preload("res://scenes/vfx/gpu_particle_helpers.gd")
 signal screen_effect
 
 # 색 — HTML CSS var 매핑
-const COL_BLOOD        := Color(0.722, 0.082, 0.133)  # #b81522
-const COL_BLOOD_DEEP   := Color(0.227, 0.024, 0.031)  # #3a0608
+const COL_BLOOD := Color(0.722, 0.082, 0.133)  # #b81522
+const COL_BLOOD_DEEP := Color(0.227, 0.024, 0.031)  # #3a0608
 
-const CROUCH_TIME  := 0.28
-const RAKE_GAP     := 0.05
-const RAKE_DUR     := 0.10    # 호 머리 진행 시간 — 짧게 (휙 지나감)
-const RAKE_DECAY   := 0.20    # decay 도 짧게
-const GASH_TIME    := 2.8
+const CROUCH_TIME := 0.28
+const RAKE_GAP := 0.05
+const RAKE_DUR := 0.10  # 호 머리 진행 시간 — 짧게 (휙 지나감)
+const RAKE_DECAY := 0.20  # decay 도 짧게
+const GASH_TIME := 2.8
 const IMPACT_DELAY := CROUCH_TIME + RAKE_GAP * 2.0  # 0.38 — 마지막 rake 발사 시점 (= 첫 rake 통과)
 
 const SFX_IMPACT := "claw_attack"
@@ -27,8 +27,10 @@ var _particle_scale_override: float = -1.0
 
 var _rakes: Array = []
 var _gash_age: float = -1.0
-var _gash_data: Array = []  # [{top_pts, bot_pts, mid_pts, top_cols, body_cols, hi_cols, spatter, drips}]
+# [{top_pts, bot_pts, mid_pts, top_cols, body_cols, hi_cols, spatter, drips}]
+var _gash_data: Array = []
 var _rake_layer: Node2D
+
 
 # 가산 블렌드 rake 그리기 자식 노드 (HTML screen blend 매핑)
 class _RakeLayer extends Node2D:
@@ -38,17 +40,20 @@ class _RakeLayer extends Node2D:
 			return
 		_vfx._paint_rakes_on(self)
 
+
 func _pcount(n: int) -> int:
 	if _particle_scale_override > 0.0:
 		return maxi(1, int(round(n * _particle_scale_override)))
 	var gs := get_node_or_null("/root/GameSettings")
 	return n if gs == null else maxi(1, int(round(n * gs.particle_count_scale())))
 
+
 func _scale() -> float:
 	if _particle_scale_override > 0.0:
 		return _particle_scale_override
 	var gs := get_node_or_null("/root/GameSettings")
 	return 1.0 if gs == null else gs.particle_count_scale()
+
 
 func _ready() -> void:
 	_rake_layer = _RakeLayer.new()
@@ -58,10 +63,12 @@ func _ready() -> void:
 	_rake_layer._vfx = self
 	add_child(_rake_layer)
 
+
 func play(caster: Vector2, target: Vector2) -> void:
 	_caster = caster
 	_target = target
 	_run_sequence()
+
 
 func _run_sequence() -> void:
 	await get_tree().create_timer(CROUCH_TIME).timeout
@@ -84,6 +91,7 @@ func _run_sequence() -> void:
 	await get_tree().create_timer(GASH_TIME + 0.5).timeout
 	queue_free()
 
+
 # rake — target 왼쪽 → 오른쪽, 아래로 활처럼 휘는 베지어. 좀 더 길게 (사용자 요청).
 func _fire_rake(y_offset: float) -> void:
 	var x0: float = _target.x - 140.0 + randf_range(-3.0, 3.0)
@@ -103,6 +111,7 @@ func _fire_rake(y_offset: float) -> void:
 		))
 	_rakes.append({"pts": pts, "elapsed": 0.0, "decay": 0.0})
 
+
 func _process(delta: float) -> void:
 	for i in range(_rakes.size() - 1, -1, -1):
 		var r: Dictionary = _rakes[i]
@@ -120,10 +129,12 @@ func _process(delta: float) -> void:
 	if _rake_layer != null:
 		_rake_layer.queue_redraw()
 
+
 # 메인 노드 — gash 흉터만 (일반 블렌드)
 func _draw() -> void:
 	if _gash_age >= 0.0:
 		_draw_gashes()
+
 
 # ── rake (자식 가산 블렌드 레이어가 호출) ──
 # HTML 3-layer stroke: wide warm glow 18px + medium white 7px + bright core 2px.
@@ -163,37 +174,67 @@ func _paint_rakes_on(layer: Node2D) -> void:
 			var c3 := _rake_color(u, alpha, 2)
 			layer.draw_polyline(seg, c3, 2.0)
 
+
 # layer: 0=glow, 1=medium, 2=core. u: 0=tail, 1=head.
 func _rake_color(u: float, alpha: float, layer_idx: int) -> Color:
 	# HTML 그라데이션 stops (꼬리→머리):
-	# layer 0 (18px): 0:rgba(184,21,34,0) 0.3:rgba(255,180,140,0.18) 0.85:rgba(255,246,228,0.45) 1:rgba(255,255,255,0.65)
+	# layer 0 (18px): 0:rgba(184,21,34,0) 0.3:rgba(255,180,140,0.18) 0.85:rgba(255,246,228,0.45)
+	# 1:rgba(255,255,255,0.65)
 	# layer 1 (7px):  0:rgba(255,180,140,0) 0.5:rgba(255,236,200,0.7) 1:rgba(255,255,255,0.95)
 	# layer 2 (2px):  0:rgba(255,236,200,0) 0.6:rgba(255,255,255,0.95) 1:rgba(255,255,255,1.0)
 	match layer_idx:
 		0:
 			if u < 0.3:
 				var t: float = u / 0.3
-				return Color(1.0, lerpf(0.082, 0.706, t), lerpf(0.133, 0.549, t), lerpf(0.0, 0.18, t) * alpha)
+				return Color(
+						1.0,
+						lerpf(0.082, 0.706, t),
+						lerpf(0.133, 0.549, t),
+						lerpf(0.0, 0.18, t) * alpha
+				)
 			elif u < 0.85:
 				var t2: float = (u - 0.3) / 0.55
-				return Color(1.0, lerpf(0.706, 0.965, t2), lerpf(0.549, 0.894, t2), lerpf(0.18, 0.45, t2) * alpha)
+				return Color(
+						1.0,
+						lerpf(0.706, 0.965, t2),
+						lerpf(0.549, 0.894, t2),
+						lerpf(0.18, 0.45, t2) * alpha
+				)
 			else:
 				var t3: float = (u - 0.85) / 0.15
-				return Color(1.0, lerpf(0.965, 1.0, t3), lerpf(0.894, 1.0, t3), lerpf(0.45, 0.65, t3) * alpha)
+				return Color(
+						1.0,
+						lerpf(0.965, 1.0, t3),
+						lerpf(0.894, 1.0, t3),
+						lerpf(0.45, 0.65, t3) * alpha
+				)
 		1:
 			if u < 0.5:
 				var t: float = u / 0.5
-				return Color(1.0, lerpf(0.706, 0.925, t), lerpf(0.549, 0.784, t), lerpf(0.0, 0.7, t) * alpha)
+				return Color(
+						1.0,
+						lerpf(0.706, 0.925, t),
+						lerpf(0.549, 0.784, t),
+						lerpf(0.0, 0.7, t) * alpha
+				)
 			else:
 				var t2: float = (u - 0.5) / 0.5
-				return Color(1.0, lerpf(0.925, 1.0, t2), lerpf(0.784, 1.0, t2), lerpf(0.7, 0.95, t2) * alpha)
+				return Color(
+						1.0,
+						lerpf(0.925, 1.0, t2),
+						lerpf(0.784, 1.0, t2),
+						lerpf(0.7, 0.95, t2) * alpha
+				)
 		_:
 			if u < 0.6:
 				var t: float = u / 0.6
-				return Color(1.0, lerpf(0.925, 1.0, t), lerpf(0.784, 1.0, t), lerpf(0.0, 0.95, t) * alpha)
+				return Color(
+						1.0, lerpf(0.925, 1.0, t), lerpf(0.784, 1.0, t), lerpf(0.0, 0.95, t) * alpha
+				)
 			else:
 				var t2: float = (u - 0.6) / 0.4
 				return Color(1.0, 1.0, 1.0, lerpf(0.95, 1.0, t2) * alpha)
+
 
 # ── blood spray (GPU) ──
 func _spawn_blood(y_off: float) -> void:
@@ -221,6 +262,7 @@ func _spawn_blood(y_off: float) -> void:
 	fat.position = pos
 	add_child(fat)
 
+
 # ── gash (3개 흉터) — bake 시 jitter/spatter/drip 모두 미리 계산 ──
 func _spawn_gashes() -> void:
 	_gash_age = 0.0
@@ -232,6 +274,7 @@ func _spawn_gashes() -> void:
 	]
 	for c in cuts:
 		_gash_data.append(_bake_gash(_target + c["d0"], _target + c["d1"], c["w"], c["seed"]))
+
 
 # HTML drawGash 매핑 — taper, jitter, spatter dots, drips.
 func _bake_gash(p0: Vector2, p1: Vector2, base_w: float, seed_v: int) -> Dictionary:
@@ -259,11 +302,16 @@ func _bake_gash(p0: Vector2, p1: Vector2, base_w: float, seed_v: int) -> Diction
 		# End-point taper is zero.  Unbounded jitter could therefore flip one
 		# edge across the centreline, producing a self-intersecting polygon that
 		# CanvasItem triangulation rejects.  Keep a tiny positive half-width.
-		var w_top: float = maxf(0.15, base_w * taper * (0.55 + rng.randf() * 0.9) + (rng.randf() - 0.5) * 1.2)
-		var w_bot: float = maxf(0.15, base_w * taper * (0.55 + rng.randf() * 0.9) + (rng.randf() - 0.5) * 1.2)
+		var w_top: float = maxf(
+				0.15, base_w * taper * (0.55 + rng.randf() * 0.9) + (rng.randf() - 0.5) * 1.2
+		)
+		var w_bot: float = maxf(
+				0.15, base_w * taper * (0.55 + rng.randf() * 0.9) + (rng.randf() - 0.5) * 1.2
+		)
 		top.push_back(bpt + nrm * w_top)
 		bot.push_back(bpt - nrm * w_bot)
-		# 본체 색 그라데이션 (HTML 매핑): u<0.06 fade, 0.06~0.18 bright red, 0.18~0.4 blood, 0.4~0.7 deep, 0.7~0.95 near black, >0.95 fade
+		# 본체 색 그라데이션 (HTML 매핑): u<0.06 fade, 0.06~0.18 bright red, 0.18~0.4 blood, 0.4~0.7 deep,
+		# 0.7~0.95 near black, >0.95 fade
 		body_cols.push_back(_gash_body_color(u))
 		hi_cols.push_back(_gash_hi_color(u))
 	# spatter 14개 작은 점
@@ -293,8 +341,16 @@ func _bake_gash(p0: Vector2, p1: Vector2, base_w: float, seed_v: int) -> Diction
 		var steps: int = 6
 		for s in range(1, steps + 1):
 			var t: float = float(s) / float(steps)
-			drip_pts.push_back(Vector2(origin.x + jitter * t + sin(t * 5.0) * 1.2, origin.y + drip_len * t))
-		drips.append({"pts": drip_pts, "bead_pos": drip_pts[drip_pts.size() - 1], "bead_r": 1.6 + rng.randf()})
+			drip_pts.push_back(
+					Vector2(origin.x + jitter * t + sin(t * 5.0) * 1.2, origin.y + drip_len * t)
+			)
+		drips.append(
+				{
+					"pts": drip_pts,
+					"bead_pos": drip_pts[drip_pts.size() - 1],
+					"bead_r": 1.6 + rng.randf(),
+				}
+		)
 	return {
 		"top": top, "bot": bot, "mid": mid,
 		"body_cols": body_cols, "hi_cols": hi_cols,
@@ -302,13 +358,19 @@ func _bake_gash(p0: Vector2, p1: Vector2, base_w: float, seed_v: int) -> Diction
 		"nrm": nrm
 	}
 
+
 # HTML body 그라데이션 stops 매핑
 func _gash_body_color(u: float) -> Color:
 	if u < 0.06:
 		return Color(0.47, 0.118, 0.118, lerpf(0.0, 0.5, u / 0.06))
 	elif u < 0.18:
 		var t: float = (u - 0.06) / 0.12
-		return Color(lerpf(0.47, 0.902, t), lerpf(0.118, 0.227, t), lerpf(0.118, 0.227, t), lerpf(0.5, 0.95, t))
+		return Color(
+				lerpf(0.47, 0.902, t),
+				lerpf(0.118, 0.227, t),
+				lerpf(0.118, 0.227, t),
+				lerpf(0.5, 0.95, t)
+		)
 	elif u < 0.4:
 		var t: float = (u - 0.18) / 0.22
 		return Color(lerpf(0.902, 0.659, t), lerpf(0.227, 0.063, t), lerpf(0.227, 0.102, t), 1.0)
@@ -317,9 +379,15 @@ func _gash_body_color(u: float) -> Color:
 		return Color(lerpf(0.659, 0.227, t), lerpf(0.063, 0.024, t), lerpf(0.102, 0.031, t), 1.0)
 	elif u < 0.95:
 		var t: float = (u - 0.7) / 0.25
-		return Color(lerpf(0.227, 0.039, t), lerpf(0.024, 0.008, t), lerpf(0.031, 0.016, t), lerpf(1.0, 0.85, t))
+		return Color(
+				lerpf(0.227, 0.039, t),
+				lerpf(0.024, 0.008, t),
+				lerpf(0.031, 0.016, t),
+				lerpf(1.0, 0.85, t)
+		)
 	else:
 		return Color(0.039, 0.008, 0.016, lerpf(0.85, 0.0, (u - 0.95) / 0.05))
+
 
 # HTML highlight 그라데이션 (위 edge 살색 페이드)
 func _gash_hi_color(u: float) -> Color:
@@ -332,7 +400,13 @@ func _gash_hi_color(u: float) -> Color:
 		var t: float = (u - 0.5) / 0.35
 		return Color(1.0, lerpf(0.86, 0.71, t), lerpf(0.78, 0.62, t), lerpf(0.7, 0.3, t))
 	else:
-		return Color(1.0, lerpf(0.71, 0.55, (u - 0.85) / 0.15), lerpf(0.62, 0.47, (u - 0.85) / 0.15), lerpf(0.3, 0.0, (u - 0.85) / 0.15))
+		return Color(
+				1.0,
+				lerpf(0.71, 0.55, (u - 0.85) / 0.15),
+				lerpf(0.62, 0.47, (u - 0.85) / 0.15),
+				lerpf(0.3, 0.0, (u - 0.85) / 0.15)
+		)
+
 
 func _draw_gashes() -> void:
 	# 페이드인 제거 — 즉시 alpha 1.0. fade-out 만 유지 (82% 시점부터).
@@ -378,8 +452,15 @@ func _draw_gashes() -> void:
 		for d in drips:
 			var dp: PackedVector2Array = d["pts"]
 			if dp.size() >= 2:
-				draw_polyline(dp, Color(COL_BLOOD.r, COL_BLOOD.g, COL_BLOOD.b, 0.85 * alpha_envelope), 1.4)
-			draw_circle(d["bead_pos"], float(d["bead_r"]), Color(0.722, 0.082, 0.133, 0.95 * alpha_envelope))
+				draw_polyline(
+						dp, Color(COL_BLOOD.r, COL_BLOOD.g, COL_BLOOD.b, 0.85 * alpha_envelope), 1.4
+				)
+			draw_circle(
+					d["bead_pos"],
+					float(d["bead_r"]),
+					Color(0.722, 0.082, 0.133, 0.95 * alpha_envelope)
+			)
+
 
 func _is_drawable_polygon(points: PackedVector2Array) -> bool:
 	if points.size() < 3:

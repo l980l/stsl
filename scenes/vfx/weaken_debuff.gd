@@ -9,40 +9,28 @@ extends Node2D
 
 var _particle_scale_override: float = -1.0  # vfx_preview 비교용 (음수=GameSettings)
 
-func _pcount(n: int) -> int:
-	if _particle_scale_override > 0.0:
-		return maxi(1, int(round(n * _particle_scale_override)))
-	var gs := get_node_or_null("/root/GameSettings")
-	return n if gs == null else maxi(1, int(round(n * gs.particle_count_scale())))
-
-func _scale() -> float:
-	if _particle_scale_override > 0.0:
-		return _particle_scale_override
-	var gs := get_node_or_null("/root/GameSettings")
-	return 1.0 if gs == null else gs.particle_count_scale()
-
 # 색 — 병든 sage(녹) + 잿빛
-const COL_WEAK_HOT  := Color(0.914, 0.945, 0.918)  # #e9f1ea
-const COL_WEAK      := Color(0.561, 0.702, 0.612)  # #8fb39c
-const COL_WEAK_MID  := Color(0.361, 0.510, 0.439)  # #5c8270
+const COL_WEAK_HOT := Color(0.914, 0.945, 0.918)  # #e9f1ea
+const COL_WEAK := Color(0.561, 0.702, 0.612)  # #8fb39c
+const COL_WEAK_MID := Color(0.361, 0.510, 0.439)  # #5c8270
 const COL_WEAK_DEEP := Color(0.180, 0.290, 0.251)  # #2e4a40
-const COL_ASH       := Color(0.604, 0.639, 0.604)  # #9aa39a
-const COL_PALE      := Color(0.655, 0.796, 0.706)  # #a7cbb4
+const COL_ASH := Color(0.604, 0.639, 0.604)  # #9aa39a
+const COL_PALE := Color(0.655, 0.796, 0.706)  # #a7cbb4
 
 # 타이밍
-const GRIP_TIME    := 0.34
+const GRIP_TIME := 0.34
 const IMPACT_DELAY := GRIP_TIME  # battle_manager 동기화 (impact = 룬 닫힘)
-const SIPHON_TIME  := 1.0   # 흡수 실·beads 지속
-const SAP_TIME     := 2.0   # 약화 상태(룬·시든 검·▼·웅덩이) 지속
-const FADE_TIME    := 0.6
-const PSPEED       := 60.0
-const ORB_SCALE    := 0.3   # 차지 룬 최대 스케일 (256px tex 기준)
+const SIPHON_TIME := 1.0  # 흡수 실·beads 지속
+const SAP_TIME := 2.0  # 약화 상태(룬·시든 검·▼·웅덩이) 지속
+const FADE_TIME := 0.6
+const PSPEED := 60.0
+const ORB_SCALE := 0.3  # 차지 룬 최대 스케일 (256px tex 기준)
 
 # 위치 offset
 const CHEST_OFFSET := Vector2(0.0, -6.0)
-const WILT_OFFSET  := Vector2(0.0, -92.0)  # 머리 위 시든 검
-const POOL_OFFSET  := Vector2(0.0, 88.0)   # 발치 잿빛 웅덩이
-const GRIP_RADIUS  := 58.0
+const WILT_OFFSET := Vector2(0.0, -92.0)  # 머리 위 시든 검
+const POOL_OFFSET := Vector2(0.0, 88.0)  # 발치 잿빛 웅덩이
+const GRIP_RADIUS := 58.0
 
 ## 룬 닫힘 순간 — 화면 흔들림·SFX 요청 (battle_scene 이 수신)
 signal screen_effect
@@ -52,16 +40,31 @@ var _target := Vector2.ZERO
 var _chest := Vector2.ZERO
 var _hand := Vector2.ZERO
 var _charge_orb: Sprite2D
-var _glow_layer: Node2D   # 가산 — 룬·siphon·beads·시든 검·▼·sink mote
+var _glow_layer: Node2D  # 가산 — 룬·siphon·beads·시든 검·▼·sink mote
 var _smoke_layer: Node2D  # 일반 — smoke·웅덩이
 
-var _particles: Array = []   # CPU 파티클 (bead 는 항상 CPU, sink/smoke 는 GPU 서브클래스가 비움)
-var _curves: Array = []      # siphon bezier [{p0, ctrl, p1}]
-var _sap_age: float = -1.0   # <0 비활성, impact 후 경과초
+var _particles: Array = []  # CPU 파티클 (bead 는 항상 CPU, sink/smoke 는 GPU 서브클래스가 비움)
+var _curves: Array = []  # siphon bezier [{p0, ctrl, p1}]
+var _sap_age: float = -1.0  # <0 비활성, impact 후 경과초
 var _siphon_on: bool = false
 var _siphon_age: float = 0.0
 var _bead_timer: float = 0.0
 var _sap_emit_timer: float = 0.0
+
+
+func _pcount(n: int) -> int:
+	if _particle_scale_override > 0.0:
+		return maxi(1, int(round(n * _particle_scale_override)))
+	var gs := get_node_or_null("/root/GameSettings")
+	return n if gs == null else maxi(1, int(round(n * gs.particle_count_scale())))
+
+
+func _scale() -> float:
+	if _particle_scale_override > 0.0:
+		return _particle_scale_override
+	var gs := get_node_or_null("/root/GameSettings")
+	return 1.0 if gs == null else gs.particle_count_scale()
+
 
 static func _make_orb_tex() -> GradientTexture2D:
 	var grad := Gradient.new()
@@ -78,6 +81,7 @@ static func _make_orb_tex() -> GradientTexture2D:
 	tex.height = 256
 	return tex
 
+
 func _ready() -> void:
 	set_process(false)
 	_smoke_layer = _DrawLayer.new()
@@ -92,6 +96,7 @@ func _ready() -> void:
 	_glow_layer.setup(self, true)
 	add_child(_glow_layer)
 
+
 func play(caster_pos: Vector2, target_pos: Vector2) -> void:
 	_caster = caster_pos
 	_target = target_pos
@@ -99,6 +104,7 @@ func play(caster_pos: Vector2, target_pos: Vector2) -> void:
 	_hand = caster_pos + Vector2(0.0, -30.0)
 	_charge_orb.position = _hand
 	_run()
+
 
 func _run() -> void:
 	set_process(true)
@@ -125,6 +131,7 @@ func _run() -> void:
 	if is_inside_tree():
 		queue_free()
 
+
 func _build_siphon_curves() -> void:
 	_curves.clear()
 	for i in range(4):
@@ -132,14 +139,21 @@ func _build_siphon_curves() -> void:
 		mid += Vector2(randf_range(-20.0, 20.0), -40.0 - i * 18.0)
 		_curves.append({"p0": _chest, "ctrl": mid, "p1": _hand})
 
+
 static func _bez(c: Dictionary, t: float) -> Vector2:
 	var mt: float = 1.0 - t
-	return (c["p0"] as Vector2) * (mt * mt) + (c["ctrl"] as Vector2) * (2.0 * mt * t) + (c["p1"] as Vector2) * (t * t)
+	return (
+			(c["p0"] as Vector2) * (mt * mt)
+			+ (c["ctrl"] as Vector2) * (2.0 * mt * t)
+			+ (c["p1"] as Vector2) * (t * t)
+	)
+
 
 func _mk(pos: Vector2, vel: Vector2, max_life: float, r: float, kind: String,
 		grav: float, tint: String = "sage") -> Dictionary:
 	return {"pos": pos, "vel": vel, "life": 0.0, "max_life": max_life,
 		"r": r, "kind": kind, "grav": grav, "tint": tint}
+
 
 # ── 파티클 spawn (GPU 서브클래스가 override) ──
 # 힘 흡수 burst — 아래로 빠지는 sink mote + 잿빛 smoke
@@ -157,6 +171,7 @@ func _spawn_drain_burst(pos: Vector2) -> void:
 			Vector2(randf_range(-0.5, 0.5) * PSPEED, (0.2 + randf() * 0.4) * PSPEED),
 			1.1 + randf() * 0.7, 16.0 + randf() * 16.0, "smoke", 0.0))
 
+
 # SAP 중 — 타겟에서 가라앉는 잿빛 활력 (매 프레임 확률 spawn)
 func _spawn_sap_ambient() -> void:
 	if randf() < 0.6 * _scale():
@@ -168,6 +183,7 @@ func _spawn_sap_ambient() -> void:
 		_particles.append(_mk(_chest + Vector2(randf_range(-30.0, 30.0), 10.0),
 			Vector2(randf_range(-0.15, 0.15), 0.12 + randf() * 0.18) * PSPEED,
 			1.4 + randf() * 0.8, 14.0 + randf() * 14.0, "smoke", 0.0))
+
 
 func _process(delta: float) -> void:
 	# siphon beads spawn (CPU — 베지어 경로)
@@ -209,11 +225,13 @@ func _process(delta: float) -> void:
 	_smoke_layer.queue_redraw()
 	_glow_layer.queue_redraw()
 
+
 # SAP 요소 공통 alpha — SAP_TIME 까지 1.0, 이후 FADE_TIME 동안 0
 func _sap_alpha() -> float:
 	if _sap_age < SAP_TIME:
 		return 1.0
 	return clampf(1.0 - (_sap_age - SAP_TIME) / FADE_TIME, 0.0, 1.0)
+
 
 # ── 그리기 패스 ──
 func _draw_smoke_pass(canvas: CanvasItem) -> void:
@@ -232,9 +250,18 @@ func _draw_smoke_pass(canvas: CanvasItem) -> void:
 		if sa > 0.0 and spread > 0.0:
 			var pool := _target + POOL_OFFSET
 			canvas.draw_set_transform(pool, 0.0, Vector2(spread, 0.32))
-			canvas.draw_circle(Vector2.ZERO, 96.0, Color(COL_WEAK_MID.r, COL_WEAK_MID.g, COL_WEAK_MID.b, 0.5 * sa))
-			canvas.draw_circle(Vector2.ZERO, 64.0, Color(COL_WEAK_DEEP.r, COL_WEAK_DEEP.g, COL_WEAK_DEEP.b, 0.4 * sa))
+			canvas.draw_circle(
+					Vector2.ZERO,
+					96.0,
+					Color(COL_WEAK_MID.r, COL_WEAK_MID.g, COL_WEAK_MID.b, 0.5 * sa)
+			)
+			canvas.draw_circle(
+					Vector2.ZERO,
+					64.0,
+					Color(COL_WEAK_DEEP.r, COL_WEAK_DEEP.g, COL_WEAK_DEEP.b, 0.4 * sa)
+			)
 			canvas.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
 
 func _draw_glow_pass(canvas: CanvasItem) -> void:
 	# siphon 실 + beads
@@ -252,6 +279,7 @@ func _draw_glow_pass(canvas: CanvasItem) -> void:
 	# sink mote
 	_draw_sink_motes(canvas)
 
+
 func _draw_siphon(canvas: CanvasItem) -> void:
 	var fade: float = 1.0
 	if not _siphon_on:
@@ -263,6 +291,7 @@ func _draw_siphon(canvas: CanvasItem) -> void:
 		for i in range(13):
 			pts.push_back(_bez(c, float(i) / 12.0))
 		canvas.draw_polyline(pts, Color(0.47, 0.63, 0.54, 0.22 * fade), 2.0)
+
 
 func _draw_beads(canvas: CanvasItem) -> void:
 	for p in _particles:
@@ -279,6 +308,7 @@ func _draw_beads(canvas: CanvasItem) -> void:
 		canvas.draw_circle(pt, r * 1.8, Color(col.r, col.g, col.b, 0.4 * a))
 		canvas.draw_circle(pt, r, Color(col.r, col.g, col.b, a))
 
+
 func _draw_sink_motes(canvas: CanvasItem) -> void:
 	for p in _particles:
 		if p["kind"] != "sink":
@@ -287,6 +317,7 @@ func _draw_sink_motes(canvas: CanvasItem) -> void:
 		var col := COL_ASH if p["tint"] == "ash" else COL_WEAK
 		canvas.draw_circle(p["pos"], float(p["r"]), Color(col.r, col.g, col.b, a))
 
+
 # 움켜쥐는 룬 — 동심원(점선 근사) + 6 갈고리(안쪽으로) + 내원. 천천히 역회전.
 func _draw_grip_rune(canvas: CanvasItem, sa: float, ap: float) -> void:
 	var c := _chest
@@ -294,7 +325,15 @@ func _draw_grip_rune(canvas: CanvasItem, sa: float, ap: float) -> void:
 	var rot: float = -_sap_age * 0.35
 	var rr: float = GRIP_RADIUS * sc
 	canvas.draw_arc(c, rr, 0.0, TAU, 52, Color(COL_WEAK.r, COL_WEAK.g, COL_WEAK.b, 0.32 * sa), 1.0)
-	canvas.draw_arc(c, rr * 0.54, 0.0, TAU, 40, Color(COL_WEAK_MID.r, COL_WEAK_MID.g, COL_WEAK_MID.b, 0.5 * sa), 1.0)
+	canvas.draw_arc(
+			c,
+			rr * 0.54,
+			0.0,
+			TAU,
+			40,
+			Color(COL_WEAK_MID.r, COL_WEAK_MID.g, COL_WEAK_MID.b, 0.5 * sa),
+			1.0
+	)
 	var col := Color(COL_PALE.r, COL_PALE.g, COL_PALE.b, 0.9 * sa)
 	for i in range(6):
 		var ang: float = rot + deg_to_rad(60.0 * i)
@@ -309,6 +348,7 @@ func _draw_grip_rune(canvas: CanvasItem, sa: float, ap: float) -> void:
 			var mt: float = 1.0 - tt
 			hook.push_back(outer * (mt * mt) + ctrl * (2.0 * mt * tt) + inner * (tt * tt))
 		canvas.draw_polyline(hook, col, 2.0)
+
 
 # 시든 검 — 머리 위. 휘어 처진 칼날 + 처진 십자 가드 + 활력 방울 2.
 func _draw_wilt(canvas: CanvasItem, sa: float, ap: float) -> void:
@@ -338,8 +378,15 @@ func _draw_wilt(canvas: CanvasItem, sa: float, ap: float) -> void:
 		guard.push_back(g0 * (mt * mt) + gm * (2.0 * mt * tt) + g1 * (tt * tt))
 	canvas.draw_polyline(guard, Color(COL_WEAK.r, COL_WEAK.g, COL_WEAK.b, 0.85 * sa), 3.0)
 	# 떨어지는 활력 방울
-	canvas.draw_circle(c + Vector2(-16, 44) * s, 2.4, Color(COL_WEAK.r, COL_WEAK.g, COL_WEAK.b, 0.9 * sa))
-	canvas.draw_circle(c + Vector2(-12, 52) * s, 1.6, Color(COL_WEAK_MID.r, COL_WEAK_MID.g, COL_WEAK_MID.b, 0.8 * sa))
+	canvas.draw_circle(
+			c + Vector2(-16, 44) * s, 2.4, Color(COL_WEAK.r, COL_WEAK.g, COL_WEAK.b, 0.9 * sa)
+	)
+	canvas.draw_circle(
+			c + Vector2(-12, 52) * s,
+			1.6,
+			Color(COL_WEAK_MID.r, COL_WEAK_MID.g, COL_WEAK_MID.b, 0.8 * sa)
+	)
+
 
 # 처진 ▼ 3개 — 약화(공격력 ↓) 모티프
 func _draw_droop(canvas: CanvasItem, sa: float, ap: float) -> void:
@@ -354,8 +401,11 @@ func _draw_droop(canvas: CanvasItem, sa: float, ap: float) -> void:
 		var cc: Vector2 = base + (sp["off"] as Vector2) + Vector2(0.0, hang)
 		var z: float = sp["sz"]
 		var col: Color = sp["col"]
-		var tri := PackedVector2Array([cc + Vector2(-z, -z), cc + Vector2(z, -z), cc + Vector2(0, z)])
+		var tri := PackedVector2Array(
+				[cc + Vector2(-z, -z), cc + Vector2(z, -z), cc + Vector2(0, z)]
+		)
 		canvas.draw_colored_polygon(tri, Color(col.r, col.g, col.b, 0.9 * sa))
+
 
 # ── 블렌드 모드가 다른 두 그리기 레이어 ──
 class _DrawLayer:

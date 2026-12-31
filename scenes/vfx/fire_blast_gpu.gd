@@ -8,37 +8,25 @@ const _Helpers = preload("res://scenes/vfx/gpu_particle_helpers.gd")
 
 var _particle_scale_override: float = -1.0
 
-func _pcount(n: int) -> int:
-	if _particle_scale_override > 0.0:
-		return maxi(1, int(round(n * _particle_scale_override)))
-	var gs := get_node_or_null("/root/GameSettings")
-	return n if gs == null else maxi(1, int(round(n * gs.particle_count_scale())))
-
-func _scale() -> float:
-	if _particle_scale_override > 0.0:
-		return _particle_scale_override
-	var gs := get_node_or_null("/root/GameSettings")
-	return 1.0 if gs == null else gs.particle_count_scale()
-
-const COL_HOT   := Color(1.0, 0.949, 0.753)
-const COL_MID   := Color(1.0, 0.706, 0.329)
-const COL_DEEP  := Color(1.0, 0.353, 0.122)
+const COL_HOT := Color(1.0, 0.949, 0.753)
+const COL_MID := Color(1.0, 0.706, 0.329)
+const COL_DEEP := Color(1.0, 0.353, 0.122)
 const COL_SMOKE := Color(0.156, 0.110, 0.086)  # 원본 그대로. alpha 로 덜 진하게 조절.
 
 const ORB_CHARGE_START := 0.12
-const ORB_CHARGE_FULL  := 0.36
-const CHARGE_TIME      := 0.32
-const PROJ_FLIGHT      := 0.45
-const IMPACT_DELAY     := CHARGE_TIME + PROJ_FLIGHT
-const ARC_HEIGHT       := 120.0
-const BURN_TIME        := 2.0
+const ORB_CHARGE_FULL := 0.36
+const CHARGE_TIME := 0.32
+const PROJ_FLIGHT := 0.45
+const IMPACT_DELAY := CHARGE_TIME + PROJ_FLIGHT
+const ARC_HEIGHT := 120.0
+const BURN_TIME := 2.0
 
 signal screen_effect
 
 var _caster := Vector2.ZERO
 var _target := Vector2.ZERO
 var _charge_orb: Sprite2D
-var _fx_layer: Node2D    # CPU 폴리곤 — 충격파/열기/투사체 머리
+var _fx_layer: Node2D  # CPU 폴리곤 — 충격파/열기/투사체 머리
 var _proj_t := -1.0
 var _impacted := false
 var _shock_life := -1.0
@@ -51,20 +39,40 @@ var _trail_ember: GPUParticles2D
 var _burn_flame: GPUParticles2D
 var _burn_ember: GPUParticles2D
 
+
+func _pcount(n: int) -> int:
+	if _particle_scale_override > 0.0:
+		return maxi(1, int(round(n * _particle_scale_override)))
+	var gs := get_node_or_null("/root/GameSettings")
+	return n if gs == null else maxi(1, int(round(n * gs.particle_count_scale())))
+
+
+func _scale() -> float:
+	if _particle_scale_override > 0.0:
+		return _particle_scale_override
+	var gs := get_node_or_null("/root/GameSettings")
+	return 1.0 if gs == null else gs.particle_count_scale()
+
+
 static func proj_pos(a: Vector2, b: Vector2, t: float, arc_h: float) -> Vector2:
 	return a.lerp(b, t) + Vector2(0.0, -sin(t * PI) * arc_h)
+
 
 static func _make_orb_tex(c_core: Color, c_mid: Color, c_edge: Color) -> GradientTexture2D:
 	var grad := Gradient.new()
 	grad.offsets = PackedFloat32Array([0.0, 0.42, 0.72, 1.0])
-	grad.colors = PackedColorArray([c_core, c_mid, c_edge, Color(c_edge.r, c_edge.g, c_edge.b, 0.0)])
+	grad.colors = PackedColorArray(
+			[c_core, c_mid, c_edge, Color(c_edge.r, c_edge.g, c_edge.b, 0.0)]
+	)
 	var tex := GradientTexture2D.new()
 	tex.gradient = grad
 	tex.fill = GradientTexture2D.FILL_RADIAL
 	tex.fill_from = Vector2(0.5, 0.5)
 	tex.fill_to = Vector2(1.0, 0.5)
-	tex.width = 256; tex.height = 256
+	tex.width = 256
+	tex.height = 256
 	return tex
+
 
 func _ready() -> void:
 	set_process(false)
@@ -77,16 +85,20 @@ func _ready() -> void:
 	_fx_layer.setup(self)
 	add_child(_fx_layer)
 
+
 func play(caster_pos: Vector2, target_pos: Vector2) -> void:
 	_caster = caster_pos
 	_target = target_pos
 	_charge_orb.position = caster_pos
 	_run()
 
+
 func _run() -> void:
 	var tw := create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	tw.tween_property(_charge_orb, "modulate:a", 1.0, 0.2)
-	tw.parallel().tween_property(_charge_orb, "scale", Vector2(ORB_CHARGE_FULL, ORB_CHARGE_FULL), CHARGE_TIME)
+	tw.parallel().tween_property(
+			_charge_orb, "scale", Vector2(ORB_CHARGE_FULL, ORB_CHARGE_FULL), CHARGE_TIME
+	)
 	set_process(true)
 	await get_tree().create_timer(CHARGE_TIME).timeout
 	if not is_inside_tree():
@@ -98,6 +110,7 @@ func _run() -> void:
 	await get_tree().create_timer(PROJ_FLIGHT + BURN_TIME + 1.5).timeout
 	if is_inside_tree():
 		queue_free()
+
 
 # 비행 중 따라가는 trail (POINT spawn at 매 프레임 갱신 position)
 # 원본: smoke 8/frame, flame 6/frame, ember 3/frame (PROJ_FLIGHT 0.45s 동안).
@@ -132,6 +145,7 @@ func _make_trail_emitters() -> void:
 	})
 	add_child(_trail_ember)
 
+
 func _process(delta: float) -> void:
 	if _proj_t >= 0.0:
 		_proj_t += delta / PROJ_FLIGHT
@@ -149,18 +163,23 @@ func _process(delta: float) -> void:
 		_heat_life += delta / 1.2
 	_fx_layer.queue_redraw()
 
+
 func _on_impact() -> void:
 	_impacted = true
 	_proj_t = -1.0
 	# trail emitter 끄기
-	if is_instance_valid(_trail_smoke): _trail_smoke.emitting = false
-	if is_instance_valid(_trail_flame): _trail_flame.emitting = false
-	if is_instance_valid(_trail_ember): _trail_ember.emitting = false
+	if is_instance_valid(_trail_smoke):
+		_trail_smoke.emitting = false
+	if is_instance_valid(_trail_flame):
+		_trail_flame.emitting = false
+	if is_instance_valid(_trail_ember):
+		_trail_ember.emitting = false
 	_spawn_explosion(_target)
 	_make_burn_emitters()
 	_shock_life = 0.0
 	_heat_life = 0.0
 	screen_effect.emit()
+
 
 func _spawn_explosion(pos: Vector2) -> void:
 	# smoke 먼저 add_child — 불 이펙트보다 뒤. 원본 alpha (1-k)*0.35 linear.
@@ -208,6 +227,7 @@ func _spawn_explosion(pos: Vector2) -> void:
 	ember.position = pos
 	add_child(ember)
 
+
 func _make_burn_emitters() -> void:
 	# flame 잔불 — flame 색 변화 (흰노랑→주황→진홍)
 	_burn_flame = _Helpers.make_emitter({
@@ -247,6 +267,7 @@ func _make_burn_emitters() -> void:
 		if is_instance_valid(_burn_flame): _burn_flame.emitting = false
 		if is_instance_valid(_burn_ember): _burn_ember.emitting = false)
 
+
 # ── CPU 폴리곤 — 충격파/열기/투사체 머리 (원본 그대로) ──
 func _draw_fx_pass(canvas: CanvasItem) -> void:
 	if _heat_life >= 0.0 and _heat_life <= 1.0:
@@ -264,13 +285,23 @@ func _draw_fx_pass(canvas: CanvasItem) -> void:
 	if _shock_life >= 0.0 and _shock_life <= 1.0:
 		var rad: float = 14.0 + _shock_life * 340.0
 		var sa: float = (1.0 - _shock_life) * 0.85
-		canvas.draw_arc(_target, rad, 0.0, TAU, 48, Color(COL_MID, sa), 1.0 + 4.0 * (1.0 - _shock_life), true)
+		canvas.draw_arc(
+				_target,
+				rad,
+				0.0,
+				TAU,
+				48,
+				Color(COL_MID, sa),
+				1.0 + 4.0 * (1.0 - _shock_life),
+				true
+		)
 	if _proj_t >= 0.0:
 		var pp := proj_pos(_caster, _target, clampf(_proj_t, 0.0, 1.0), ARC_HEIGHT)
 		canvas.draw_circle(pp, 38.0, Color(COL_DEEP, 0.22))
 		canvas.draw_circle(pp, 22.0, Color(COL_MID, 0.5))
 		canvas.draw_circle(pp, 10.0, Color(COL_HOT, 0.9))
 		canvas.draw_circle(pp, 5.0, Color(1, 1, 1, 1))
+
 
 class _DrawLayer:
 	extends Node2D

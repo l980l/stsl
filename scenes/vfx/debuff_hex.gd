@@ -8,6 +8,37 @@ extends Node2D
 # 파티클 갯수 — GameSettings.particle_count_scale 적용 (하/중/상 = 0.25/0.5/1.0배)
 var _particle_scale_override: float = -1.0  # vfx_preview 3-way 비교용 (음수=GameSettings)
 
+const COL_HOT := Color(0.847, 0.706, 1.0)  # #d8b4ff — 밝은 보라
+const COL_MID := Color(0.545, 0.361, 0.965)  # #8b5cf6 — 보라
+const COL_DEEP := Color(0.290, 0.165, 0.549)  # #4a2a8c — 진보라
+const COL_SICK := Color(0.541, 0.686, 0.420)  # #8aaf6b — 병든 녹색
+const COL_MIASMA := Color(0.471, 0.314, 0.706)  # rgba(120,80,180) — 독무
+const COL_DRIP := Color(0.431, 0.627, 0.314)  # rgba(110,160,80) — 독액
+const COL_DRIP_HL := Color(0.784, 0.902, 0.667)  # rgba(200,230,170) — 독액 하이라이트
+
+# 크기/타이밍 — 이 상수만 만지면 된다.
+const ORB_CHARGE_START := 0.12  # 차지 구체 시작
+const ORB_CHARGE_FULL := 0.40  # 차지 완료
+const CHARGE_TIME := 0.32  # 차지 시간(s)
+const IMPACT_DELAY := CHARGE_TIME  # battle_manager 동기화용 (차지 끝 = 발톱 할퀴기 시작)
+const CLAW_DUR := 0.28  # 발톱 할퀴기 1회 지속(s)
+const DEBUFF_TIME := 2.0  # 명중 후 독무·마법진 지속(s)
+const PSPEED := 60.0  # HTML(dt*0.06) → Godot(delta*60) 환산 계수
+
+## 발톱 명중 순간 — 화면 흔들림·SFX 요청 (battle_scene이 수신)
+signal screen_effect
+
+var _caster := Vector2.ZERO
+var _target := Vector2.ZERO
+var _charge_orb: Sprite2D
+var _smoke_layer: Node2D  # 일반 블렌드 — 독무·독액
+var _hex_layer: Node2D  # 가산 블렌드 — 룬·발톱·마법진
+var _particles: Array = []  # [{pos, vel, life, max_life, r, kind, grav}]
+var _claws: Array = []  # [{pos, ang, t, len}]
+var _sigil_age := -1.0  # <0 = 비활성, 경과 초 (마법진)
+var _ambient_timer := 0.0  # 잔류 독무 남은 시간
+
+
 func _pcount(n: int) -> int:
 	if _particle_scale_override > 0.0:
 		return maxi(1, int(round(n * _particle_scale_override)))
@@ -21,48 +52,25 @@ func _scale() -> float:
 		return _particle_scale_override
 	var gs := get_node_or_null("/root/GameSettings")
 	return 1.0 if gs == null else gs.particle_count_scale()
-const COL_HOT     := Color(0.847, 0.706, 1.0)   # #d8b4ff — 밝은 보라
-const COL_MID     := Color(0.545, 0.361, 0.965) # #8b5cf6 — 보라
-const COL_DEEP    := Color(0.290, 0.165, 0.549) # #4a2a8c — 진보라
-const COL_SICK    := Color(0.541, 0.686, 0.420) # #8aaf6b — 병든 녹색
-const COL_MIASMA  := Color(0.471, 0.314, 0.706) # rgba(120,80,180) — 독무
-const COL_DRIP    := Color(0.431, 0.627, 0.314) # rgba(110,160,80) — 독액
-const COL_DRIP_HL := Color(0.784, 0.902, 0.667) # rgba(200,230,170) — 독액 하이라이트
 
-# 크기/타이밍 — 이 상수만 만지면 된다.
-const ORB_CHARGE_START := 0.12  # 차지 구체 시작
-const ORB_CHARGE_FULL  := 0.40  # 차지 완료
-const CHARGE_TIME      := 0.32  # 차지 시간(s)
-const IMPACT_DELAY     := CHARGE_TIME  # battle_manager 동기화용 (차지 끝 = 발톱 할퀴기 시작)
-const CLAW_DUR         := 0.28  # 발톱 할퀴기 1회 지속(s)
-const DEBUFF_TIME      := 2.0   # 명중 후 독무·마법진 지속(s)
-const PSPEED           := 60.0  # HTML(dt*0.06) → Godot(delta*60) 환산 계수
-
-## 발톱 명중 순간 — 화면 흔들림·SFX 요청 (battle_scene이 수신)
-signal screen_effect
-
-var _caster := Vector2.ZERO
-var _target := Vector2.ZERO
-var _charge_orb: Sprite2D
-var _smoke_layer: Node2D  # 일반 블렌드 — 독무·독액
-var _hex_layer: Node2D    # 가산 블렌드 — 룬·발톱·마법진
-var _particles: Array = []  # [{pos, vel, life, max_life, r, kind, grav}]
-var _claws: Array = []      # [{pos, ang, t, len}]
-var _sigil_age := -1.0      # <0 = 비활성, 경과 초 (마법진)
-var _ambient_timer := 0.0   # 잔류 독무 남은 시간
 
 # ── 점 묶음을 center 기준 회전+스케일 (autoload 비의존 static — 단위 테스트 가능) ──
-static func rotate_points(pts: PackedVector2Array, center: Vector2, ang: float, sc: float) -> PackedVector2Array:
+static func rotate_points(
+		pts: PackedVector2Array, center: Vector2, ang: float, sc: float
+) -> PackedVector2Array:
 	var out := PackedVector2Array()
 	for p in pts:
 		out.append(center + (p * sc).rotated(ang))
 	return out
 
+
 # 라디얼 그라데이션 구체 텍스처 — orb.png는 배경이 불투명해 검은 박스로 보이므로 코드 생성.
 static func _make_orb_tex(c_core: Color, c_mid: Color, c_edge: Color) -> GradientTexture2D:
 	var grad := Gradient.new()
 	grad.offsets = PackedFloat32Array([0.0, 0.42, 0.72, 1.0])
-	grad.colors = PackedColorArray([c_core, c_mid, c_edge, Color(c_edge.r, c_edge.g, c_edge.b, 0.0)])
+	grad.colors = PackedColorArray(
+			[c_core, c_mid, c_edge, Color(c_edge.r, c_edge.g, c_edge.b, 0.0)]
+	)
 	var tex := GradientTexture2D.new()
 	tex.gradient = grad
 	tex.fill = GradientTexture2D.FILL_RADIAL
@@ -71,6 +79,7 @@ static func _make_orb_tex(c_core: Color, c_mid: Color, c_edge: Color) -> Gradien
 	tex.width = 256
 	tex.height = 256
 	return tex
+
 
 func _ready() -> void:
 	set_process(false)
@@ -92,6 +101,7 @@ func _ready() -> void:
 	_hex_layer.setup(self, true)
 	add_child(_hex_layer)
 
+
 # caster_pos / target_pos 는 global 좌표 (노드가 (0,0)에 있다는 전제)
 func play(caster_pos: Vector2, target_pos: Vector2) -> void:
 	_caster = caster_pos
@@ -99,11 +109,14 @@ func play(caster_pos: Vector2, target_pos: Vector2) -> void:
 	_charge_orb.position = caster_pos
 	_run()
 
+
 func _run() -> void:
 	# 1) 차지 — 시전자 손의 병든 보라 구체 + 어두운 덩굴이 타겟으로 기어감
 	var tw := create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	tw.tween_property(_charge_orb, "modulate:a", 1.0, 0.2)
-	tw.parallel().tween_property(_charge_orb, "scale", Vector2(ORB_CHARGE_FULL, ORB_CHARGE_FULL), CHARGE_TIME)
+	tw.parallel().tween_property(
+			_charge_orb, "scale", Vector2(ORB_CHARGE_FULL, ORB_CHARGE_FULL), CHARGE_TIME
+	)
 	set_process(true)
 	for _i in range(_pcount(3)):
 		_spawn_tendrils()
@@ -134,6 +147,7 @@ func _run() -> void:
 	if is_inside_tree():
 		queue_free()
 
+
 # 차지 중 시전자→타겟 경로를 따라 기어가는 어두운 덩굴 (포물선 경로)
 func _spawn_tendrils() -> void:
 	for _i in range(_pcount(10)):
@@ -144,6 +158,7 @@ func _spawn_tendrils() -> void:
 			Vector2(randf_range(-0.15, 0.15), -0.2 - randf() * 0.3),
 			0.7 + randf() * 0.5, 10.0 + randf() * 16.0, "miasma", -0.003))
 
+
 func _spawn_claw(ang_off: float, y_off: float) -> void:
 	_claws.append({
 		"pos": _target + Vector2(0.0, y_off),
@@ -151,6 +166,7 @@ func _spawn_claw(ang_off: float, y_off: float) -> void:
 		"t": 0.0,
 		"len": 110.0 + randf() * 40.0,
 	})
+
 
 # 명중 폭발 — 독무 + 룬 파편 + 독액 방울
 func _spawn_impact_cloud(pos: Vector2) -> void:
@@ -170,6 +186,7 @@ func _spawn_impact_cloud(pos: Vector2) -> void:
 		_particles.append(_mk(pos, Vector2(cos(a) * sp, sin(a) * sp - 0.4),
 			1.2 + randf() * 0.8, 3.0 + randf() * 4.0, "drip", 0.05))
 
+
 # 잔류 — 명중 후 타겟 주위에 천천히 피어오르는 독무·룬
 func _spawn_ambient() -> void:
 	if randf() < 0.7 * _scale():
@@ -181,8 +198,20 @@ func _spawn_ambient() -> void:
 			Vector2(randf_range(-0.15, 0.15), -0.4 - randf() * 0.4),
 			1.4 + randf() * 0.8, 1.2 + randf() * 1.2, "rune", 0.0))
 
-func _mk(pos: Vector2, vel: Vector2, max_life: float, r: float, kind: String, grav: float) -> Dictionary:
-	return {"pos": pos, "vel": vel, "life": 0.0, "max_life": max_life, "r": r, "kind": kind, "grav": grav}
+
+func _mk(
+		pos: Vector2, vel: Vector2, max_life: float, r: float, kind: String, grav: float
+) -> Dictionary:
+	return {
+		"pos": pos,
+		"vel": vel,
+		"life": 0.0,
+		"max_life": max_life,
+		"r": r,
+		"kind": kind,
+		"grav": grav,
+	}
+
 
 func _process(delta: float) -> void:
 	# 발톱 진행
@@ -219,11 +248,13 @@ func _process(delta: float) -> void:
 	_smoke_layer.queue_redraw()
 	_hex_layer.queue_redraw()
 
+
 func _on_impact() -> void:
 	_spawn_impact_cloud(_target)
 	_sigil_age = 0.0
 	_ambient_timer = DEBUFF_TIME
 	screen_effect.emit()
+
 
 # ── 그리기 패스 — _DrawLayer 가 블렌드 모드별로 호출 ──
 func _draw_smoke_pass(canvas: CanvasItem) -> void:
@@ -244,6 +275,7 @@ func _draw_smoke_pass(canvas: CanvasItem) -> void:
 		canvas.draw_circle(p["pos"] + Vector2(-p["r"] * 0.25, -p["r"] * 0.4),
 			p["r"] * 0.35, Color(COL_DRIP_HL, 0.6 * a))
 
+
 func _draw_hex_pass(canvas: CanvasItem) -> void:
 	# 룬 파편 (밝은 점 + 십자)
 	for p in _particles:
@@ -262,9 +294,10 @@ func _draw_hex_pass(canvas: CanvasItem) -> void:
 	if _sigil_age >= 0.0:
 		_draw_sigil(canvas)
 
+
 func _draw_claw(canvas: CanvasItem, claw: Dictionary) -> void:
 	var t: float = claw["t"]
-	var k: float = minf(1.0, t * 1.8)        # 할퀴는 길이 진행
+	var k: float = minf(1.0, t * 1.8)  # 할퀴는 길이 진행
 	var fade: float = 1.0 - maxf(0.0, (t - 0.4) / 0.6)
 	if fade <= 0.0:
 		return
@@ -281,6 +314,7 @@ func _draw_claw(canvas: CanvasItem, claw: Dictionary) -> void:
 		# 밝은 선두 엣지
 		var pe := base + fwd * (-ln * 0.5 + ln * k - 12.0)
 		canvas.draw_line(pe, p1, Color(1, 1, 1, 0.9 * fade), 1.5)
+
 
 func _draw_sigil(canvas: CanvasItem) -> void:
 	var age: float = _sigil_age
@@ -326,6 +360,7 @@ func _draw_sigil(canvas: CanvasItem) -> void:
 			spos + Vector2(0, -4), spos + Vector2(3, 0),
 			spos + Vector2(0, 4), spos + Vector2(-3, 0)])
 		canvas.draw_colored_polygon(star, Color(COL_HOT, 0.85 * a))
+
 
 # ── 블렌드 모드가 다른 두 그리기 레이어 ──
 # 어두운 독무는 가산이면 안 보이므로 일반 블렌드, 룬·발톱은 글로우용 가산 블렌드.

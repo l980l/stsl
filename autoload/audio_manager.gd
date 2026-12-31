@@ -8,8 +8,8 @@ const _BGM_BASE := "res://assets/audio/bgm/"
 const _RATE_MS := 50
 const _POOL_SIZE := 16
 const _BUS_MAP: Dictionary = {"master": "Master", "sfx": "SFX", "music": "Music", "ui": "UI"}
-const _BGM_FADE_IN  := 1.0   # 페이드인 시간(초)
-const _BGM_FADE_OUT := 1.2   # 페이드아웃 시간(초)
+const _BGM_FADE_IN := 1.0  # 페이드인 시간(초)
+const _BGM_FADE_OUT := 1.2  # 페이드아웃 시간(초)
 
 var _pool: Array[AudioStreamPlayer] = []
 var _ui_player: AudioStreamPlayer
@@ -17,8 +17,8 @@ var _bgm_players: Array[AudioStreamPlayer] = []
 var _bgm_cur: int = 0
 var _bgm_fadeout_timer: Timer
 
-var _sfx_variants: Dictionary = {}   # key → Array[AudioStream]
-var _sfx_rr: Dictionary = {}         # key → 다음 재생 인덱스 (라운드로빈)
+var _sfx_variants: Dictionary = {}  # key → Array[AudioStream]
+var _sfx_rr: Dictionary = {}  # key → 다음 재생 인덱스 (라운드로빈)
 var _last_ms: Dictionary = {}
 var _warned: Dictionary = {}
 
@@ -28,11 +28,13 @@ var _bgm_category: String = ""
 var _bgm_identifier: String = ""
 var _bgm_phase: int = 0
 
+
 func _ready() -> void:
 	_ensure_buses()
 	_build_pool()
 	_load_settings()
 	_apply_volumes()
+
 
 func _ensure_buses() -> void:
 	for bname: String in ["SFX", "Music", "UI"]:
@@ -46,11 +48,12 @@ func _ensure_buses() -> void:
 	var _sfx_idx := AudioServer.get_bus_index("SFX")
 	if _sfx_idx >= 0 and AudioServer.get_bus_effect_count(_sfx_idx) == 0:
 		var _comp := AudioEffectCompressor.new()
-		_comp.threshold = -4.0    # 이 레벨 이상부터 감쇠 — 단일 효과음은 통과, 겹침 누적만 억제
-		_comp.ratio = 2.0         # 초과분을 1/2 로 압축
-		_comp.attack_us = 20.0    # 빠른 반응 — 타격음 어택 보존
+		_comp.threshold = -4.0  # 이 레벨 이상부터 감쇠 — 단일 효과음은 통과, 겹침 누적만 억제
+		_comp.ratio = 2.0  # 초과분을 1/2 로 압축
+		_comp.attack_us = 20.0  # 빠른 반응 — 타격음 어택 보존
 		_comp.release_ms = 120.0
 		AudioServer.add_bus_effect(_sfx_idx, _comp)
+
 
 func _build_pool() -> void:
 	for _i in _POOL_SIZE:
@@ -71,6 +74,7 @@ func _build_pool() -> void:
 	_bgm_fadeout_timer.one_shot = true
 	_bgm_fadeout_timer.timeout.connect(_on_bgm_fadeout_timer)
 	add_child(_bgm_fadeout_timer)
+
 
 func _resolve_variants(key: String) -> Array:
 	if _sfx_variants.has(key):
@@ -100,6 +104,7 @@ func _resolve_variants(key: String) -> Array:
 	_sfx_variants[key] = streams
 	return streams
 
+
 func play_sfx(key: String, vol_db: float = 0.0) -> void:
 	var now := Time.get_ticks_msec()
 	if _last_ms.get(key, 0) + _RATE_MS > now:
@@ -118,6 +123,7 @@ func play_sfx(key: String, vol_db: float = 0.0) -> void:
 			p.play()
 			return
 
+
 func play_ui(key: String) -> void:
 	var variants := _resolve_variants(key)
 	if variants.is_empty():
@@ -126,6 +132,7 @@ func play_ui(key: String) -> void:
 	_sfx_rr[key] = idx + 1
 	_ui_player.stream = variants[idx]
 	_ui_player.play()
+
 
 func play_bgm(key: String, fade: float = _BGM_FADE_IN) -> void:
 	for ext: String in [".ogg", ".wav", ".mp3"]:
@@ -151,6 +158,7 @@ func play_bgm(key: String, fade: float = _BGM_FADE_IN) -> void:
 		_warned["bgm_" + key] = true
 		push_warning("[AudioManager] BGM 없음: " + key)
 
+
 func _on_bgm_fadeout_timer() -> void:
 	var p := _bgm_players[_bgm_cur]
 	if not p.playing:
@@ -164,6 +172,7 @@ func _on_bgm_fadeout_timer() -> void:
 		var ph := _bgm_phase
 		tw.chain().tween_callback(func(): play_bgm_dynamic(cat, ident, ph))
 
+
 func play_bgm_dynamic(category: String, identifier: String, phase: int = 0) -> void:
 	# category="battle", identifier="greek" → bgm_battle_greek (variant 랜덤)
 	# category="boss", identifier="hydra", phase=0 → bgm_boss_hydra
@@ -171,8 +180,10 @@ func play_bgm_dynamic(category: String, identifier: String, phase: int = 0) -> v
 	var base_key: String
 	if category == "boss":
 		var suffix := ""
-		if phase == 1: suffix = "_p2"
-		elif phase >= 2: suffix = "_p3"
+		if phase == 1:
+			suffix = "_p2"
+		elif phase >= 2:
+			suffix = "_p3"
 		base_key = "bgm_boss_" + identifier + suffix
 	elif identifier.is_empty():
 		base_key = "bgm_" + category
@@ -201,6 +212,7 @@ func play_bgm_dynamic(category: String, identifier: String, phase: int = 0) -> v
 	_bgm_phase = phase
 	play_bgm(resolved_key)
 
+
 func stop_bgm(fade: float = _BGM_FADE_OUT) -> void:
 	_bgm_base_key = ""
 	_bgm_category = ""
@@ -212,8 +224,10 @@ func stop_bgm(fade: float = _BGM_FADE_OUT) -> void:
 	tw.tween_property(p, "volume_db", -80.0, fade)
 	tw.chain().tween_callback(p.stop)
 
+
 func get_bus_volume(bus_name: String) -> float:
 	return _vol.get(bus_name.to_lower(), 1.0)
+
 
 func set_bus_volume(bus_name: String, linear: float) -> void:
 	var actual: String = _BUS_MAP.get(bus_name.to_lower(), bus_name)
@@ -225,6 +239,7 @@ func set_bus_volume(bus_name: String, linear: float) -> void:
 	_vol[bus_name.to_lower()] = linear
 	_save_settings()
 
+
 func _apply_volumes() -> void:
 	for key: String in _BUS_MAP:
 		var idx := AudioServer.get_bus_index(_BUS_MAP[key])
@@ -233,18 +248,20 @@ func _apply_volumes() -> void:
 		var linear: float = _vol.get(key, 1.0)
 		AudioServer.set_bus_volume_db(idx, linear_to_db(linear) if linear > 0.001 else -80.0)
 
+
 func _load_settings() -> void:
 	if not FileAccess.file_exists(_SETTINGS_PATH):
 		return
 	var file := FileAccess.open(_SETTINGS_PATH, FileAccess.READ)
 	if not file:
 		return
-	var data = JSON.parse_string(file.get_as_text())
+	var data: Variant = JSON.parse_string(file.get_as_text())
 	file.close()
 	if data is Dictionary:
 		for k: String in data:
 			if _vol.has(k):
 				_vol[k] = float(data[k])
+
 
 func _save_settings() -> void:
 	var file := FileAccess.open(_SETTINGS_PATH, FileAccess.WRITE)

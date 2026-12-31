@@ -1,9 +1,15 @@
 extends SceneTree
 var d: RefCounted
-func _initialize() -> void: _run.call_deferred()
+
+
+func _initialize() -> void:
+	_run.call_deferred()
+
+
 func _run() -> void:
 	d = load("res://tools/video/director.gd").new(self)
-	if not d.start(4): return
+	if not d.start(4):
+		return
 	var t := "신화의 규칙"
 	var yi := {"yi_sun_sin": ["디펜드", "스트라이크", "디펜드", "스트라이크", "디펜드", "스트라이크", "디펜드", "스트라이크"]}
 	var na := {"napoleon": ["스트라이크", "디펜드", "스트라이크", "디펜드", "스트라이크", "일기당천", "디펜드", "스트라이크"]}
@@ -17,7 +23,8 @@ func _run() -> void:
 	await d.cap("그리스 *휴브리스*: 한 방에 크게 때리면 적이 강해져요. 나눠서 때리세요.", t)
 	await d.sig_tip(0)
 	await d.play("보로디노 포격", 0, 2.0)
-	if d.bm.mech_state(0, "sig_greek")["n"] < 1: d.problem("휴브리스가 발동하지 않았다")
+	if d.bm.mech_state(0, "sig_greek")["n"] < 1:
+		d.problem("휴브리스가 발동하지 않았다")
 	await d.read()
 	d.start_hp = {0: 16}
 	await d.cut(na, ["norse.berserker", "norse.ice_wolf"], "norse")

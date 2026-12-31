@@ -7,28 +7,35 @@ const _Helpers = preload("res://scenes/vfx/gpu_particle_helpers.gd")
 
 var _particle_scale_override: float = -1.0
 
-func _pcount(n: int) -> int:
-	if _particle_scale_override > 0.0:
-		return maxi(1, int(round(n * _particle_scale_override)))
-	var gs := get_node_or_null("/root/GameSettings")
-	return n if gs == null else maxi(1, int(round(n * gs.particle_count_scale())))
-
 const COL_EMBER := Color(1.0, 0.772, 0.419)
-const COL_RED   := Color(1.0, 0.227, 0.109)
+const COL_RED := Color(1.0, 0.227, 0.109)
 
-const IMPACT_DELAY     := 0.1
-const HOLD_TIME        := 1.4
-const FADE_TIME        := 0.6
-const SPAWN_W          := 75.0
-const RECT_TOP_OFFSET  := -170.0
-const RECT_BOT_OFFSET  := 20.0
-const ELLIPSE_RY       := 22.0
+const IMPACT_DELAY := 0.1
+const HOLD_TIME := 1.4
+const FADE_TIME := 0.6
+const SPAWN_W := 75.0
+const RECT_TOP_OFFSET := -170.0
+const RECT_BOT_OFFSET := 20.0
+const ELLIPSE_RY := 22.0
 
 signal screen_effect
 
 var _target := Vector2.ZERO
 var _ground_pos := Vector2.ZERO
 var _has_ground: bool = false
+
+var _age := -1.0
+var _impact_emitted := false
+var _ground_layer: Node2D
+var _ember_emitter: GPUParticles2D
+
+
+func _pcount(n: int) -> int:
+	if _particle_scale_override > 0.0:
+		return maxi(1, int(round(n * _particle_scale_override)))
+	var gs := get_node_or_null("/root/GameSettings")
+	return n if gs == null else maxi(1, int(round(n * gs.particle_count_scale())))
+
 
 func set_ground_anchor(pos: Vector2) -> void:
 	_ground_pos = pos
@@ -37,19 +44,17 @@ func set_ground_anchor(pos: Vector2) -> void:
 		_ground_layer.z_as_relative = false
 		_ground_layer.z_index = int(pos.y) - 1
 
+
 func _foot_pos() -> Vector2:
 	return _ground_pos if _has_ground else _target + Vector2(0.0, 60.0)
 
-var _age := -1.0
-var _impact_emitted := false
-var _ground_layer: Node2D
-var _ember_emitter: GPUParticles2D
 
 func _ready() -> void:
 	set_process(false)
 	_ground_layer = _DrawLayer.new()
 	_ground_layer.setup(self)
 	add_child(_ground_layer)
+
 
 func play(_caster_pos: Vector2, target_pos: Vector2) -> void:
 	_target = target_pos
@@ -82,6 +87,7 @@ func play(_caster_pos: Vector2, target_pos: Vector2) -> void:
 	if is_inside_tree():
 		queue_free()
 
+
 func _process(delta: float) -> void:
 	_age += delta
 	if not _impact_emitted and _age >= IMPACT_DELAY:
@@ -89,12 +95,14 @@ func _process(delta: float) -> void:
 		screen_effect.emit()
 	_ground_layer.queue_redraw()
 
+
 func _global_alpha() -> float:
 	var end_phase: float = IMPACT_DELAY + HOLD_TIME
 	if _age < end_phase:
 		return clampf(_age / 0.2, 0.0, 1.0)
 	var t: float = (_age - end_phase) / FADE_TIME
 	return clampf(1.0 - t, 0.0, 1.0)
+
 
 # 발밑 원기둥 폴리곤 — 원본 그대로 (CPU 유지)
 func _draw_ground_pass(canvas: CanvasItem) -> void:
@@ -118,6 +126,7 @@ func _draw_ground_pass(canvas: CanvasItem) -> void:
 		pts.append(Vector2(foot.x + cos(a) * SPAWN_W, ground_y + sin(a) * ELLIPSE_RY))
 		cols.append(bot_c)
 	canvas.draw_polygon(pts, cols)
+
 
 class _DrawLayer:
 	extends Node2D

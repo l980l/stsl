@@ -13,6 +13,7 @@ var _gpu_hold_ember: GPUParticles2D
 var _inflow_made: bool = false
 var _hold_made: bool = false
 
+
 func _process(delta: float) -> void:
 	super._process(delta)
 	var ga: float = _global_alpha()
@@ -20,11 +21,13 @@ func _process(delta: float) -> void:
 		if child is GPUParticles2D:
 			child.modulate.a = ga
 
+
 static func _dust_scale_curve() -> Curve:
 	var c := Curve.new()
 	c.add_point(Vector2(0.0, 1.0))
 	c.add_point(Vector2(1.0, 2.3))
 	return c
+
 
 func _make_inflow(col: Color, count: int) -> GPUParticles2D:
 	return _Helpers.make_emitter({
@@ -38,6 +41,7 @@ func _make_inflow(col: Color, count: int) -> GPUParticles2D:
 		"one_shot": false, "explosiveness": 0.0,
 		"start_alpha": 1.0, "mid_alpha": 0.5, "end_alpha": 0.0,
 	})
+
 
 # inflow 3 tint emitter — blood 30%, hot 20%, rim 50%
 func _spawn_inflow(_intensity: int) -> void:
@@ -60,6 +64,7 @@ func _spawn_inflow(_intensity: int) -> void:
 		if is_instance_valid(_gpu_inflow_blood): _gpu_inflow_blood.emitting = false
 		if is_instance_valid(_gpu_inflow_hot): _gpu_inflow_hot.emitting = false
 		if is_instance_valid(_gpu_inflow_rim): _gpu_inflow_rim.emitting = false)
+
 
 # peak: spark 90 (rim 36 + hot 22 + blood 32) + ember 40 rim + dust 32
 func _spawn_peak_burst() -> void:
@@ -86,7 +91,10 @@ func _spawn_peak_burst() -> void:
 	dust.position = foot
 	add_child(dust)
 
-func _make_spark_burst(ctr: Vector2, col: Color, count: int, size_min: float, size_max: float) -> void:
+
+func _make_spark_burst(
+		ctr: Vector2, col: Color, count: int, size_min: float, size_max: float
+) -> void:
 	var spark := _Helpers.make_emitter({
 		"count": count, "lifetime": 1.7, "color": col,
 		"speed_min": 240.0, "speed_max": 840.0,  # sp 4~14 × PSPEED
@@ -99,6 +107,7 @@ func _make_spark_burst(ctr: Vector2, col: Color, count: int, size_min: float, si
 	})
 	spark.position = ctr
 	add_child(spark)
+
 
 func _make_ember_burst(ctr: Vector2, count: int) -> void:
 	var ember := _Helpers.make_emitter({
@@ -113,6 +122,7 @@ func _make_ember_burst(ctr: Vector2, count: int) -> void:
 	})
 	ember.position = ctr
 	add_child(ember)
+
 
 # hold ember continuous (rim)
 func _spawn_hold_ember() -> void:

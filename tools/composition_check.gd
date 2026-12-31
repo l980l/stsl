@@ -4,12 +4,12 @@
 extends SceneTree
 
 const HERO_FILES := [
-	["cleopatra",    "res://resources/cards/cards_cleopatra.gd"],
-	["napoleon",     "res://resources/cards/cards_napoleon.gd"],
-	["yi_sun_sin",   "res://resources/cards/cards_yi_sun_sin.gd"],
-	["joan_of_arc",  "res://resources/cards/cards_joan_of_arc.gd"],
+	["cleopatra", "res://resources/cards/cards_cleopatra.gd"],
+	["napoleon", "res://resources/cards/cards_napoleon.gd"],
+	["yi_sun_sin", "res://resources/cards/cards_yi_sun_sin.gd"],
+	["joan_of_arc", "res://resources/cards/cards_joan_of_arc.gd"],
 	["genghis_khan", "res://resources/cards/cards_genghis_khan.gd"],
-	["musashi",      "res://resources/cards/cards_musashi.gd"],
+	["musashi", "res://resources/cards/cards_musashi.gd"],
 ]
 
 # 임계치 — plan 의 검토 영역 8개 표 기준
@@ -28,7 +28,16 @@ const STARTER_UNIQUE_COUNT := 2
 
 # 공통 status (영웅 공통으로 쓸 만한 표준 디버프·버프). 영웅 1명만 쓰면 WARN.
 # power.* / condition 키 (enemy_count_1, low_hp 등) 는 영웅 고유 메커니즘이므로 정상.
-const COMMON_STATUS := ["poison", "weak", "vulnerable", "charm", "strength", "taunt", "morale", "block"]
+const COMMON_STATUS := [
+	"poison",
+	"weak",
+	"vulnerable",
+	"charm",
+	"strength",
+	"taunt",
+	"morale",
+	"block",
+]
 
 # 카드 풀 (영웅별)
 # { hero: { "starter": [CardResource...], "pool": [CardResource...] } }
@@ -38,9 +47,15 @@ var _summary: Dictionary = {}
 # i18n 한글 매핑 (card.X.Y.archetype / card.X.Y.name / status.X.name 등 키 → ko)
 var _ko: Dictionary = {}
 
+
 func _initialize() -> void:
 	_load_all_cards()
-	_load_translations(["res://resources/translations/strings_card.csv", "res://resources/translations/strings_status.csv"])
+	_load_translations(
+			[
+				"res://resources/translations/strings_card.csv",
+				"res://resources/translations/strings_status.csv",
+			]
+	)
 	print("══════════════════════════════════════════════")
 	print("  STSL Card Composition Check")
 	print("══════════════════════════════════════════════\n")
@@ -54,6 +69,7 @@ func _initialize() -> void:
 	_check_starter_deck()
 	_print_summary()
 	quit()
+
 
 # ── 데이터 로드 ───────────────────────────────────────────────
 
@@ -69,6 +85,7 @@ func _load_all_cards() -> void:
 			"starter": HeroCards.starter_deck(),
 			"pool": HeroCards.pool(),
 		}
+
 
 # csv 들에서 ko 컬럼을 읽어 _ko 딕셔너리에 누적.
 # 헤드리스 환경에서 TranslationServer 로드가 불완전할 수 있어 csv 직접 읽음.
@@ -92,13 +109,16 @@ func _load_translations(paths: Array) -> void:
 				continue
 			_ko[row[0]] = row[ko_idx]
 
+
 # 키 → 한글 (없으면 fallback)
 func _t(key: String, fallback: String = "") -> String:
 	return _ko.get(key, fallback if fallback != "" else key)
 
+
 # 영웅별 pool 카드 (검토 대부분 pool 기준 — starter 는 strike/defend 위주라 분포 왜곡)
 func _pool(hero: String) -> Array:
 	return _decks[hero]["pool"]
+
 
 func _all_pool() -> Array:
 	var out: Array = []
@@ -106,11 +126,13 @@ func _all_pool() -> Array:
 		out.append_array(_pool(hero))
 	return out
 
+
 func _hero_names() -> Array:
 	var out: Array = []
 	for entry in HERO_FILES:
 		out.append(entry[0])
 	return out
+
 
 # ── [1/8] Cost Curve ─────────────────────────────────────────
 
@@ -135,7 +157,17 @@ func _check_cost_curve() -> void:
 		elif avg < COST_AVG_MIN or avg > COST_AVG_MAX:
 			mark = " ⚠ 평균 코스트 %.2f — 권장 %.1f~%.1f" % [avg, COST_AVG_MIN, COST_AVG_MAX]
 			warn += 1
-		print("  %-14s %4d %4d %4d %4d   %.2f%s" % [hero, counts[0], counts[1], counts[2], counts[3], avg, mark])
+		print(
+				"  %-14s %4d %4d %4d %4d   %.2f%s" % [
+					hero,
+					counts[0],
+					counts[1],
+					counts[2],
+					counts[3],
+					avg,
+					mark,
+				]
+		)
 	_summary["cost_curve"] = {"warn": warn, "fail": fail}
 	print("")
 
@@ -263,7 +295,15 @@ func _check_status_types() -> void:
 			mark = "  ⚠ 공통 status 인데 1 영웅 전용 (다양성 부족)"
 			warn += 1
 		var label: String = _t("status.%s.name" % k, k)
-		print("     %-12s (%-10s) ×%d  (사용 영웅 %d/6)%s" % [label, k, global_count[k], hero_use, mark])
+		print(
+				"     %-12s (%-10s) ×%d  (사용 영웅 %d/6)%s" % [
+					label,
+					k,
+					global_count[k],
+					hero_use,
+					mark,
+				]
+		)
 	print("  -- 고유 power/condition (영웅 고유 메커니즘 — 정상) --")
 	for k in other_keys:
 		var hero_use: int = 0
@@ -332,10 +372,14 @@ func _check_tags() -> void:
 	for hero in _hero_names():
 		var c := [0, 0, 0, 0]
 		for card in _pool(hero):
-			if card.is_exhaust: c[0] += 1
-			if card.is_ethereal: c[1] += 1
-			if card.is_retain: c[2] += 1
-			if card.is_innate: c[3] += 1
+			if card.is_exhaust:
+				c[0] += 1
+			if card.is_ethereal:
+				c[1] += 1
+			if card.is_retain:
+				c[2] += 1
+			if card.is_innate:
+				c[3] += 1
 		var mark := ""
 		if c[0] > EXHAUST_MAX:
 			mark = " ⚠ exhaust %d — 권장 ≤ %d (덱 회전 부족)" % [c[0], EXHAUST_MAX]
@@ -382,12 +426,14 @@ func _check_starter_deck() -> void:
 	_summary["starter_deck"] = {"warn": warn, "fail": 0}
 	print("")
 
+
 func _card_short(card_name_key: String) -> String:
 	# i18n 키 (예: card.cleopatra.poison_seed.name) → 마지막 두 번째 segment (poison_seed)
 	if card_name_key.begins_with("card.") and card_name_key.ends_with(".name"):
 		var parts: PackedStringArray = card_name_key.split(".")
 		return parts[parts.size() - 2] if parts.size() >= 4 else card_name_key
 	return card_name_key
+
 
 # ── Summary ──────────────────────────────────────────────────
 
@@ -396,7 +442,16 @@ func _print_summary() -> void:
 	print("SUMMARY")
 	var total_warn := 0
 	var total_fail := 0
-	var order := ["cost_curve", "card_type", "effect_coverage", "damage_type", "status_type", "archetype_diff", "tags", "starter_deck"]
+	var order := [
+		"cost_curve",
+		"card_type",
+		"effect_coverage",
+		"damage_type",
+		"status_type",
+		"archetype_diff",
+		"tags",
+		"starter_deck",
+	]
 	for k in order:
 		var s: Dictionary = _summary.get(k, {"warn": 0, "fail": 0})
 		var status: String

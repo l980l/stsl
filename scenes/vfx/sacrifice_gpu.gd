@@ -13,6 +13,7 @@ var _peak_made: bool = false
 var _gpu_hold_ember: GPUParticles2D
 var _hold_made: bool = false
 
+
 func _process(delta: float) -> void:
 	super._process(delta)
 	var ga: float = _global_alpha()
@@ -20,11 +21,13 @@ func _process(delta: float) -> void:
 		if child is GPUParticles2D:
 			child.modulate.a = ga
 
+
 static func _dust_scale_curve() -> Curve:
 	var c := Curve.new()
 	c.add_point(Vector2(0.0, 1.0))
 	c.add_point(Vector2(1.0, 2.3))
 	return c
+
 
 func _spawn_peak_burst() -> void:
 	if _peak_made:
@@ -64,6 +67,7 @@ func _spawn_peak_burst() -> void:
 	})
 	dust.position = foot
 	add_child(dust)
+
 
 func _spawn_hold_ember() -> void:
 	if _hold_made:

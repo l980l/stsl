@@ -7,11 +7,21 @@ extends RefCounted
 const _RelicData = preload("res://resources/relics/relics.gd")
 
 # 소유 표시 순서 — 공용("") 먼저, 그다음 영웅별 (CardCatalog.HERO_ORDER 와 동일 순서)
-const OWNER_ORDER := ["", "napoleon", "cleopatra", "yi_sun_sin", "joan_of_arc", "genghis_khan", "musashi"]
+const OWNER_ORDER := [
+	"",
+	"napoleon",
+	"cleopatra",
+	"yi_sun_sin",
+	"joan_of_arc",
+	"genghis_khan",
+	"musashi",
+]
+
 
 # 렐릭 고유 식별 키 — relic_name 은 전역 유일.
 static func relic_key(relic) -> String:
 	return relic.relic_name
+
 
 # 전체 렐릭 배열. relic_name 으로 중복 제거.
 # build_pool()(획득 가능 풀) + sacred_scroll 3종(이벤트 전용)을 병합 —

@@ -9,15 +9,17 @@ const TOKEN_TILE_W := 111
 const TOKEN_TILE_H := 138
 const TOKEN_TILE_GAP := 4
 
+
 func _process(_delta: float) -> void:
 	if Engine.is_editor_hint():
 		queue_redraw()
 
+
 func _draw() -> void:
 	if not Engine.is_editor_hint():
 		return
-	var hero_fill  := Color(0.3, 0.6, 1.0, 0.15)
-	var hero_line  := Color(0.3, 0.6, 1.0, 0.9)
+	var hero_fill := Color(0.3, 0.6, 1.0, 0.15)
+	var hero_line := Color(0.3, 0.6, 1.0, 0.9)
 	var enemy_fill := Color(1.0, 0.3, 0.3, 0.15)
 	var enemy_line := Color(1.0, 0.3, 0.3, 0.9)
 

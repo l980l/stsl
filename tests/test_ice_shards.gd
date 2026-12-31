@@ -8,11 +8,13 @@ const IceShards = preload("res://scenes/vfx/ice_shards.gd")
 var passed: int = 0
 var failed: int = 0
 
+
 func run_all() -> Dictionary:
 	test_diamond_point_count()
 	test_diamond_symmetry()
 	test_diamond_orientation()
 	return {"passed": passed, "failed": failed}
+
 
 func _assert(cond: bool, msg: String) -> void:
 	if cond:
@@ -22,10 +24,12 @@ func _assert(cond: bool, msg: String) -> void:
 		failed += 1
 		print("  FAIL: " + msg)
 
+
 func test_diamond_point_count() -> void:
 	print("[TestIceShards] test_diamond_point_count")
 	var d: PackedVector2Array = IceShards.diamond(Vector2(100, 100), 0.0, 20.0, 8.0)
 	_assert(d.size() == 4, "다이아몬드 점 4개 (실제: %d)" % d.size())
+
 
 func test_diamond_symmetry() -> void:
 	print("[TestIceShards] test_diamond_symmetry")
@@ -34,6 +38,7 @@ func test_diamond_symmetry() -> void:
 	_assert(d[0].is_equal_approx(c + Vector2(30, 0)), "앞 점 = 중심 + 전방*half_len")
 	_assert(d[2].is_equal_approx(c - Vector2(30, 0)), "뒤 점 = 중심 - 전방*half_len")
 	_assert(d[1].is_equal_approx(c + (c - d[3])), "옆 두 점은 중심 대칭")
+
 
 func test_diamond_orientation() -> void:
 	print("[TestIceShards] test_diamond_orientation")

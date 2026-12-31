@@ -22,6 +22,7 @@ const CASES := [
 	["greek", "act3", ["kronos"], 18],
 ]
 
+
 static func enemies(case: Array) -> Array:
 	var module: GDScript = load(DIR % [case[0], case[0], case[1]])
 	var out: Array = []
@@ -29,10 +30,11 @@ static func enemies(case: Array) -> Array:
 		out.append(module.call(factory, null))
 	return out
 
+
 # prepare(적 배열): 전투 시작 전에 적을 고칠 기회 (장치 붙이기).
 static func run(case: Array, prepare: Callable = Callable()) -> PackedStringArray:
 	seed(int(case[3]))
-	var bm = BM.new()
+	var bm: Variant = BM.new()
 	bm.team_mgr = TM.new()
 	bm.deck_mgr = DM.new()
 	for id: String in HEROES:
@@ -49,10 +51,22 @@ static func run(case: Array, prepare: Callable = Callable()) -> PackedStringArra
 	if prepare.is_valid():
 		prepare.call(pack)
 	var log: PackedStringArray = []
-	bm.enemy_damaged.connect(func(i: int, amount: int, kind: String, crit: bool) -> void: log.append("e%d -%d %s %s" % [i, amount, kind, crit]))
-	bm.hero_damaged.connect(func(id: String, amount: int, kind: String, crit: bool) -> void: log.append("%s -%d %s %s" % [id, amount, kind, crit]))
+	bm.enemy_damaged.connect(
+			func(i: int, amount: int, kind: String, crit: bool) -> void: log.append(
+					"e%d -%d %s %s" % [i, amount, kind, crit]
+			)
+	)
+	bm.hero_damaged.connect(
+			func(id: String, amount: int, kind: String, crit: bool) -> void: log.append(
+					"%s -%d %s %s" % [id, amount, kind, crit]
+			)
+	)
 	bm.enemy_died.connect(func(i: int) -> void: log.append("e%d died" % i))
-	bm.status_applied.connect(func(target: String, kind: String, stacks: int) -> void: log.append("%s %s %d" % [target, kind, stacks]))
+	bm.status_applied.connect(
+			func(target: String, kind: String, stacks: int) -> void: log.append(
+					"%s %s %d" % [target, kind, stacks]
+			)
+	)
 	bm.setup_battle(pack)
 	bm.start_player_turn()
 	var turns := 0
@@ -67,6 +81,7 @@ static func run(case: Array, prepare: Callable = Callable()) -> PackedStringArra
 	bm.team_mgr.free()
 	bm.free()
 	return log
+
 
 static func _play_hand(bm) -> void:
 	var hid: String = bm.get_current_hero_id()
@@ -92,6 +107,7 @@ static func _play_hand(bm) -> void:
 		if not played:
 			return
 
+
 static func _snapshot(bm) -> String:
 	var hp := {}
 	for hero in bm.team_mgr.heroes:
@@ -100,5 +116,19 @@ static func _snapshot(bm) -> String:
 	for i in range(bm.get_enemy_count()):
 		for intent in bm.get_enemy_current_intents(i):
 			shown.append(bm.get_intent_display_damage(i, intent))
-	return JSON.stringify([bm.turn_count, bm._enemy_hp, bm._enemy_block, bm._enemy_status, bm._enemy_intent_index,
-		bm._enemy_phase, hp, bm._hero_block, bm._hero_status, bm._turn_queue_at, bm._active_powers, shown])
+	return JSON.stringify(
+			[
+				bm.turn_count,
+				bm._enemy_hp,
+				bm._enemy_block,
+				bm._enemy_status,
+				bm._enemy_intent_index,
+				bm._enemy_phase,
+				hp,
+				bm._hero_block,
+				bm._hero_status,
+				bm._turn_queue_at,
+				bm._active_powers,
+				shown,
+			]
+	)

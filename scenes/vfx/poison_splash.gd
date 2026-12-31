@@ -8,6 +8,50 @@ extends Node2D
 # 파티클 갯수 — GameSettings.particle_count_scale 적용 (하/중/상 = 0.25/0.5/1.0배)
 var _particle_scale_override: float = -1.0  # vfx_preview 3-way 비교용 (음수=GameSettings)
 
+const COL_HOT := Color(0.910, 1.0, 0.690)  # #e8ffb0 — 연두 코어
+const COL_MID := Color(0.722, 1.0, 0.361)  # #b8ff5c — 독성 녹색
+const COL_DEEP := Color(0.227, 0.541, 0.110)  # #3a8a1c — 진녹색
+const COL_GAS := Color(0.627, 0.863, 0.314)  # rgba(160,220,80) — 독가스
+const COL_DRIP := Color(0.549, 0.824, 0.196)  # rgba(140,210,50) — 독액
+const COL_DRIP_HL := Color(0.863, 1.0, 0.627)  # rgba(220,255,160) — 독액 하이라이트
+const COL_FLASK := Color(0.608, 0.847, 0.290)  # #9bd84a — 플라스크 본체
+const COL_CORK := Color(0.353, 0.227, 0.094)  # #5a3a18 — 코르크
+const COL_SPARK := Color(0.863, 1.0, 0.549)  # rgba(220,255,140) — 불씨
+const COL_EYE := Color(0.04, 0.10, 0.02)  # #0a1a04 — 해골 눈
+
+# 크기/타이밍 — 이 상수만 만지면 된다.
+const ORB_CHARGE_START := 0.12  # 차지 구체 시작
+const ORB_CHARGE_FULL := 0.36  # 차지 완료
+const CHARGE_TIME := 0.3  # 차지 시간(s)
+const FLASK_FLIGHT := 0.5  # 플라스크 비행 시간(s)
+const IMPACT_DELAY := CHARGE_TIME + FLASK_FLIGHT  # battle_manager 동기화용
+const ARC_HEIGHT := 100.0  # 포물선 최고점 높이(px)
+const POISON_TIME := 1.5  # 명중 후 잔류 독 지속(s)
+const PSPEED := 60.0  # HTML(dt*0.06) → Godot(delta*60) 환산 계수
+
+## 플라스크 명중 순간 — 화면 흔들림·SFX 요청 (battle_scene이 수신)
+signal screen_effect
+
+var _caster := Vector2.ZERO
+var _target := Vector2.ZERO
+# 바닥 웅덩이 anchor — set_ground_anchor() 로 타겟 발 위치 지정.
+var _ground_pos := Vector2.ZERO
+var _has_ground: bool = false
+
+var _charge_orb: Sprite2D
+var _smoke_layer: Node2D  # 일반 블렌드 — 가스·물방울·거품·플라스크
+var _glow_layer: Node2D  # 가산 블렌드 — 불씨·헤일로·해골
+var _ground_layer: Node2D  # 독 웅덩이 (캐릭터 뒤로 z set)
+var _flask_pts: PackedVector2Array  # 단위 플라스크 윤곽
+var _particles: Array = []  # [{pos, vel, life, max_life, r, kind, grav}]
+var _proj_t := -1.0  # <0 = 비활성, 0~1 = 플라스크 비행
+var _proj_rot := 0.0  # 플라스크 회전 각도
+var _puddle_age := -1.0  # <0 = 비활성, 경과 초 (독 웅덩이)
+var _skull_age := -1.0  # <0 = 비활성, 경과 초 (해골 아이콘)
+var _ambient_timer := 0.0  # 잔류 독 남은 시간
+var _elapsed := 0.0  # 해골 부유용 누적 시간
+
+
 func _pcount(n: int) -> int:
 	if _particle_scale_override > 0.0:
 		return maxi(1, int(round(n * _particle_scale_override)))
@@ -21,35 +65,7 @@ func _scale() -> float:
 		return _particle_scale_override
 	var gs := get_node_or_null("/root/GameSettings")
 	return 1.0 if gs == null else gs.particle_count_scale()
-const COL_HOT     := Color(0.910, 1.0, 0.690)   # #e8ffb0 — 연두 코어
-const COL_MID     := Color(0.722, 1.0, 0.361)   # #b8ff5c — 독성 녹색
-const COL_DEEP    := Color(0.227, 0.541, 0.110) # #3a8a1c — 진녹색
-const COL_GAS     := Color(0.627, 0.863, 0.314) # rgba(160,220,80) — 독가스
-const COL_DRIP    := Color(0.549, 0.824, 0.196) # rgba(140,210,50) — 독액
-const COL_DRIP_HL := Color(0.863, 1.0, 0.627)   # rgba(220,255,160) — 독액 하이라이트
-const COL_FLASK   := Color(0.608, 0.847, 0.290) # #9bd84a — 플라스크 본체
-const COL_CORK    := Color(0.353, 0.227, 0.094) # #5a3a18 — 코르크
-const COL_SPARK   := Color(0.863, 1.0, 0.549)   # rgba(220,255,140) — 불씨
-const COL_EYE     := Color(0.04, 0.10, 0.02)    # #0a1a04 — 해골 눈
 
-# 크기/타이밍 — 이 상수만 만지면 된다.
-const ORB_CHARGE_START := 0.12  # 차지 구체 시작
-const ORB_CHARGE_FULL  := 0.36  # 차지 완료
-const CHARGE_TIME      := 0.3   # 차지 시간(s)
-const FLASK_FLIGHT     := 0.5   # 플라스크 비행 시간(s)
-const IMPACT_DELAY     := CHARGE_TIME + FLASK_FLIGHT  # battle_manager 동기화용
-const ARC_HEIGHT       := 100.0 # 포물선 최고점 높이(px)
-const POISON_TIME      := 1.5   # 명중 후 잔류 독 지속(s)
-const PSPEED           := 60.0  # HTML(dt*0.06) → Godot(delta*60) 환산 계수
-
-## 플라스크 명중 순간 — 화면 흔들림·SFX 요청 (battle_scene이 수신)
-signal screen_effect
-
-var _caster := Vector2.ZERO
-var _target := Vector2.ZERO
-# 바닥 웅덩이 anchor — set_ground_anchor() 로 타겟 발 위치 지정.
-var _ground_pos := Vector2.ZERO
-var _has_ground: bool = false
 
 func set_ground_anchor(pos: Vector2) -> void:
 	_ground_pos = pos
@@ -58,22 +74,11 @@ func set_ground_anchor(pos: Vector2) -> void:
 		_ground_layer.z_as_relative = false
 		_ground_layer.z_index = int(pos.y) - 1
 
-var _charge_orb: Sprite2D
-var _smoke_layer: Node2D  # 일반 블렌드 — 가스·물방울·거품·플라스크
-var _glow_layer: Node2D   # 가산 블렌드 — 불씨·헤일로·해골
-var _ground_layer: Node2D # 독 웅덩이 (캐릭터 뒤로 z set)
-var _flask_pts: PackedVector2Array  # 단위 플라스크 윤곽
-var _particles: Array = []  # [{pos, vel, life, max_life, r, kind, grav}]
-var _proj_t := -1.0       # <0 = 비활성, 0~1 = 플라스크 비행
-var _proj_rot := 0.0      # 플라스크 회전 각도
-var _puddle_age := -1.0   # <0 = 비활성, 경과 초 (독 웅덩이)
-var _skull_age := -1.0    # <0 = 비활성, 경과 초 (해골 아이콘)
-var _ambient_timer := 0.0 # 잔류 독 남은 시간
-var _elapsed := 0.0       # 해골 부유용 누적 시간
 
 # ── 포물선 투사체 위치 (autoload 비의존 static — 단위 테스트 가능) ──
 static func proj_pos(a: Vector2, b: Vector2, t: float, arc_h: float) -> Vector2:
 	return a.lerp(b, t) + Vector2(0.0, -sin(t * PI) * arc_h)
+
 
 # ── 단위 플라스크 윤곽 (autoload 비의존 static) ──
 # HTML drawFlask 의 직선 3 + 큐빅 베지어 2개를 샘플. 중심 (0,0) 기준.
@@ -94,11 +99,14 @@ static func flask_shape() -> PackedVector2Array:
 			p.append(u * u * u * a + 3.0 * u * u * t * c1 + 3.0 * u * t * t * c2 + t * t * t * d)
 	return p
 
+
 # 라디얼 그라데이션 구체 텍스처 — orb.png는 배경이 불투명해 검은 박스로 보이므로 코드 생성.
 static func _make_orb_tex(c_core: Color, c_mid: Color, c_edge: Color) -> GradientTexture2D:
 	var grad := Gradient.new()
 	grad.offsets = PackedFloat32Array([0.0, 0.42, 0.72, 1.0])
-	grad.colors = PackedColorArray([c_core, c_mid, c_edge, Color(c_edge.r, c_edge.g, c_edge.b, 0.0)])
+	grad.colors = PackedColorArray(
+			[c_core, c_mid, c_edge, Color(c_edge.r, c_edge.g, c_edge.b, 0.0)]
+	)
 	var tex := GradientTexture2D.new()
 	tex.gradient = grad
 	tex.fill = GradientTexture2D.FILL_RADIAL
@@ -107,6 +115,7 @@ static func _make_orb_tex(c_core: Color, c_mid: Color, c_edge: Color) -> Gradien
 	tex.width = 256
 	tex.height = 256
 	return tex
+
 
 func _ready() -> void:
 	set_process(false)
@@ -133,6 +142,7 @@ func _ready() -> void:
 	_glow_layer.setup(self, true)
 	add_child(_glow_layer)
 
+
 # caster_pos / target_pos 는 global 좌표 (노드가 (0,0)에 있다는 전제)
 func play(caster_pos: Vector2, target_pos: Vector2) -> void:
 	_caster = caster_pos
@@ -140,11 +150,14 @@ func play(caster_pos: Vector2, target_pos: Vector2) -> void:
 	_charge_orb.position = caster_pos
 	_run()
 
+
 func _run() -> void:
 	# 1) 차지 — 시전자 손의 부글거리는 독 구체 (0.6s)
 	var tw := create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	tw.tween_property(_charge_orb, "modulate:a", 1.0, 0.18)
-	tw.parallel().tween_property(_charge_orb, "scale", Vector2(ORB_CHARGE_FULL, ORB_CHARGE_FULL), CHARGE_TIME)
+	tw.parallel().tween_property(
+			_charge_orb, "scale", Vector2(ORB_CHARGE_FULL, ORB_CHARGE_FULL), CHARGE_TIME
+	)
 	set_process(true)
 	await get_tree().create_timer(CHARGE_TIME).timeout
 	if not is_inside_tree():
@@ -158,8 +171,20 @@ func _run() -> void:
 	if is_inside_tree():
 		queue_free()
 
-func _mk(pos: Vector2, vel: Vector2, max_life: float, r: float, kind: String, grav: float) -> Dictionary:
-	return {"pos": pos, "vel": vel, "life": 0.0, "max_life": max_life, "r": r, "kind": kind, "grav": grav}
+
+func _mk(
+		pos: Vector2, vel: Vector2, max_life: float, r: float, kind: String, grav: float
+) -> Dictionary:
+	return {
+		"pos": pos,
+		"vel": vel,
+		"life": 0.0,
+		"max_life": max_life,
+		"r": r,
+		"kind": kind,
+		"grav": grav,
+	}
+
 
 # 플라스크 꽁무니 — 흘러내리는 독액 + 피어오르는 가스
 func _spawn_trail(pos: Vector2) -> void:
@@ -170,6 +195,7 @@ func _spawn_trail(pos: Vector2) -> void:
 		_particles.append(_mk(pos + Vector2(randf_range(-2.0, 2.0), randf_range(-2.0, 2.0)),
 			Vector2(randf_range(-0.15, 0.15), -0.2 - randf() * 0.3),
 			0.9 + randf() * 0.5, 8.0 + randf() * 8.0, "gas", -0.005))
+
 
 # 명중 폭발 — 독액 + 독가스 + 불씨
 func _spawn_splash(pos: Vector2) -> void:
@@ -189,6 +215,7 @@ func _spawn_splash(pos: Vector2) -> void:
 		_particles.append(_mk(pos, Vector2(cos(a) * sp, sin(a) * sp - 0.6),
 			1.0 + randf() * 0.7, 1.4 + randf() * 1.2, "spark", 0.0))
 
+
 # 잔류 — 명중 후 타겟 주위의 독가스·거품·떨어지는 독액
 func _spawn_ambient() -> void:
 	if randf() < 0.7 * _scale():
@@ -203,6 +230,7 @@ func _spawn_ambient() -> void:
 		_particles.append(_mk(_target + Vector2(randf_range(-30.0, 30.0), randf_range(-15.0, 15.0)),
 			Vector2(randf_range(-0.1, 0.1), 0.5 + randf() * 0.4),
 			0.9 + randf() * 0.4, 2.4 + randf() * 1.8, "drip", 0.05))
+
 
 func _process(delta: float) -> void:
 	_elapsed += delta
@@ -244,6 +272,7 @@ func _process(delta: float) -> void:
 	if _ground_layer:
 		_ground_layer.queue_redraw()
 
+
 func _on_impact() -> void:
 	_proj_t = -1.0
 	_spawn_splash(_target)
@@ -251,6 +280,7 @@ func _on_impact() -> void:
 	_skull_age = 0.0
 	_ambient_timer = POISON_TIME
 	screen_effect.emit()
+
 
 # ── 바닥 웅덩이 (캐릭터 뒤) — _ground_layer 가 z 캐릭터 아래로 set ──
 func _draw_ground_pass(canvas: CanvasItem) -> void:
@@ -266,6 +296,7 @@ func _draw_ground_pass(canvas: CanvasItem) -> void:
 				var ang := TAU * float(i) / 22.0
 				pud.append(pc + Vector2(cos(ang) * 76.0 * grow, sin(ang) * 17.0))
 			canvas.draw_colored_polygon(pud, Color(COL_DEEP, 0.6 * fade))
+
 
 # ── 그리기 패스 — _DrawLayer 가 블렌드 모드별로 호출 (웅덩이는 ground_layer 로 분리) ──
 func _draw_smoke_pass(canvas: CanvasItem) -> void:
@@ -305,7 +336,12 @@ func _draw_smoke_pass(canvas: CanvasItem) -> void:
 			body.append(pp + pt.rotated(_proj_rot))
 		canvas.draw_colored_polygon(body, COL_FLASK)
 		# 코르크 (회전 사각)
-		var cork_local := [Vector2(-3.5, -13), Vector2(3.5, -13), Vector2(3.5, -10), Vector2(-3.5, -10)]
+		var cork_local := [
+			Vector2(-3.5, -13),
+			Vector2(3.5, -13),
+			Vector2(3.5, -10),
+			Vector2(-3.5, -10),
+		]
 		var cork := PackedVector2Array()
 		for cl in cork_local:
 			cork.append(pp + (cl as Vector2).rotated(_proj_rot))
@@ -314,6 +350,7 @@ func _draw_smoke_pass(canvas: CanvasItem) -> void:
 	# 해골 아이콘 (타겟 위에 떠올라 부유) — 검은 눈·코가 가산에선 안 보이므로 일반 블렌드 레이어에 그림
 	if _skull_age >= 0.0:
 		_draw_skull(canvas)
+
 
 func _draw_glow_pass(canvas: CanvasItem) -> void:
 	# 불씨
@@ -328,6 +365,7 @@ func _draw_glow_pass(canvas: CanvasItem) -> void:
 		var pp := proj_pos(_caster, _target, clampf(_proj_t, 0.0, 1.0), ARC_HEIGHT)
 		canvas.draw_circle(pp, 28.0, Color(COL_MID, 0.28))
 
+
 func _draw_skull(canvas: CanvasItem) -> void:
 	var pop: float = clampf(_skull_age / 0.5, 0.0, 1.0)
 	var fade := 1.0
@@ -341,7 +379,9 @@ func _draw_skull(canvas: CanvasItem) -> void:
 	var c := _target + Vector2(0.0, -120.0 + bob)
 	# 두개골 (원) + 턱 (사각)
 	canvas.draw_circle(c, 13.0 * sc, Color(COL_HOT, 0.9 * a))
-	canvas.draw_rect(Rect2(c.x - 7.0 * sc, c.y + 7.0 * sc, 14.0 * sc, 7.0 * sc), Color(COL_HOT, 0.9 * a))
+	canvas.draw_rect(
+			Rect2(c.x - 7.0 * sc, c.y + 7.0 * sc, 14.0 * sc, 7.0 * sc), Color(COL_HOT, 0.9 * a)
+	)
 	# 눈구멍 2개
 	canvas.draw_circle(c + Vector2(-5.0, 0.0) * sc, 3.0 * sc, Color(COL_EYE, a))
 	canvas.draw_circle(c + Vector2(5.0, 0.0) * sc, 3.0 * sc, Color(COL_EYE, a))
@@ -350,6 +390,7 @@ func _draw_skull(canvas: CanvasItem) -> void:
 		c + Vector2(0.0, 3.0) * sc, c + Vector2(2.5, 6.5) * sc,
 		c + Vector2(0.0, 10.0) * sc, c + Vector2(-2.5, 6.5) * sc])
 	canvas.draw_colored_polygon(nose, Color(COL_EYE, a))
+
 
 # ── 블렌드 모드가 다른 두 그리기 레이어 ──
 # 어두운 독가스는 가산이면 안 보이므로 일반 블렌드, 불씨·헤일로는 글로우용 가산 블렌드.
@@ -371,6 +412,7 @@ class _DrawLayer:
 			_fx._draw_glow_pass(self)
 		else:
 			_fx._draw_smoke_pass(self)
+
 
 # 바닥 독 웅덩이 전용 레이어 — 일반 블렌드. z_index 캐릭터 아래로.
 class _GroundLayer:

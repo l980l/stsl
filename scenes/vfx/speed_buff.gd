@@ -9,33 +9,20 @@ extends Node2D
 # 파티클 갯수 — GameSettings.particle_count_scale 적용
 var _particle_scale_override: float = -1.0
 
-func _pcount(n: int) -> int:
-	if _particle_scale_override > 0.0:
-		return maxi(1, int(round(n * _particle_scale_override)))
-	var gs := get_node_or_null("/root/GameSettings")
-	return n if gs == null else maxi(1, int(round(n * gs.particle_count_scale())))
+const COL_HOT := Color(1.0, 1.0, 1.0)
+const COL_ELEC := Color(0.658, 0.941, 1.0)  # #a8f0ff
+const COL_MID := Color(0.360, 0.862, 1.0)  # #5cdcff
+const COL_DEEP := Color(0.117, 0.533, 0.784)  # #1e88c8
+const COL_DUST := Color(0.627, 0.784, 0.941)  # 청회 dust
 
-func _scale() -> float:
-	if _particle_scale_override > 0.0:
-		return _particle_scale_override
-	var gs := get_node_or_null("/root/GameSettings")
-	return 1.0 if gs == null else gs.particle_count_scale()
-
-
-const COL_HOT  := Color(1.0, 1.0, 1.0)
-const COL_ELEC := Color(0.658, 0.941, 1.0)         # #a8f0ff
-const COL_MID  := Color(0.360, 0.862, 1.0)         # #5cdcff
-const COL_DEEP := Color(0.117, 0.533, 0.784)       # #1e88c8
-const COL_DUST := Color(0.627, 0.784, 0.941)       # 청회 dust
-
-const CHARGE_TIME    := 0.35   # orb → peak
-const IMPACT_DELAY   := CHARGE_TIME
-const BUFF_TIME      := 0.7    # 잔존 ring + ambient
-const FADE_TIME      := 0.3
-const RING_RADIUS    := 110.0
-const RING_SQUASH    := 0.32   # 바닥 perspective
-const ORB_OFFSET_Y   := -80.0
-const PSPEED         := 60.0
+const CHARGE_TIME := 0.35  # orb → peak
+const IMPACT_DELAY := CHARGE_TIME
+const BUFF_TIME := 0.7  # 잔존 ring + ambient
+const FADE_TIME := 0.3
+const RING_RADIUS := 110.0
+const RING_SQUASH := 0.32  # 바닥 perspective
+const ORB_OFFSET_Y := -80.0
+const PSPEED := 60.0
 
 ## 화면 플래시 + speed buff SFX 트리거 (peak 시점)
 signal screen_effect
@@ -44,6 +31,28 @@ var _target := Vector2.ZERO
 var _ground_pos := Vector2.ZERO
 var _has_ground: bool = false
 
+var _age := -1.0
+var _impact_emitted := false
+var _particles: Array = []
+var _ground_layer: Node2D  # chevron ring + 바닥 dust
+var _glow_layer: Node2D  # charge orb + sparks + streak + shockwave
+var _charge_orb: Sprite2D
+
+
+func _pcount(n: int) -> int:
+	if _particle_scale_override > 0.0:
+		return maxi(1, int(round(n * _particle_scale_override)))
+	var gs := get_node_or_null("/root/GameSettings")
+	return n if gs == null else maxi(1, int(round(n * gs.particle_count_scale())))
+
+
+func _scale() -> float:
+	if _particle_scale_override > 0.0:
+		return _particle_scale_override
+	var gs := get_node_or_null("/root/GameSettings")
+	return 1.0 if gs == null else gs.particle_count_scale()
+
+
 func set_ground_anchor(pos: Vector2) -> void:
 	_ground_pos = pos
 	_has_ground = true
@@ -51,20 +60,17 @@ func set_ground_anchor(pos: Vector2) -> void:
 		_ground_layer.z_as_relative = false
 		_ground_layer.z_index = int(pos.y) - 1
 
+
 func _foot_pos() -> Vector2:
 	return _ground_pos if _has_ground else _target + Vector2(0.0, 60.0)
 
-var _age := -1.0
-var _impact_emitted := false
-var _particles: Array = []
-var _ground_layer: Node2D   # chevron ring + 바닥 dust
-var _glow_layer: Node2D     # charge orb + sparks + streak + shockwave
-var _charge_orb: Sprite2D
 
 static func _make_orb_tex(c_core: Color, c_mid: Color, c_edge: Color) -> GradientTexture2D:
 	var grad := Gradient.new()
 	grad.offsets = PackedFloat32Array([0.0, 0.42, 0.72, 1.0])
-	grad.colors = PackedColorArray([c_core, c_mid, c_edge, Color(c_edge.r, c_edge.g, c_edge.b, 0.0)])
+	grad.colors = PackedColorArray(
+			[c_core, c_mid, c_edge, Color(c_edge.r, c_edge.g, c_edge.b, 0.0)]
+	)
 	var tex := GradientTexture2D.new()
 	tex.gradient = grad
 	tex.fill = GradientTexture2D.FILL_RADIAL
@@ -73,6 +79,7 @@ static func _make_orb_tex(c_core: Color, c_mid: Color, c_edge: Color) -> Gradien
 	tex.width = 128
 	tex.height = 128
 	return tex
+
 
 func _ready() -> void:
 	set_process(false)
@@ -90,6 +97,7 @@ func _ready() -> void:
 	add_child(_glow_layer)
 	_glow_layer.set_meta("pass", "glow")
 
+
 func play(_caster_pos: Vector2, target_pos: Vector2) -> void:
 	_target = target_pos
 	_charge_orb.position = target_pos + Vector2(0.0, ORB_OFFSET_Y)
@@ -102,6 +110,7 @@ func play(_caster_pos: Vector2, target_pos: Vector2) -> void:
 	await get_tree().create_timer(CHARGE_TIME + BUFF_TIME + FADE_TIME + 0.1).timeout
 	if is_inside_tree():
 		queue_free()
+
 
 # peak 시 외곽 폭발 — sparks + chevron streak + 바닥 dust ring
 func _spawn_peak_burst() -> void:
@@ -146,6 +155,7 @@ func _spawn_peak_burst() -> void:
 			"grav": -0.005,
 		})
 
+
 # BUFF_TIME 동안 잔존 ambient — 발치 작은 zap + 가벼운 streak
 func _spawn_ambient() -> void:
 	var foot: Vector2 = _foot_pos()
@@ -162,13 +172,16 @@ func _spawn_ambient() -> void:
 	if randf() < 0.3 * _scale():
 		var dir: float = -1.0 if randf() < 0.5 else 1.0
 		_particles.append({
-			"pos": _target + Vector2(dir * 40.0 + randf_range(-15.0, 15.0), randf_range(-50.0, 30.0)),
+			"pos": _target + Vector2(
+					dir * 40.0 + randf_range(-15.0, 15.0), randf_range(-50.0, 30.0)
+			),
 			"vel": Vector2(dir * (2.0 + randf() * 2.0), 0.0),
 			"life": 0.0,
 			"max_life": 0.3 + randf() * 0.2,
 			"size": 1.6 + randf() * 1.0,
 			"kind": "streak",
 		})
+
 
 func _process(delta: float) -> void:
 	_age += delta
@@ -199,11 +212,13 @@ func _process(delta: float) -> void:
 	_ground_layer.queue_redraw()
 	_glow_layer.queue_redraw()
 
+
 func _global_alpha() -> float:
 	if _age < CHARGE_TIME + BUFF_TIME:
 		return clampf(_age / 0.15, 0.0, 1.0)
 	var t: float = (_age - (CHARGE_TIME + BUFF_TIME)) / FADE_TIME
 	return clampf(1.0 - t, 0.0, 1.0)
+
 
 # ── ground (가산, 캐릭터 뒤) — chevron ring + 바닥 dust ──
 func _draw_ground_pass(canvas: CanvasItem) -> void:
@@ -218,6 +233,7 @@ func _draw_ground_pass(canvas: CanvasItem) -> void:
 		var a: float = (1.0 - k) * 0.4 * ga
 		var r: float = p["size"] * (1.0 + k * 1.3)
 		canvas.draw_circle(p["pos"], r, Color(COL_DUST, a))
+
 
 # ── glow (가산, 캐릭터 앞) — sparks + streak + peak shockwave ──
 func _draw_glow_pass(canvas: CanvasItem) -> void:
@@ -246,9 +262,16 @@ func _draw_glow_pass(canvas: CanvasItem) -> void:
 		# 메인 streak
 		canvas.draw_line(p["pos"] - dir * stl, p["pos"], Color(COL_HOT, a), p["size"] * 0.7, true)
 		# 후미 streak (옅음)
-		canvas.draw_line(p["pos"] - dir * stl * 2.0, p["pos"] - dir * stl, Color(COL_ELEC, a * 0.5), p["size"] * 0.4, true)
+		canvas.draw_line(
+				p["pos"] - dir * stl * 2.0,
+				p["pos"] - dir * stl,
+				Color(COL_ELEC, a * 0.5),
+				p["size"] * 0.4,
+				true
+		)
 	if _impact_emitted:
 		_draw_sonic_shock(canvas, ga)
+
 
 # 회전 chevron ring — 바닥 perspective ellipse + 가속 화살표
 func _draw_chevron_ring(canvas: CanvasItem, ga: float) -> void:
@@ -293,6 +316,7 @@ func _draw_chevron_ring(canvas: CanvasItem, ga: float) -> void:
 		canvas.draw_line(back + perp, tip, Color(COL_ELEC, alpha), 2.5, true)
 		canvas.draw_line(back - perp, tip, Color(COL_ELEC, alpha), 2.5, true)
 
+
 # peak 시 수평 sonic shockwave (가로로 늘어남)
 func _draw_sonic_shock(canvas: CanvasItem, ga: float) -> void:
 	var t: float = (_age - CHARGE_TIME) / 0.45
@@ -325,6 +349,7 @@ func _draw_sonic_shock(canvas: CanvasItem, ga: float) -> void:
 		var a: float = TAU * float(i) / float(seg)
 		pts2.append(ctr + Vector2(cos(a) * rx * 0.85, sin(a) * ry * 0.85))
 	canvas.draw_polyline(pts2, Color(COL_HOT, alpha * 0.6), thick * 0.5, true)
+
 
 # ── 블렌드 분리 레이어 ──
 class _DrawLayer:

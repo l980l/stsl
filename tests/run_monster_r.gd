@@ -25,8 +25,10 @@ const A := Intent.ActionType
 var passed := 0
 var failed := 0
 
+
 func _init() -> void:
 	call_deferred("_run")
+
 
 func _same(got: Variant, want: Variant, label: String) -> void:
 	if got == want:
@@ -34,6 +36,7 @@ func _same(got: Variant, want: Variant, label: String) -> void:
 	else:
 		failed += 1
 		print("  FAIL: monster R %s — 나온 값 %s, 기대 %s" % [label, got, want])
+
 
 func _run() -> void:
 	AudioServer.set_bus_mute(0, true)
@@ -54,10 +57,11 @@ func _run() -> void:
 	print("Monster R: %d passed, %d failed" % [passed, failed])
 	quit(1 if failed else 0)
 
+
 # ─── 준비물 ───
 
 func _battle(enemies: Array, ids: Array = ["musashi"], hero_hp: int = 1000) -> Object:
-	var bm = BM.new()
+	var bm: Variant = BM.new()
 	bm.team_mgr = TM.new()
 	bm.deck_mgr = DM.new()
 	bm._test_disable_crit = true
@@ -70,21 +74,24 @@ func _battle(enemies: Array, ids: Array = ["musashi"], hero_hp: int = 1000) -> O
 	bm.setup_battle(enemies)
 	return bm
 
+
 # 씬 트리에 붙여 연출 대기가 실제로 도는 전투. 첫 영웅의 차례까지 연다.
 func _live(enemies: Array, ids: Array = ["musashi"]) -> Object:
 	for enemy: Resource in enemies:
 		enemy.speed = 1
-	var bm = _battle(enemies, ids)
+	var bm: Variant = _battle(enemies, ids)
 	root.add_child(bm)
 	bm.start_player_turn()
 	await _until(func() -> bool: return bm.is_player_turn)
 	_same(bm.get_current_hero_id(), ids[0], "첫 차례")
 	return bm
 
+
 func _until(done: Callable) -> void:
 	var start := Time.get_ticks_msec()
 	while not done.call() and Time.get_ticks_msec() - start < 30000:  # 컴퓨터가 바쁘면 첫 화면 한 장에 몇 초가 걸린다
 		await process_frame
+
 
 func _free(bm: Object) -> void:
 	bm.deck_mgr.free()
@@ -92,6 +99,7 @@ func _free(bm: Object) -> void:
 	if bm.is_inside_tree():
 		root.remove_child(bm)
 	bm.free()
+
 
 func _dummy(hp: int = 1000, myth: String = "") -> Resource:
 	var enemy := Enemy.new()
@@ -103,11 +111,20 @@ func _dummy(hp: int = 1000, myth: String = "") -> Resource:
 	enemy.intent_pattern = [wait]
 	return enemy
 
+
 func _quiet(enemy: Resource) -> Resource:
 	enemy.signatures_enabled = false  # 결계 없이 장치만 본다
 	return enemy
 
-func _card(owner_id: String, type: int, kind: int, value: int, damage_type: String = "", status: String = "") -> Resource:
+
+func _card(
+		owner_id: String,
+		type: int,
+		kind: int,
+		value: int,
+		damage_type: String = "",
+		status: String = ""
+) -> Resource:
 	var card := Card.new()
 	card.card_name = "test"
 	card.owner_id = owner_id
@@ -122,40 +139,52 @@ func _card(owner_id: String, type: int, kind: int, value: int, damage_type: Stri
 	card.effects = [effect]
 	return card
 
+
 func _attack(damage_type: String = "slash", value: int = 5) -> Resource:
 	return _card("musashi", Card.CardType.ATTACK, E.DAMAGE, value, damage_type)
+
 
 func _skill() -> Resource:
 	return _card("musashi", Card.CardType.SKILL, E.BLOCK, 0)
 
+
 func _play(bm: Object, card: Resource, target: int = 0) -> void:
 	bm.deck_mgr.get_hand(card.owner_id).append(card)
 	_same(bm.play_card(card, target), true, "카드를 낸다")
+
 
 func _turn(bm: Object, i: int = 0) -> void:
 	bm._current_actor_id = "enemy:%d" % i
 	bm._run_one_enemy_turn(i, true)
 	bm._current_actor_id = ""
 
+
 func _hp(bm: Object, id: String = "musashi") -> int:
 	return bm.team_mgr.get_current_hp(id)
+
 
 # ─── R1 카드 피해의 주인 ───
 
 const PAIR := ["cleopatra", "joan_of_arc"]
 
+
 func _burst() -> Resource:
 	return _card("cleopatra", Card.CardType.SKILL, E.POISON_BURST, 100, "poison")
+
 
 func _test_card_source() -> void:
 	for early: bool in [false, true]:
 		var when := " (차례를 %s)" % ("먼저 넘김" if early else "넘기지 않음")
 		# 독 폭발: 피해 기록과 인과응보
-		var bm = await _live([_dummy(20, "buddhist"), _dummy()], PAIR)
+		var bm: Variant = await _live([_dummy(20, "buddhist"), _dummy()], PAIR)
 		bm._enemy_status[0]["poison_dmg"] = 20
 		bm._enemy_status[0]["poison_dur"] = 9
 		_play(bm, _burst())
-		_same([bm.mech_damage_total(0), bm._mech_source_hint, bm._mech_card_ctx], [{}, "", null], "연출을 기다리는 동안 표시를 켜 두지 않는다" + when)
+		_same(
+				[bm.mech_damage_total(0), bm._mech_source_hint, bm._mech_card_ctx],
+				[{}, "", null],
+				"연출을 기다리는 동안 표시를 켜 두지 않는다" + when
+		)
 		if early:
 			bm.end_player_turn()
 			_same(bm.get_current_hero_id(), "joan_of_arc", "차례가 넘어갔다")
@@ -175,7 +204,7 @@ func _test_card_source() -> void:
 		_same(bm._mech_ledger[0].get("poison_owner", ""), "cleopatra", "독의 주인은 카드 주인" + when)
 		_free(bm)
 	# 적 차례에 들어가도 주인이 있다.
-	var bm = await _live([_dummy()], PAIR)
+	var bm: Variant = await _live([_dummy()], PAIR)
 	bm._enemy_status[0]["poison_dmg"] = 20
 	bm._enemy_status[0]["poison_dur"] = 9
 	_play(bm, _burst())
@@ -184,10 +213,11 @@ func _test_card_source() -> void:
 	_same(bm.mech_damage_total(0), {"cleopatra": 20}, "적 차례에 들어간 카드 피해")
 	_free(bm)
 
+
 # 무기가 닿기를 기다리는 동안 다른 카드를 내도 타수·가시·처치 수·명중 신호가 섞이지 않는다.
 func _test_overlapping_cards() -> void:
 	# 선풍참: 나중에 낸 공격은 세지 않는다.
-	var bm = await _swinging([_dummy()])
+	var bm: Variant = await _swinging([_dummy()])
 	var chain := _attack("slash", 3)
 	chain.effects[0].rule_id = "attack_chain_hits"
 	chain.effects[0].rule_params = {"max_hits": 4}
@@ -229,6 +259,7 @@ func _test_overlapping_cards() -> void:
 	_same(bm.mech_damage_total(0), {"musashi": 5}, "제 연출이 끝나면 들어간다")
 	_free(bm)
 
+
 # 단말마는 연출을 기다린 뒤에도 들어간다. 그 밖의 행동은 기다리는 사이에 죽으면 취소된다.
 func _test_death_trigger() -> void:
 	var weaken := _intent(A.DEBUFF, 2, "weak")
@@ -237,16 +268,24 @@ func _test_death_trigger() -> void:
 	dying.death_trigger = weaken
 	var cheer := _dummy()
 	cheer.death_trigger = _intent(A.BUFF_ALLY, 30, "strength")
-	var bm = await _live([dying, cheer, _dummy()])
+	var bm: Variant = await _live([dying, cheer, _dummy()])
 	bm._deal_damage_to_enemy(0, 9999)
 	bm._deal_damage_to_enemy(1, 9999)
 	await create_timer(2.5).timeout
-	_same([bm._hero_status.get("musashi", {}).get("weak", 0), bm._enemy_status[2].get("strength", 0)], [2, 3], "죽은 적의 단말마")
+	_same(
+			[
+				bm._hero_status.get("musashi", {}).get("weak", 0),
+				bm._enemy_status[2].get("strength", 0),
+			],
+			[2, 3],
+			"죽은 적의 단말마"
+	)
 	bm._execute_intent(2, _intent(A.DEBUFF, 1, "vulnerable"))
 	bm._enemy_alive[2] = false
 	await create_timer(2.5).timeout
 	_same(bm._hero_status.get("musashi", {}).get("vulnerable", 0), 0, "기다리는 사이에 죽은 적의 보통 행동")
 	_free(bm)
+
 
 func _intent(action: int, value: int, status: String) -> Resource:
 	var intent := Intent.new()
@@ -255,14 +294,18 @@ func _intent(action: int, value: int, status: String) -> Resource:
 	intent.status_type = status
 	return intent
 
+
 # 화면 대신 무기가 0.3초 뒤에 닿는다고 알려 주는 전투
 func _swinging(enemies: Array) -> Object:
-	var bm = await _live(enemies)
-	bm.card_vfx_charge_start.connect(func(_c: Resource, _t: int, _h: String) -> void: bm.motion_wait = 0.3)
+	var bm: Variant = await _live(enemies)
+	bm.card_vfx_charge_start.connect(
+			func(_c: Resource, _t: int, _h: String) -> void: bm.motion_wait = 0.3
+	)
 	return bm
 
+
 func _test_card_source_now() -> void:
-	var bm = _battle([_dummy()], ["genghis_khan", "cleopatra"])
+	var bm: Variant = _battle([_dummy()], ["genghis_khan", "cleopatra"])
 	bm.start_player_turn()
 	var volley := _card("genghis_khan", Card.CardType.ATTACK, E.MULTI_HIT_RANDOM, 4, "slash")
 	volley.effects[0].hit_count = 3
@@ -276,7 +319,11 @@ func _test_card_source_now() -> void:
 	bm = _battle([_dummy(5)])
 	bm.start_player_turn()
 	_play(bm, _attack())
-	_same([bm.is_battle_active, bm._mech_source_hint, bm._mech_card_ctx], [false, "", null], "전투를 끝낸 카드")
+	_same(
+			[bm.is_battle_active, bm._mech_source_hint, bm._mech_card_ctx],
+			[false, "", null],
+			"전투를 끝낸 카드"
+	)
 	_free(bm)
 	# 장치가 받는 사건에 카드가 실린다: 공격 카드는 그 카드, 병사·독·주인 없는 피해는 null.
 	Probe.reset()
@@ -286,10 +333,22 @@ func _test_card_source_now() -> void:
 	bm.start_player_turn()
 	var hit := _attack()
 	_play(bm, hit)
-	_same([Probe.last("enemy_incoming")["ev"]["card"], Probe.last("enemy_damaged")["ev"]["card"]], [hit, hit], "사건에 실린 카드")
+	_same(
+			[Probe.last("enemy_incoming")["ev"]["card"], Probe.last("enemy_damaged")["ev"]["card"]],
+			[hit, hit],
+			"사건에 실린 카드"
+	)
 	bm._mech_card_ctx = hit
 	bm._fire_token("musashi", 0, 0)
-	_same([Probe.last("enemy_incoming")["ev"]["card"], Probe.last("enemy_damaged")["ev"]["card"], bm._mech_card_ctx], [null, null, hit], "카드가 시킨 병사 공격은 카드 피해가 아니다")
+	_same(
+			[
+				Probe.last("enemy_incoming")["ev"]["card"],
+				Probe.last("enemy_damaged")["ev"]["card"],
+				bm._mech_card_ctx,
+			],
+			[null, null, hit],
+			"카드가 시킨 병사 공격은 카드 피해가 아니다"
+	)
 	bm._enemy_status[0]["poison_dmg"] = 5
 	bm._enemy_status[0]["poison_dur"] = 3
 	bm._tick_enemy_poison(0)
@@ -303,15 +362,17 @@ func _test_card_source_now() -> void:
 	_free(bm)
 	Probe.reset()
 
+
 # ─── R5 석화 ───
 
 func _stone(bm: Object) -> int:
 	return int(bm.mech_hero_state("musashi", "petrify_gaze").get("n", 0))
 
+
 func _test_petrify_overlap() -> void:
 	for second: Array in [["스킬", 1], ["공격", 2]]:
 		for slow: String in ["explosive", "blunt"]:
-			var bm = await _live([GreekAct1.medusa(null)])
+			var bm: Variant = await _live([GreekAct1.medusa(null)])
 			var full: int = bm._enemy_hp[0]
 			var last: Resource = _skill() if second[0] == "스킬" else _attack()
 			_play(bm, _attack(slow))
@@ -319,10 +380,14 @@ func _test_petrify_overlap() -> void:
 			_play(bm, last)
 			var want: int = full - (5 if second[0] == "스킬" else 10)
 			await _until(func() -> bool: return bm._enemy_hp[0] <= want)
-			_same([full - bm._enemy_hp[0], _stone(bm)], [full - want, second[1]], "%s 연출이 끝나기 전에 %s" % [slow, second[0]])
+			_same(
+					[full - bm._enemy_hp[0], _stone(bm)],
+					[full - want, second[1]],
+					"%s 연출이 끝나기 전에 %s" % [slow, second[0]]
+			)
 			_free(bm)
 	# 거울도 같은 카드를 본다.
-	var bm = await _live([GreekAct1.medusa(null)])
+	var bm: Variant = await _live([GreekAct1.medusa(null)])
 	bm._gain_block("musashi", 5)
 	_play(bm, _attack("explosive"))
 	_play(bm, _skill())
@@ -330,8 +395,9 @@ func _test_petrify_overlap() -> void:
 	_same([bm.mech_state(0, "petrify_gaze")["self"], _stone(bm)], [1, 0], "늦게 닿은 카드도 거울이 돌려준다")
 	_free(bm)
 
+
 func _test_petrify_others() -> void:
-	var bm = _battle([GreekAct1.medusa(null)])
+	var bm: Variant = _battle([GreekAct1.medusa(null)])
 	bm.start_player_turn()
 	_play(bm, _attack())
 	_same(_stone(bm), 1, "바로 닿는 공격 카드")
@@ -349,6 +415,7 @@ func _test_petrify_others() -> void:
 	_same(_stone(bm), 2, "병사·독·반사·스킬 피해로는 쌓이지 않는다")
 	_free(bm)
 
+
 # ─── R2 처치 수 ───
 
 func _finish(bm: Object) -> int:
@@ -361,8 +428,9 @@ func _finish(bm: Object) -> int:
 	gm.free()
 	return added
 
+
 func _test_kill_count() -> void:
-	var bm = _battle([Buddhist.hungry_ghost(null), Buddhist.hungry_ghost(null)])
+	var bm: Variant = _battle([Buddhist.hungry_ghost(null), Buddhist.hungry_ghost(null)])
 	bm.mech_remove_enemy(0, "leave")
 	bm.mech_remove_enemy(1, "leave")
 	_same([bm.is_battle_active, _finish(bm)], [false, 0], "떠난 아귀 둘은 처치가 아니다")
@@ -381,10 +449,13 @@ func _test_kill_count() -> void:
 	_same([bm.is_battle_active, _finish(bm)], [false, 2], "갈라진 본체는 빼고 무더기 둘")
 	_free(bm)
 
+
 # ─── R3 부활 ───
 
 func _test_revive() -> void:
-	var bm = _battle([GreekAct1.medusa(null), Buddhist.hungry_ghost(null)], ["musashi", "napoleon"])
+	var bm: Variant = _battle(
+			[GreekAct1.medusa(null), Buddhist.hungry_ghost(null)], ["musashi", "napoleon"]
+	)
 	for id: String in ["musashi", "napoleon"]:
 		bm.mech_hero_state(id, "hero_weakness")["fire"] = 3
 		bm.mech_hero_state(id, "petrify_gaze")["n"] = 2
@@ -395,8 +466,19 @@ func _test_revive() -> void:
 	bm.team_mgr.revive("musashi", 500)
 	_same([bm.mech_hero_state("musashi", "hero_weakness"), _stone(bm)], [{}, 0], "부활하면 약점과 석화가 풀린다")
 	var chips: Array = bm.mech_hero_readouts("musashi")
-	_same([chips.size(), chips[0]["text"], told.has("musashi") or told.has("")], [1, "0/3", true], "칩도 처음으로 돌아가고 다시 그린다")
-	_same([bm.mech_hero_state("napoleon", "hero_weakness"), bm.mech_hero_state("napoleon", "petrify_gaze")["n"]], [{"fire": 3}, 2], "다른 영웅의 상태는 그대로")
+	_same(
+			[chips.size(), chips[0]["text"], told.has("musashi") or told.has("")],
+			[1, "0/3", true],
+			"칩도 처음으로 돌아가고 다시 그린다"
+	)
+	_same(
+			[
+				bm.mech_hero_state("napoleon", "hero_weakness"),
+				bm.mech_hero_state("napoleon", "petrify_gaze")["n"],
+			],
+			[{"fire": 3}, 2],
+			"다른 영웅의 상태는 그대로"
+	)
 	_free(bm)
 	# 선고는 적 쪽에 있다: 쓰러진 대상의 선고는 사라지고, 남의 부활로는 풀리지 않는다.
 	for dead: String in ["musashi", "napoleon"]:
@@ -408,16 +490,26 @@ func _test_revive() -> void:
 		bm._deal_damage_to_hero(dead, 99999)
 		bm.team_mgr.revive(dead, 500)
 		var marked: Array = _tips(bm, "musashi")
-		_same([doom["active"], marked, bm.mech_enemy_readouts(0).size()], [dead != "musashi", ["mech.doom.hero_tip"] if dead != "musashi" else [], int(dead != "musashi")], dead + " 부활 뒤 선고와 칩이 맞다")
+		_same(
+				[doom["active"], marked, bm.mech_enemy_readouts(0).size()],
+				[
+					dead != "musashi",
+					["mech.doom.hero_tip"] if dead != "musashi" else [],
+					int(dead != "musashi"),
+				],
+				dead + " 부활 뒤 선고와 칩이 맞다"
+		)
 		_free(bm)
+
 
 func _tips(bm: Object, id: String) -> Array:
 	return bm.mech_hero_readouts(id).map(func(chip: Dictionary) -> String: return chip["tip_key"])
 
+
 # ─── R4 뱃삯 문구 ───
 
 func _test_toll_line() -> void:
-	var tm = TM.new()
+	var tm: Variant = TM.new()
 	var gm := GM.new()
 	gm._test_tm_override = tm
 	gm.last_battle_toll = 15
@@ -428,7 +520,11 @@ func _test_toll_line() -> void:
 			seed(k)
 			break
 	gm._resolve_secret_room()
-	_same([gm.current_state, gm.last_battle_toll], [GM.GameState.CARD_PICK, 0], "전투 없는 카드 보상에는 뱃삯이 없다")
+	_same(
+			[gm.current_state, gm.last_battle_toll],
+			[GM.GameState.CARD_PICK, 0],
+			"전투 없는 카드 보상에는 뱃삯이 없다"
+	)
 	gm.free()
 	tm.free()
 
@@ -436,7 +532,12 @@ func _test_toll_line() -> void:
 
 func _troll() -> Object:
 	var troll: Resource = NorseAct2.troll_warrior(null)
-	return _battle([troll] + Packs.build(NorseAct2, Norse, "troll_warrior", troll, 3), ["napoleon", "musashi", "joan_of_arc"], 100000)
+	return _battle(
+			[troll] + Packs.build(NorseAct2, Norse, "troll_warrior", troll, 3),
+			["napoleon", "musashi", "joan_of_arc"],
+			100000
+	)
+
 
 # 자기 차례 하나에 늘어난 방어 가운데 버팀돌의 몫(패턴의 방어 행동은 뺀다).
 func _braced(bm: Object) -> bool:
@@ -445,16 +546,22 @@ func _braced(bm: Object) -> bool:
 	_turn(bm)
 	return bm._enemy_block[0] - before > (own.value if own.action_type == A.BUFF else 0)
 
+
 func _is_charge(bm: Object) -> bool:
 	return bm._get_active_pattern(0)[bm._enemy_intent_index[0]].action_type == A.CHARGE_UP
 
+
 func _test_brace() -> void:
-	var bm = _troll()
+	var bm: Variant = _troll()
 	_same([_braced(bm), _braced(bm), _braced(bm)], [false, true, true], "충전을 앞두거나 충전 중이면 방어를 얻는다")
 	_same([_is_charge(bm), bm._enemy_status[0]["charge_remaining"]], [true, 1], "충전 중")
 	bm._enemy_status[0]["enthrall"] = 1
 	_turn(bm)
-	_same([_is_charge(bm), bm._enemy_status[0].get("charge_remaining", 0)], [false, 1], "매혹이 충전을 끊고 낡은 값이 남았다")
+	_same(
+			[_is_charge(bm), bm._enemy_status[0].get("charge_remaining", 0)],
+			[false, 1],
+			"매혹이 충전을 끊고 낡은 값이 남았다"
+	)
 	var size: int = bm._get_active_pattern(0).size()
 	for step in range(size):
 		var next: int = (bm._enemy_intent_index[0] + 1) % size
@@ -470,8 +577,13 @@ func _test_brace() -> void:
 	_turn(bm)
 	var at: int = bm._enemy_intent_index[0]
 	bm._deal_damage_to_enemy(1, 99999)
-	_same([bm._enemy_intent_index[0], bm._enemy_status[0]["stun"]], [at, 1], "충전 중이 아닐 때 골렘이 죽으면 기절만 한다")
+	_same(
+			[bm._enemy_intent_index[0], bm._enemy_status[0]["stun"]],
+			[at, 1],
+			"충전 중이 아닐 때 골렘이 죽으면 기절만 한다"
+	)
 	_free(bm)
+
 
 # ─── R7 천적 ───
 
@@ -479,12 +591,13 @@ func _shown(bm: Object) -> int:
 	var intent: Resource = bm.get_enemy_current_intent(0)
 	return bm.get_intent_display_damage(0, intent) if intent.action_type == A.ATTACK else 0
 
+
 func _test_predator_preview() -> void:
 	for eggs: int in [0, 1, 2]:
 		var pack: Array = [Buddhist.garuda(null)]
 		for _i in range(eggs):
 			pack.append(Buddhist.naga_spawn(null))
-		var bm = _battle(pack, ["napoleon"], 100000)
+		var bm: Variant = _battle(pack, ["napoleon"], 100000)
 		bm._enemy_hp[0] = 100000
 		var drawn: Array = []  # 차례 도중 다시 그린 숫자
 		bm.mech_changed.connect(func(_who: String) -> void: drawn.append(_shown(bm)))
@@ -499,40 +612,57 @@ func _test_predator_preview() -> void:
 			_same(shown, real, "알 %d, 차례 %d: 표시와 실제" % [eggs, turn])
 			drawn.erase(_shown(bm))  # 차례가 끝난 뒤의 다음 의도
 			drawn = drawn.filter(func(n: int) -> bool: return n > 0)
-			_same(drawn.is_empty() or drawn.back() == real, true, "알 %d, 차례 %d: 삼킨 뒤 치기 전의 표시 %s" % [eggs, turn, drawn])
+			_same(
+					drawn.is_empty() or drawn.back() == real,
+					true,
+					"알 %d, 차례 %d: 삼킨 뒤 치기 전의 표시 %s" % [eggs, turn, drawn]
+			)
 		if eggs == 0:
-			var one: int = bm._combat_literal(60)
+			var one: int = bm.combat_literal(60)
 			var gain: int = pairs[3][0] - pairs[1][0]
 			_same([pairs[1][0] > one, gain], [true, pairs[5][0] - pairs[3][0]], "알이 없으면 자기 힘만 오른다")
 		_free(bm)
 	# 삼킬 수 없는 차례에는 더하지 않는다.
 	for blocker: String in ["stun", "enthrall"]:
-		var bm = _battle([Buddhist.garuda(null), Buddhist.naga_spawn(null)], ["napoleon"], 100000)
+		var bm: Variant = _battle(
+				[Buddhist.garuda(null), Buddhist.naga_spawn(null)], ["napoleon"], 100000
+		)
 		_turn(bm)
 		var ready := _shown(bm)
 		bm._enemy_status[0][blocker] = 1
-		_same(ready - _shown(bm), int(bm.mech_params(0, "predator").amt_strength), blocker + " 이면 삼킬 힘을 빼고 보인다")
+		_same(
+				ready - _shown(bm),
+				int(bm.mech_params(0, "predator").amt_strength),
+				blocker + " 이면 삼킬 힘을 빼고 보인다"
+		)
 		_free(bm)
+
 
 # ─── R8 재생 칩 ───
 
 func _test_hydra_chip() -> void:
 	var gray := Color(0.6, 0.6, 0.6)
-	var bm = _battle([GreekAct1.hydra(null)], ["musashi"], 100000)
-	var read := func() -> Dictionary: return bm.mech_enemy_readouts(0).filter(func(c: Dictionary) -> bool: return c["tip_key"] == "mech.hydra_regrow.tip")[0]
+	var bm: Variant = _battle([GreekAct1.hydra(null)], ["musashi"], 100000)
+	var read := func() -> Dictionary: return bm.mech_enemy_readouts(0).filter(
+			func(c: Dictionary) -> bool: return c["tip_key"] == "mech.hydra_regrow.tip"
+	)[0]
 	var first: Dictionary = read.call()
 	_same([first["color"], first["tip_args"].size()], [gray, 3], "판정이 없는 첫 차례 동안 회색")
 	bm._deal_damage_to_enemy(0, 1)
 	_same(read.call()["color"], gray, "맞아도 첫 차례 전이면 회색")
 	_turn(bm)
-	_same([read.call()["color"] == gray, read.call()["tip_key"]], [false, first["tip_key"]], "첫 차례가 지나면 제 색")
+	_same(
+			[read.call()["color"] == gray, read.call()["tip_key"]],
+			[false, first["tip_key"]],
+			"첫 차례가 지나면 제 색"
+	)
 	_free(bm)
 
 # ─── R9 퇴장 알림 ───
 
 func _test_leave_notice() -> void:
 	# 아귀가 떠나면 영웅의 인과응보 칩도 사라진다.
-	var bm = _battle([Buddhist.hungry_ghost(null), _dummy()], ["musashi"])
+	var bm: Variant = _battle([Buddhist.hungry_ghost(null), _dummy()], ["musashi"])
 	bm._current_actor_id = "hero:musashi"
 	bm._deal_damage_to_enemy(0, 8)
 	var chips: Array = [bm.mech_hero_readouts("musashi").size()]
@@ -547,7 +677,10 @@ func _test_leave_notice() -> void:
 	_same([bm.is_enemy_alive(0), bm.is_battle_active, chips], [false, true, [0]], "아귀가 떠난 뒤 화면의 칩")
 	_free(bm)
 	# 다른 퇴장 장치도 떠난 뒤에 전체를 다시 그린다.
-	for case: Array in [["불게", Greek.fire_crab(null)], ["가샤도쿠로", _quiet(Japanese.gashadokuro(null))]]:
+	for case: Array in [
+		["불게", Greek.fire_crab(null)],
+		["가샤도쿠로", _quiet(Japanese.gashadokuro(null))],
+	]:
 		bm = _battle([case[1], _dummy()], ["musashi"], 100000)
 		var after: Array = []
 		bm.mech_changed.connect(func(who: String) -> void:

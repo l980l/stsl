@@ -7,17 +7,20 @@ extends SceneTree
 const IntentRes = preload("res://resources/intent_resource.gd")
 const ESN = preload("res://resources/balance/enemy_small_numbers.gd")
 const GameManagerScript = preload("res://autoload/game_manager.gd")
+const EnemyFactory := preload("res://autoload/run/enemy_factory.gd")
 const T := ["최저체력", "마지막공격자", "무작위", "전체"]
 var lines: Array = []
+
 
 func _init() -> void:
 	call_deferred("_run")
 
+
 func _run() -> void:
 	TranslationServer.set_locale("ko")
 	var count := 0
-	var gm = GameManagerScript.new()
-	var registry: Dictionary = gm._get_mythology_registry()
+	var gm: Variant = GameManagerScript.new()
+	var registry: Dictionary = EnemyFactory.MYTHOLOGIES
 	gm.free()
 	for myth in registry:
 		var nf: GDScript = registry[myth]["normals"]
@@ -63,6 +66,7 @@ func _run() -> void:
 	print("DUMPED %d monsters, %d lines" % [count, lines.size()])
 	quit(0)
 
+
 # elites()·boss() 의 한 항목은 이름 하나이거나, 호위가 붙으면 [주인공, 호위, ...] 배열이다.
 func _pack(act_file: GDScript, normals: GDScript, entry: Variant, where: String) -> int:
 	var names: Array = entry if entry is Array else [entry]
@@ -72,13 +76,19 @@ func _pack(act_file: GDScript, normals: GDScript, entry: Variant, where: String)
 		_enemy(act_file if act_file.has_method(m) else normals, m, where)
 	return names.size()
 
+
 func _enemy(file: GDScript, method: String, where: String) -> void:
 	var raw: Resource = file.call(method, null)
 	if raw == null:
 		lines.append("!! %s 없음" % method)
 		return
 	var e: Resource = ESN.convert(raw)
-	var head := "== %s [%s] %s | HP %d" % [TranslationServer.translate(e.enemy_name), method, where, e.max_hp]
+	var head := "== %s [%s] %s | HP %d" % [
+		TranslationServer.translate(e.enemy_name),
+		method,
+		where,
+		e.max_hp,
+	]
 	if e.speed != 0:
 		head += " | 속도 %d" % e.speed
 	if not e.signatures_enabled:
@@ -102,7 +112,14 @@ func _enemy(file: GDScript, method: String, where: String) -> void:
 		lines.append("   페이즈 버프(문턱 %s): %s" % [str(e.phase_thresholds), str(e.phase_buffs)])
 	if not e.card_count_trigger.is_empty():
 		var t: Dictionary = e.card_count_trigger
-		lines.append("   카드 카운터: 종류%d %d장마다 → %s (반복 %s)" % [int(t.get("card_type", -1)), int(t.get("threshold", 0)), _intent(t.get("intent")), str(t.get("repeat", false))])
+		lines.append(
+				"   카드 카운터: 종류%d %d장마다 → %s (반복 %s)" % [
+					int(t.get("card_type", -1)),
+					int(t.get("threshold", 0)),
+					_intent(t.get("intent")),
+					str(t.get("repeat", false)),
+				]
+		)
 	if e.death_trigger != null:
 		lines.append("   죽을 때: " + _intent(e.death_trigger))
 	if not e.turn_modes.is_empty():
@@ -121,38 +138,67 @@ func _enemy(file: GDScript, method: String, where: String) -> void:
 	if not metas.is_empty():
 		lines.append("   meta: " + ", ".join(metas))
 
+
 func _pattern(arr: Array) -> String:
 	var out: Array = []
 	for it in arr:
 		out.append(_intent(it))
 	return " → ".join(out)
 
+
 func _intent(it: Resource) -> String:
 	if it == null:
 		return "(없음)"
-	var A := IntentRes.ActionType
 	var tg: String = T[it.target]
 	var s := ""
 	match it.action_type:
-		A.ATTACK: s = "공격%d(%s)" % [it.value, tg]
-		A.BUFF: s = "자기+%s%d" % [it.status_type, it.value]
-		A.DEBUFF: s = "디버프 %s%d(%s)" % [it.status_type, it.value, tg]
-		A.SPECIAL: s = "특수:%s%d" % [it.status_type if it.status_type != "" and it.status_type != "weak" else "remove_card", it.value]
-		A.PREPARE: s = "준비"
-		A.HEAL_ALLY: s = "동료회복%d(%s)" % [it.value, tg]
-		A.BUFF_ALLY: s = "동료+%s%d(%s)" % [it.status_type, it.value, tg]
-		A.COUNTER_PREPARE: s = "되갚기준비%d%%" % it.value
-		A.MARK_TARGET: s = "마킹(%s)" % tg
-		A.SACRIFICE: s = "자해(체력-%d)+힘%d" % [it.small_sacrifice_hp_cost, it.value]
-		A.WARD: s = "무적%d턴" % it.value
-		A.SUMMON: s = "소환:%s×%d" % [it.status_type, maxi(1, it.value)]
-		A.MIMIC: s = "모방%d%%(%s)" % [it.value, tg]
-		A.CHARGE_UP: s = "충전%d턴⇒[%s]" % [it.charge_turns, _pattern(it.payoff_intents)]
-		A.DISPEL: s = "해제:%s%d(%s)" % [it.status_type if it.status_type != "" else "strength+block", it.value, tg]
-		A.FORM_SWITCH: s = "폼전환"
-		A.CHANGE_AFFINITY: s = "속성변경"
-		A.INFLICT_WEAKNESS: s = "약점부여:%s%d(%s)" % [it.status_type, it.value, tg]
-		_: s = "?%d" % it.action_type
+		IntentRes.ActionType.ATTACK:
+			s = "공격%d(%s)" % [it.value, tg]
+		IntentRes.ActionType.BUFF:
+			s = "자기+%s%d" % [it.status_type, it.value]
+		IntentRes.ActionType.DEBUFF:
+			s = "디버프 %s%d(%s)" % [it.status_type, it.value, tg]
+		IntentRes.ActionType.SPECIAL:
+			s = "특수:%s%d" % [
+				it.status_type
+						if it.status_type != "" and it.status_type != "weak"
+						else "remove_card",
+				it.value,
+			]
+		IntentRes.ActionType.PREPARE:
+			s = "준비"
+		IntentRes.ActionType.HEAL_ALLY:
+			s = "동료회복%d(%s)" % [it.value, tg]
+		IntentRes.ActionType.BUFF_ALLY:
+			s = "동료+%s%d(%s)" % [it.status_type, it.value, tg]
+		IntentRes.ActionType.COUNTER_PREPARE:
+			s = "되갚기준비%d%%" % it.value
+		IntentRes.ActionType.MARK_TARGET:
+			s = "마킹(%s)" % tg
+		IntentRes.ActionType.SACRIFICE:
+			s = "자해(체력-%d)+힘%d" % [it.small_sacrifice_hp_cost, it.value]
+		IntentRes.ActionType.WARD:
+			s = "무적%d턴" % it.value
+		IntentRes.ActionType.SUMMON:
+			s = "소환:%s×%d" % [it.status_type, maxi(1, it.value)]
+		IntentRes.ActionType.MIMIC:
+			s = "모방%d%%(%s)" % [it.value, tg]
+		IntentRes.ActionType.CHARGE_UP:
+			s = "충전%d턴⇒[%s]" % [it.charge_turns, _pattern(it.payoff_intents)]
+		IntentRes.ActionType.DISPEL:
+			s = "해제:%s%d(%s)" % [
+				it.status_type if it.status_type != "" else "strength+block",
+				it.value,
+				tg,
+			]
+		IntentRes.ActionType.FORM_SWITCH:
+			s = "폼전환"
+		IntentRes.ActionType.CHANGE_AFFINITY:
+			s = "속성변경"
+		IntentRes.ActionType.INFLICT_WEAKNESS:
+			s = "약점부여:%s%d(%s)" % [it.status_type, it.value, tg]
+		_:
+			s = "?%d" % it.action_type
 	if it.duration > 0:
 		s += "{%d턴}" % it.duration
 	if it.condition != "":

@@ -6,21 +6,26 @@ const ALERT := Color(1, 0.75, 0.3)
 const EnemyRes := preload("res://resources/enemy_resource.gd")
 const IntentRes := preload("res://resources/intent_resource.gd")
 
+
 static func _state(bm: Object, me: int) -> Dictionary:
 	var s: Dictionary = bm.mech_state(me, ID)
 	s.merge({"splitting": false, "done": false})
 	return s
 
+
 static func _is_pile(bm: Object, me: int) -> bool:
 	return bm.mech_params(me, ID).get("role", "") == "pile"
+
 
 static func _crumbling(bm: Object, me: int) -> bool:
 	var s := _state(bm, me)
 	return s.splitting and not s.done
 
+
 # 지금 갈라지면 무더기 하나가 갖는 체력.
 static func _half(bm: Object, me: int) -> int:
 	return maxi(1, ceili(bm._enemy_hp[me] / 2.0))
+
 
 static func enemy_damaged(bm: Object, me: int, ev: Dictionary) -> void:
 	if ev.target != me or _is_pile(bm, me):
@@ -34,6 +39,7 @@ static func enemy_damaged(bm: Object, me: int, ev: Dictionary) -> void:
 		s.splitting = true
 		bm.mech_toast.emit(me, "mech.bone_split.toast_crack", [], "intent:summon")
 	bm.mech_notify("enemy_%d" % me)  # 무너지는 동안에는 깎일 때마다 무더기 체력이 달라진다
+
 
 static func before_intent(bm: Object, me: int, _ev: Dictionary) -> bool:
 	if not _crumbling(bm, me):
@@ -54,13 +60,16 @@ static func before_intent(bm: Object, me: int, _ev: Dictionary) -> bool:
 	bm.mech_remove_enemy(me, "split")
 	return true
 
+
 # 소환 전용 적. 체력과 공격은 전투 수치로 받아 옛 단위로 되돌려 넣는다(mech_spawn 이 다시 나눈다).
 @warning_ignore("integer_division")
 static func _pile(bm: Object, me: int, hp: int) -> Resource:
 	var body: Resource = bm.get_enemy(me)
 	var strike := IntentRes.new()
 	strike.action_type = IntentRes.ActionType.ATTACK
-	strike.value = maxi(1, ceili(_single_attack(body) * bm.mech_params(me, ID).pct_pile_atk / 100.0)) * 10 / bm._combat_literal(10)
+	strike.value = maxi(
+			1, ceili(_single_attack(body) * bm.mech_params(me, ID).pct_pile_atk / 100.0)
+	) * 10 / bm.combat_literal(10)
 	strike.target = IntentRes.TargetType.RANDOM
 	strike.damage_type = "blunt"
 	var e := EnemyRes.new()
@@ -71,42 +80,76 @@ static func _pile(bm: Object, me: int, hp: int) -> Resource:
 	e.signatures_enabled = false
 	e.grade = body.grade
 	e.speed = body.speed
-	e.max_hp = hp * 10 / bm._combat_literal(10)
+	e.max_hp = hp * 10 / bm.combat_literal(10)
 	e.intent_pattern = [strike]
 	e.mechanics = [{"id": ID, "role": "pile"}]
 	return e
 
+
 # 본체 패턴의 첫 단일 공격 값(막 배율이 이미 곱해져 있다).
 static func _single_attack(body: Resource) -> int:
 	for intent: Resource in body.intent_pattern:
-		if intent.action_type == IntentRes.ActionType.ATTACK and intent.target != IntentRes.TargetType.ALL:
+		if (
+				intent.action_type == IntentRes.ActionType.ATTACK
+				and intent.target != IntentRes.TargetType.ALL
+		):
 			return intent.value
 	return 0
+
 
 # 갈라질 차례의 의도 숫자는 0 이다.
 static func enemy_outgoing(bm: Object, me: int, ev: Dictionary) -> void:
 	if ev.preview and _crumbling(bm, me):
 		ev.ctx.mitigation.append(0.0)
 
+
 @warning_ignore("integer_division")
 static func readouts(bm: Object, me: int) -> Array:
 	if _is_pile(bm, me):
-		return [{"icon": "intent:dead", "text": "", "tip_key": "mech.bone_split.tip_pile", "gray": 0.35}]
+		return [{
+			"icon": "intent:dead",
+			"text": "",
+			"tip_key": "mech.bone_split.tip_pile",
+			"gray": 0.35,
+		}]
 	if _crumbling(bm, me):
 		var half := _half(bm, me)
-		return [{"icon": "intent:summon", "text": "%d×2" % half, "tip_key": "mech.bone_split.tip_split", "tip_args": [half], "color": ALERT}]
+		return [{
+			"icon": "intent:summon",
+			"text": "%d×2" % half,
+			"tip_key": "mech.bone_split.tip_split",
+			"tip_args": [half],
+			"color": ALERT,
+		}]
 	if _state(bm, me).done:  # 자리가 없어 갈라지지 못했다
 		return []
 	var pct: int = bm.mech_params(me, ID).pct_split
-	return [{"icon": "intent:summon", "text": str(bm.get_enemy(me).max_hp * pct / 100), "tip_key": "mech.bone_split.tip", "tip_args": [pct]}]
+	return [{
+		"icon": "intent:summon",
+		"text": str(bm.get_enemy(me).max_hp * pct / 100),
+		"tip_key": "mech.bone_split.tip",
+		"tip_args": [pct],
+	}]
+
 
 static func intent_info(bm: Object, me: int, ev: Dictionary) -> Dictionary:
 	if ev.index != me or not _crumbling(bm, me):
 		return {}
 	var half := _half(bm, me)
-	return {"icon": "intent:summon", "number": half, "label_key": "mech.bone_split.intent", "tip_key": "mech.bone_split.intent_tip", "tip_args": [half]}
+	return {
+		"icon": "intent:summon",
+		"number": half,
+		"label_key": "mech.bone_split.intent",
+		"tip_key": "mech.bone_split.intent_tip",
+		"tip_args": [half],
+	}
+
 
 static func describe(_enemy: Resource, params: Dictionary) -> Dictionary:
 	if params.get("role", "") == "pile":
 		return {}
-	return {"name_key": "mech.bone_split.name", "desc_key": "mech.bone_split.desc", "desc_args": [params.pct_split]}
+	return {
+		"name_key": "mech.bone_split.name",
+		"desc_key": "mech.bone_split.desc",
+		"desc_args": [params.pct_split],
+	}

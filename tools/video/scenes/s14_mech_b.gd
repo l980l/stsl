@@ -1,9 +1,15 @@
 extends SceneTree
 var d: RefCounted
-func _initialize() -> void: _run.call_deferred()
+
+
+func _initialize() -> void:
+	_run.call_deferred()
+
+
 func _run() -> void:
 	d = load("res://tools/video/director.gd").new(self)
-	if not d.start(7): return
+	if not d.start(7):
+		return
 	var t := "특별한 적"
 	var yi := {"yi_sun_sin": ["디펜드", "스트라이크", "디펜드", "스트라이크", "디펜드", "스트라이크", "디펜드", "스트라이크"]}
 	var na := {"napoleon": ["스트라이크", "디펜드", "스트라이크", "디펜드", "스트라이크", "일기당천", "디펜드", "스트라이크"]}
@@ -12,12 +18,22 @@ func _run() -> void:
 	await d.tip(0)
 	await d.play("일기당천" if d.hand_card("일기당천") != null else "스트라이크", 0)
 	for i in 4:
-		if not d.bm.mech_state(0, "chained")["chained"]: break
+		if not d.bm.mech_state(0, "chained")["chained"]:
+			break
 		await d.end_turn()
 		await d.my_turn()
-	if d.bm.mech_state(0, "chained")["chained"]: d.problem("펜리르가 풀려나지 않았다")
+	if d.bm.mech_state(0, "chained")["chained"]:
+		d.problem("펜리르가 풀려나지 않았다")
 	await d.read(1.0)
-	await d.cut({"napoleon": ["디펜드", "스트라이크", "디펜드", "스트라이크"], "cleopatra": ["독침", "디펜드", "디펜드", "스트라이크"]}, ["norse.norn"], "norse", 2)
+	await d.cut(
+			{
+				"napoleon": ["디펜드", "스트라이크", "디펜드", "스트라이크"],
+				"cleopatra": ["독침", "디펜드", "디펜드", "스트라이크"],
+			},
+			["norse.norn"],
+			"norse",
+			2
+	)
 	await d.cap("*노른*이 영웅 하나를 찍으면 몇 턴 뒤 큰 피해가 와요. 그 전에 노른을 충분히 때리면 풀려요.", t)
 	await d.end_turn()
 	await d.my_turn()
@@ -28,7 +44,10 @@ func _run() -> void:
 	await d.cut(yi, ["greek.fire_crab", "greek.stone_shard"], "greek")
 	await d.cap("*불게*는 세 번째 턴에 터져요. 그 전에 잡거나 방어도를 쌓아 두세요.", t)
 	await d.tip(0, 2.0)
-	await d.battle({"yi_sun_sin": [[["디펜드", null, 0.5]], [["디펜드", null, 0.5]], [["디펜드", null, 0.5]], []]}, t)
+	await d.battle(
+			{"yi_sun_sin": [[["디펜드", null, 0.5]], [["디펜드", null, 0.5]], [["디펜드", null, 0.5]], []]},
+			t
+	)
 	await d.read(0.8)
 	d.start_hp = {0: 5}
 	await d.cut(na, ["buddhist.vajrapani", "buddhist.vajrapani"], "buddhist", 1, 2)

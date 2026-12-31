@@ -8,9 +8,11 @@ const Counters = preload("res://resources/enemies/elite_counters.gd")
 const SEEDS := [101, 202]
 var _initial_team_hp := 0
 
+
 func _on_battle_ready(bm: Object) -> void:
 	super._on_battle_ready(bm)
 	_initial_team_hp = _team_hp(bm)
+
 
 func _run() -> void:
 	AudioServer.set_bus_mute(0, true)
@@ -25,7 +27,7 @@ func _run() -> void:
 	var only: PackedStringArray = OS.get_environment("STSL_ELITE_ONLY").split(",", false)
 	var factories: Array = []
 	for myth in Monsters.MYTH_ORDER:
-		var mod = Monsters._ACTS[myth][act - 1]
+		var mod: Variant = Monsters._ACTS[myth][act - 1]
 		for fn in mod.elites():
 			if only.is_empty() or only.has(fn):
 				factories.append([mod, fn])
@@ -52,12 +54,48 @@ func _run() -> void:
 							Counters.fit_party(elite, heroes.size())
 						_encounter.clear()
 						_encounter.append(elite)
-						var segment := {"label": definition.id, "hero_ids": heroes, "probe_card": ""}
+						var segment := {
+							"label": definition.id,
+							"hero_ids": heroes,
+							"probe_card": "",
+						}
 						var result := await _simulate(elite, segment, 0, seed_value, true)
-						var loss := 1.0 - float(result.remaining_hp) / float(maxi(1, _initial_team_hp))
-						rows.append({"deck": definition.id, "party": heroes.size(), "heroes": heroes.duplicate(), "variant": variant, "elite": elite.enemy_name, "seed": seed_value, "outcome": result.outcome, "loss": loss, "turns": result.hero_input_turns})
-		print("Elite party deck completed: %s (%d battles, %ds)" % [definition.id, rows.size(), (Time.get_ticks_msec() - started) / 1000])
-	var report := {"schema": 1, "act": act, "only": only, "seeds": SEEDS, "party_scale": Counters.PARTY_SCALE, "policy": "first affordable hand-order; base cards; owner starter10+6 rewards, partners starter10; 100 percent entry HP", "summary": _party_groups(rows), "by_elite_solo": _elite_groups(rows.filter(func(r: Dictionary) -> bool: return r.party == 1)), "runs": rows}
+						var loss := 1.0 - float(result.remaining_hp) / float(
+								maxi(1, _initial_team_hp)
+						)
+						rows.append(
+								{
+									"deck": definition.id,
+									"party": heroes.size(),
+									"heroes": heroes.duplicate(),
+									"variant": variant,
+									"elite": elite.enemy_name,
+									"seed": seed_value,
+									"outcome": result.outcome,
+									"loss": loss,
+									"turns": result.hero_input_turns,
+								}
+						)
+		print(
+				"Elite party deck completed: %s (%d battles, %ds)" % [
+					definition.id,
+					rows.size(),
+					(Time.get_ticks_msec() - started) / 1000,
+				]
+		)
+	var report := {
+		"schema": 1,
+		"act": act,
+		"only": only,
+		"seeds": SEEDS,
+		"party_scale": Counters.PARTY_SCALE,
+		"policy": "first affordable hand-order; base cards; owner starter10+6 rewards, partners starter10; 100 percent entry HP",
+		"summary": _party_groups(rows),
+		"by_elite_solo": _elite_groups(
+				rows.filter(func(r: Dictionary) -> bool: return r.party == 1)
+		),
+		"runs": rows,
+	}
 	var path := "user://elite_party_balance.json"
 	var file := FileAccess.open(path, FileAccess.WRITE)
 	file.store_string(JSON.stringify(report, "\t"))
@@ -66,6 +104,7 @@ func _run() -> void:
 	print(JSON.stringify(report.summary))
 	quit(0)
 
+
 func _stats(group: Array) -> Dictionary:
 	var losses: Array = group.map(func(r: Dictionary) -> float: return r.loss)
 	losses.sort()
@@ -73,7 +112,15 @@ func _stats(group: Array) -> Dictionary:
 	var mean := 0.0
 	for value in losses:
 		mean += value
-	return {"battles": group.size(), "win_rate": float(wins) / group.size(), "mean_loss": mean / losses.size(), "median_loss": losses[losses.size() / 2], "p90_loss": losses[int(losses.size() * 0.9)], "capped": group.filter(func(r: Dictionary) -> bool: return r.outcome == "capped").size()}
+	return {
+		"battles": group.size(),
+		"win_rate": float(wins) / group.size(),
+		"mean_loss": mean / losses.size(),
+		"median_loss": losses[losses.size() / 2],
+		"p90_loss": losses[int(losses.size() * 0.9)],
+		"capped": group.filter(func(r: Dictionary) -> bool: return r.outcome == "capped").size(),
+	}
+
 
 func _party_groups(rows: Array) -> Dictionary:
 	var groups := {}
@@ -86,6 +133,7 @@ func _party_groups(rows: Array) -> Dictionary:
 	for key in groups:
 		result[key] = _stats(groups[key])
 	return result
+
 
 func _elite_groups(rows: Array) -> Dictionary:
 	var groups := {}

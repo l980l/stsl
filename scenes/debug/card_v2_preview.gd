@@ -6,12 +6,54 @@ extends Node2D
 const CardV2Scene = preload("res://scenes/card/card_scene_v2.tscn")
 
 const SAMPLES := [
-	{"name": "Charge of Glory",    "cost": 2, "card_type": 0, "rarity": "common",    "desc": "Strike one foe for 100 damage. If they fall, draw a card.",  "hero": "napoleon"},
-	{"name": "Royal Venom",        "cost": 1, "card_type": 1, "rarity": "uncommon",  "desc": "Apply 4 poison to all enemies. Charm the weakest.",        "hero": "cleopatra"},
-	{"name": "Turtle Ship Volley", "cost": 3, "card_type": 0, "rarity": "rare",      "desc": "Deal 60 damage per token. Tokens regroup after strike.",   "hero": "yi_sun_sin"},
-	{"name": "Maid's Resolve",     "cost": 2, "card_type": 2, "rarity": "legendary", "desc": "Power: at turn start, lowest HP ally gains 6 block.",     "hero": "joan_of_arc"},
-	{"name": "Khan's Decree",      "cost": 0, "card_type": 1, "rarity": "divine",    "desc": "All cards cost 0 this turn. Exhaust.",                     "hero": "genghis_khan"},
-	{"name": "Twin Cutter",        "cost": 2, "card_type": 0, "rarity": "rare",      "desc": "Two strikes of 80 damage each. If hand is empty, draw 2.", "hero": "musashi"},
+	{
+		"name": "Charge of Glory",
+		"cost": 2,
+		"card_type": 0,
+		"rarity": "common",
+		"desc": "Strike one foe for 100 damage. If they fall, draw a card.",
+		"hero": "napoleon",
+	},
+	{
+		"name": "Royal Venom",
+		"cost": 1,
+		"card_type": 1,
+		"rarity": "uncommon",
+		"desc": "Apply 4 poison to all enemies. Charm the weakest.",
+		"hero": "cleopatra",
+	},
+	{
+		"name": "Turtle Ship Volley",
+		"cost": 3,
+		"card_type": 0,
+		"rarity": "rare",
+		"desc": "Deal 60 damage per token. Tokens regroup after strike.",
+		"hero": "yi_sun_sin",
+	},
+	{
+		"name": "Maid's Resolve",
+		"cost": 2,
+		"card_type": 2,
+		"rarity": "legendary",
+		"desc": "Power: at turn start, lowest HP ally gains 6 block.",
+		"hero": "joan_of_arc",
+	},
+	{
+		"name": "Khan's Decree",
+		"cost": 0,
+		"card_type": 1,
+		"rarity": "divine",
+		"desc": "All cards cost 0 this turn. Exhaust.",
+		"hero": "genghis_khan",
+	},
+	{
+		"name": "Twin Cutter",
+		"cost": 2,
+		"card_type": 0,
+		"rarity": "rare",
+		"desc": "Two strikes of 80 damage each. If hand is empty, draw 2.",
+		"hero": "musashi",
+	},
 ]
 
 const COLS := 3
@@ -19,6 +61,7 @@ const COL_GAP := 60
 const ROW_GAP := 80
 const PAD_X := 200
 const PAD_Y := 120
+
 
 func _ready() -> void:
 	# 배경 — 어둡게 (Sacred 톤)

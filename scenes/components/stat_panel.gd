@@ -4,19 +4,30 @@ extends RefCounted
 
 const ROW_H := 52
 
+
 static func height(rows: int) -> int:
 	return 72 + rows * ROW_H
 
+
 static func add(parent: Node, pos: Vector2, width: int, header: String, stats: Array) -> void:
-	var P := SacredPalette
 	var panel := Control.new()
 	panel.position = pos
 	panel.size = Vector2(width, height(stats.size()))
 	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	parent.add_child(panel)
 
-	_rect(panel, Color(P.INK_1000.r, P.INK_1000.g, P.INK_1000.b, 0.7), Vector2.ZERO, panel.size)
-	_rect(panel, P.BRASS_500, Vector2.ZERO, Vector2(width, 2))
+	_rect(
+			panel,
+			Color(
+					SacredPalette.INK_1000.r,
+					SacredPalette.INK_1000.g,
+					SacredPalette.INK_1000.b,
+					0.7
+			),
+			Vector2.ZERO,
+			panel.size
+	)
+	_rect(panel, SacredPalette.BRASS_500, Vector2.ZERO, Vector2(width, 2))
 
 	var title := Label.new()
 	title.theme_type_variation = "EyebrowLabel"
@@ -28,14 +39,39 @@ static func add(parent: Node, pos: Vector2, width: int, header: String, stats: A
 	panel.add_child(title)
 	LabelUtils.fit_text(title, SacredTheme.FS_SMALL, SacredTheme.FS_SMALL)
 
-	_rect(panel, Color(P.BRASS_700.r, P.BRASS_700.g, P.BRASS_700.b, 0.5), Vector2(20, 46), Vector2(width - 40, 1))
+	_rect(
+			panel,
+			Color(
+					SacredPalette.BRASS_700.r,
+					SacredPalette.BRASS_700.g,
+					SacredPalette.BRASS_700.b,
+					0.5
+			),
+			Vector2(20, 46),
+			Vector2(width - 40, 1)
+	)
 
 	for i in range(stats.size()):
 		var y := 60 + i * ROW_H
-		_label(panel, "SubLabel", stats[i][0], HORIZONTAL_ALIGNMENT_LEFT, Vector2(30, y), Vector2(280, 36))
-		var value := _label(panel, "AccentLabel", stats[i][1], HORIZONTAL_ALIGNMENT_RIGHT, Vector2(320, y), Vector2(width - 350, 36))
+		_label(
+				panel,
+				"SubLabel",
+				stats[i][0],
+				HORIZONTAL_ALIGNMENT_LEFT,
+				Vector2(30, y),
+				Vector2(280, 36)
+		)
+		var value := _label(
+				panel,
+				"AccentLabel",
+				stats[i][1],
+				HORIZONTAL_ALIGNMENT_RIGHT,
+				Vector2(320, y),
+				Vector2(width - 350, 36)
+		)
 		LabelUtils.fit_text(value, 16, SacredTheme.FS_SMALL, value.size.x)  # 길면 두 줄로 접는다
-	SacredTheme.add_corner_brackets(panel, P.BRASS_500, 14, 8)
+	SacredTheme.add_corner_brackets(panel, SacredPalette.BRASS_500, 14, 8)
+
 
 static func _rect(parent: Control, color: Color, pos: Vector2, size: Vector2) -> void:
 	var rect := ColorRect.new()
@@ -45,7 +81,10 @@ static func _rect(parent: Control, color: Color, pos: Vector2, size: Vector2) ->
 	rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	parent.add_child(rect)
 
-static func _label(parent: Control, variation: String, text: String, align: int, pos: Vector2, size: Vector2) -> Label:
+
+static func _label(
+		parent: Control, variation: String, text: String, align: int, pos: Vector2, size: Vector2
+) -> Label:
 	var lbl := Label.new()
 	lbl.theme_type_variation = variation
 	lbl.text = text

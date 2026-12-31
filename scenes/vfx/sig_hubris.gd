@@ -8,11 +8,42 @@ extends Node2D
 
 var _particle_scale_override: float = -1.0
 
+const COL_HOT := Color(1.0, 1.0, 1.0)
+const COL_GOLD := Color(0.956, 0.862, 0.627)  # #f4dca0
+const COL_GOLD_DEEP := Color(0.721, 0.564, 0.164)  # #b8902a
+const COL_CYAN := Color(0.603, 0.862, 1.0)  # #9adcff
+const COL_RAGE := Color(0.698, 0.164, 0.188)  # #b22a30
+const COL_RAGE_DEEP := Color(0.290, 0.050, 0.062)  # #4a0c10
+
+const IMPACT_DELAY := 0.1  # 번개 strike 즉시
+const RAGE_DELAY := 0.28  # 분노 ring 발동
+const HOLD_TIME := 0.55
+const FADE_TIME := 0.5
+const HALO_R := 56.0  # 머리 위 halo
+const HEAD_OFFSET := -140.0  # 적 몸체 중심 → 머리 위
+const RAGE_R := 70.0
+const RAGE_SQUASH := 0.32
+const PSPEED := 60.0
+
+signal screen_effect
+
+var _target := Vector2.ZERO
+var _ground_pos := Vector2.ZERO
+var _has_ground: bool = false
+
+var _age := -1.0
+var _impact_emitted := false
+var _particles: Array = []
+var _ground_layer: Node2D
+var _glow_layer: Node2D
+
+
 func _pcount(n: int) -> int:
 	if _particle_scale_override > 0.0:
 		return maxi(1, int(round(n * _particle_scale_override)))
 	var gs := get_node_or_null("/root/GameSettings")
 	return n if gs == null else maxi(1, int(round(n * gs.particle_count_scale())))
+
 
 func _scale() -> float:
 	if _particle_scale_override > 0.0:
@@ -21,29 +52,6 @@ func _scale() -> float:
 	return 1.0 if gs == null else gs.particle_count_scale()
 
 
-const COL_HOT       := Color(1.0, 1.0, 1.0)
-const COL_GOLD      := Color(0.956, 0.862, 0.627)   # #f4dca0
-const COL_GOLD_DEEP := Color(0.721, 0.564, 0.164)   # #b8902a
-const COL_CYAN      := Color(0.603, 0.862, 1.0)     # #9adcff
-const COL_RAGE      := Color(0.698, 0.164, 0.188)   # #b22a30
-const COL_RAGE_DEEP := Color(0.290, 0.050, 0.062)   # #4a0c10
-
-const IMPACT_DELAY := 0.1           # 번개 strike 즉시
-const RAGE_DELAY   := 0.28          # 분노 ring 발동
-const HOLD_TIME    := 0.55
-const FADE_TIME    := 0.5
-const HALO_R       := 56.0          # 머리 위 halo
-const HEAD_OFFSET  := -140.0        # 적 몸체 중심 → 머리 위
-const RAGE_R       := 70.0
-const RAGE_SQUASH  := 0.32
-const PSPEED       := 60.0
-
-signal screen_effect
-
-var _target := Vector2.ZERO
-var _ground_pos := Vector2.ZERO
-var _has_ground: bool = false
-
 func set_ground_anchor(pos: Vector2) -> void:
 	_ground_pos = pos
 	_has_ground = true
@@ -51,14 +59,10 @@ func set_ground_anchor(pos: Vector2) -> void:
 		_ground_layer.z_as_relative = false
 		_ground_layer.z_index = int(pos.y) - 1
 
+
 func _foot_pos() -> Vector2:
 	return _ground_pos if _has_ground else _target + Vector2(0.0, 60.0)
 
-var _age := -1.0
-var _impact_emitted := false
-var _particles: Array = []
-var _ground_layer: Node2D
-var _glow_layer: Node2D
 
 func _ready() -> void:
 	set_process(false)
@@ -71,6 +75,7 @@ func _ready() -> void:
 	add_child(_glow_layer)
 	_glow_layer.set_meta("pass", "glow")
 
+
 func play(_caster_pos: Vector2, target_pos: Vector2) -> void:
 	_target = target_pos
 	_age = 0.0
@@ -78,6 +83,7 @@ func play(_caster_pos: Vector2, target_pos: Vector2) -> void:
 	await get_tree().create_timer(RAGE_DELAY + HOLD_TIME + FADE_TIME + 0.1).timeout
 	if is_inside_tree():
 		queue_free()
+
 
 func _spawn_strike_sparks() -> void:
 	var head: Vector2 = _target + Vector2(0.0, HEAD_OFFSET)
@@ -94,6 +100,7 @@ func _spawn_strike_sparks() -> void:
 			"tint": "gold" if randf() < 0.7 else "cyan",
 			"grav": 0.02,
 		})
+
 
 func _process(delta: float) -> void:
 	_age += delta
@@ -116,12 +123,14 @@ func _process(delta: float) -> void:
 	_ground_layer.queue_redraw()
 	_glow_layer.queue_redraw()
 
+
 func _global_alpha() -> float:
 	var end_phase: float = RAGE_DELAY + HOLD_TIME
 	if _age < end_phase:
 		return clampf(_age / 0.1, 0.0, 1.0)
 	var t: float = (_age - end_phase) / FADE_TIME
 	return clampf(1.0 - t, 0.0, 1.0)
+
 
 # ── ground (캐릭터 뒤) — 분노 ring + 발치 dust ──
 func _draw_ground_pass(canvas: CanvasItem) -> void:
@@ -154,6 +163,7 @@ func _draw_ground_pass(canvas: CanvasItem) -> void:
 				pts2.append(foot + Vector2(cos(a) * r * 0.82, sin(a) * r * 0.82 * RAGE_SQUASH))
 			canvas.draw_polyline(pts2, Color(COL_RAGE_DEEP, alpha * 0.6), 1.5, true)
 
+
 # ── glow (캐릭터 앞) — 머리 위 halo + 3 zigzag bolts + sparks ──
 func _draw_glow_pass(canvas: CanvasItem) -> void:
 	var ga: float = _global_alpha()
@@ -172,10 +182,14 @@ func _draw_glow_pass(canvas: CanvasItem) -> void:
 		canvas.draw_circle(p["pos"], pr * 1.8, Color(col.r, col.g, col.b, col.a * 0.5))
 		canvas.draw_circle(p["pos"], pr, col)
 
+
 func _spark_color(tint: String, a: float) -> Color:
 	match tint:
-		"cyan": return Color(COL_CYAN.r, COL_CYAN.g, COL_CYAN.b, a)
-		_:       return Color(COL_GOLD.r, COL_GOLD.g, COL_GOLD.b, a)
+		"cyan":
+			return Color(COL_CYAN.r, COL_CYAN.g, COL_CYAN.b, a)
+		_:
+			return Color(COL_GOLD.r, COL_GOLD.g, COL_GOLD.b, a)
+
 
 # 머리 위 황금 halo — 납작 ring (페이드 인/플리커/페이드 아웃)
 func _draw_halo(canvas: CanvasItem, ga: float) -> void:
@@ -204,6 +218,7 @@ func _draw_halo(canvas: CanvasItem, ga: float) -> void:
 		pts.append(head + Vector2(cos(a) * r * 0.95, sin(a) * r * 0.18))
 	canvas.draw_polyline(pts, Color(COL_HOT, alpha * 0.6), 1.0, true)
 
+
 # 3겹 zigzag 번개 cluster — 머리 위에서 적 위로
 func _draw_bolts(canvas: CanvasItem, ga: float) -> void:
 	var post: float = _age - IMPACT_DELAY
@@ -216,9 +231,9 @@ func _draw_bolts(canvas: CanvasItem, ga: float) -> void:
 	var head: Vector2 = _target + Vector2(0.0, HEAD_OFFSET)
 	# 3 bolt — 약간 오프셋 + 두께 차
 	var bolt_data := [
-		{"ox": 0.0,   "col": COL_GOLD, "w": 3.0},
-		{"ox": 12.0,  "col": COL_CYAN, "w": 2.2},
-		{"ox": -10.0, "col": COL_HOT,  "w": 1.6},
+		{"ox": 0.0, "col": COL_GOLD, "w": 3.0},
+		{"ox": 12.0, "col": COL_CYAN, "w": 2.2},
+		{"ox": -10.0, "col": COL_HOT, "w": 1.6},
 	]
 	for entry in bolt_data:
 		var ox: float = entry["ox"]
@@ -233,6 +248,7 @@ func _draw_bolts(canvas: CanvasItem, ga: float) -> void:
 		pts.append(p2)
 		pts.append(p3)
 		canvas.draw_polyline(pts, Color(entry["col"], alpha), entry["w"], true)
+
 
 # ── 블렌드 분리 레이어 ──
 class _DrawLayer:

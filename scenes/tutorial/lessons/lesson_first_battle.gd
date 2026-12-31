@@ -8,11 +8,14 @@ const HERO := "napoleon"
 const STRIKE := "card.napoleon.strike.name"
 const DEFEND := "card.napoleon.defend.name"
 
+
 static func mythology() -> String:
 	return "greek"
 
+
 static func decks() -> Dictionary:
 	return {HERO: Lessons.cards(HERO, ["strike", "strike", "strike", "defend", "defend"])}
+
 
 static func hands() -> Dictionary:
 	return {HERO: [
@@ -21,9 +24,15 @@ static func hands() -> Dictionary:
 		[STRIKE, STRIKE, DEFEND, DEFEND],
 	]}
 
+
 # 체력 70 = 1차례 스트라이크 2장(20) + 2차례 3장(30) + 3차례 2장(20)
 static func enemy() -> EnemyResource:
-	return Lessons.make_enemy("enemy.greek.satyr", 70, [Lessons.attack(12), Lessons.gather_strength(6), Lessons.attack(12)])
+	return Lessons.make_enemy(
+			"enemy.greek.satyr",
+			70,
+			[Lessons.attack(12), Lessons.gather_strength(6), Lessons.attack(12)]
+	)
+
 
 static func steps() -> Array:
 	return [
@@ -34,7 +43,11 @@ static func steps() -> Array:
 		{"say": "tutorial.first_battle.energy", "do": "read", "look": ["energy", "hand"],
 			"values": func(c) -> Dictionary: return {"max": c.max_energy()}},
 		{"say": "tutorial.first_battle.guard", "do": "play", "cards": [DEFEND],
-			"values": func(c) -> Dictionary: return {"card": c.card_title(DEFEND), "block": c.card_value(DEFEND), "dmg": c.intent_damage()}},
+			"values": func(c) -> Dictionary: return {
+				"card": c.card_title(DEFEND),
+				"block": c.card_value(DEFEND),
+				"dmg": c.intent_damage(),
+			}},
 		{"say": "tutorial.first_battle.strike", "do": "play", "cards": [STRIKE], "times": 2,
 			"values": func(c) -> Dictionary: return {"card": c.card_title(STRIKE)}},
 		{"say": "tutorial.first_battle.end_turn", "do": "end_turn"},
@@ -44,13 +57,24 @@ static func steps() -> Array:
 		{"say": func(c) -> String:
 			if DEFEND in c.last_turn:
 				return "tutorial.first_battle.no_attack_waste"
-			return "tutorial.first_battle.no_attack_good" if c.last_turn_damage > 0 else "tutorial.first_battle.no_attack_idle",
+			return (
+					"tutorial.first_battle.no_attack_good"
+					if c.last_turn_damage > 0
+					else "tutorial.first_battle.no_attack_idle"
+			),
 			"do": "read", "look": ["enemy.hp", "enemy.intent"],
-			"values": func(c) -> Dictionary: return {"card": c.card_title(DEFEND), "dealt": c.last_turn_damage}},
+			"values": func(c) -> Dictionary: return {
+				"card": c.card_title(DEFEND),
+				"dealt": c.last_turn_damage,
+			}},
 		{"say": func(c) -> String:
 			if c.intent_damage() == 0:
 				return "tutorial.first_battle.decide_calm"
-			return "tutorial.first_battle.decide" if c.can_finish() else "tutorial.first_battle.decide_block",
+			return (
+					"tutorial.first_battle.decide"
+					if c.can_finish()
+					else "tutorial.first_battle.decide_block"
+			),
 			"do": "win", "look": ["enemy.hp", "enemy.intent"],
 			"values": func(c) -> Dictionary: return {"hp": c.enemy_hp(), "dmg": c.intent_damage()}},
 	]

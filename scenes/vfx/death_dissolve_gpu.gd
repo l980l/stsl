@@ -12,17 +12,21 @@ var _gpu_ash: GPUParticles2D
 var _gpu_soul: GPUParticles2D
 var _emit_made: bool = false
 
+
 func _process(delta: float) -> void:
 	super._process(delta)
 	# death_dissolve 는 _global_alpha 없음 — modulate 1.0 유지 (입자 자체 fade)
+
 
 func _spawn_ash() -> void:
 	if not _emit_made:
 		_make_emitters()
 
+
 func _spawn_soul() -> void:
 	if not _emit_made:
 		_make_emitters()
+
 
 func _make_emitters() -> void:
 	_emit_made = true

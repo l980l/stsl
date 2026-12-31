@@ -28,11 +28,10 @@ var _mono_font: Font = SacredTheme.font_for_file("SpaceMono-Regular.ttf")
 var _opening_lesson: bool = false
 var lesson_buttons: Dictionary = {}  # 레슨 id → Button
 
-func _ready() -> void:
-	var P := SacredPalette
 
+func _ready() -> void:
 	var bg := ColorRect.new()
-	bg.color = P.INK_900
+	bg.color = SacredPalette.INK_900
 	bg.size = Vector2(1920, 1080)
 	add_child(bg)
 	var crosshatch := SacredTheme.make_crosshatch_overlay()
@@ -44,17 +43,38 @@ func _ready() -> void:
 	root.size = Vector2(1920, 1080)
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(root)
-	SacredTheme.add_corner_brackets(root, P.LINE_2, 20, 42, 1)
+	SacredTheme.add_corner_brackets(root, SacredPalette.LINE_2, 20, 42, 1)
 	_stamp(root, "TUTORIAL · INDEX", Vector2(96, 40), HORIZONTAL_ALIGNMENT_LEFT, true)
 	_stamp(root, "III LESSONS", Vector2(1224, 40), HORIZONTAL_ALIGNMENT_RIGHT, false)
 	_stamp(root, "THE SCHOOLING · I", Vector2(1224, 1012), HORIZONTAL_ALIGNMENT_RIGHT, false)
 
-	_label(root, tr("tutorial.select.eyebrow"), 16, P.FG_3, Rect2(MARGIN, 108, 900, 24), "EyebrowLabel")
-	_label(root, tr("tutorial.select.heading"), 60, P.BONE_100, Rect2(MARGIN, 144, 1100, 84), "TitleLabel")
-	var tag := _label(root, tr("tutorial.select.tagline"), 22, P.FG_3, Rect2(1920 - MARGIN - 760, 184, 760, 32), "TitleLabel")
+	_label(
+			root,
+			tr("tutorial.select.eyebrow"),
+			16,
+			SacredPalette.FG_3,
+			Rect2(MARGIN, 108, 900, 24),
+			"EyebrowLabel"
+	)
+	_label(
+			root,
+			tr("tutorial.select.heading"),
+			60,
+			SacredPalette.BONE_100,
+			Rect2(MARGIN, 144, 1100, 84),
+			"TitleLabel"
+	)
+	var tag := _label(
+			root,
+			tr("tutorial.select.tagline"),
+			22,
+			SacredPalette.FG_3,
+			Rect2(1920 - MARGIN - 760, 184, 760, 32),
+			"TitleLabel"
+	)
 	tag.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	var rule := ColorRect.new()
-	rule.color = P.LINE_2
+	rule.color = SacredPalette.LINE_2
 	rule.position = Vector2(MARGIN, 252)
 	rule.size = Vector2(1920 - MARGIN * 2.0, 2)
 	root.add_child(rule)
@@ -74,6 +94,7 @@ func _ready() -> void:
 	add_child(btn_back)
 	SacredTheme.attach_icon_hover_anim(btn_back)
 
+
 # 아직 끝내지 않은 첫 레슨. 다 끝냈으면 "".
 func _next_lesson() -> String:
 	for id in Lessons.ORDER:
@@ -81,16 +102,18 @@ func _next_lesson() -> String:
 			return id
 	return ""
 
+
 func _add_lesson(root: Control, i: int, is_next: bool) -> void:
-	var P := SacredPalette
 	var id: String = Lessons.ORDER[i]
 	var btn := Button.new()
 	btn.position = Vector2(MARGIN + i * (PANEL.x + GAP), TOP)
 	btn.size = PANEL
 	btn.pivot_offset = PANEL * 0.5
 	btn.focus_mode = Control.FOCUS_NONE
-	var rest := _box(P.INK_800, P.BRASS_500 if is_next else P.LINE_2)
-	var hover := _box(P.INK_700, P.BRASS_300)
+	var rest := _box(
+			SacredPalette.INK_800, SacredPalette.BRASS_500 if is_next else SacredPalette.LINE_2
+	)
+	var hover := _box(SacredPalette.INK_700, SacredPalette.BRASS_300)
 	btn.add_theme_stylebox_override("normal", rest)
 	for state in ["hover", "pressed"]:
 		btn.add_theme_stylebox_override(state, hover)
@@ -100,26 +123,49 @@ func _add_lesson(root: Control, i: int, is_next: bool) -> void:
 
 	var text_w := PANEL.x - TEXT_X * 2.0
 	var y := PICTURE_H + 26.0
-	var num := _label(btn, "%02d" % (i + 1), 16, P.BRASS_400, Rect2(TEXT_X, y, 120, 24))
+	var num := _label(btn, "%02d" % (i + 1), 16, SacredPalette.BRASS_400, Rect2(TEXT_X, y, 120, 24))
 	num.add_theme_font_override("font", _mono_font)
-	var title := _label(btn, tr("tutorial.%s.name" % id), 38, P.BONE_100, Rect2(TEXT_X, y + 28.0, text_w, 52), "TitleLabel")
+	var title := _label(
+			btn,
+			tr("tutorial.%s.name" % id),
+			38,
+			SacredPalette.BONE_100,
+			Rect2(TEXT_X, y + 28.0, text_w, 52),
+			"TitleLabel"
+	)
 	LabelUtils.fit_text(title, 38, 24, text_w)
-	var desc := _label(btn, "", 20, P.FG_2, Rect2(TEXT_X, y + 90.0, text_w, 96))
+	var desc := _label(btn, "", 20, SacredPalette.FG_2, Rect2(TEXT_X, y + 90.0, text_w, 96))
 	desc.vertical_alignment = VERTICAL_ALIGNMENT_TOP
 	desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	desc.text = LabelUtils.keep_words(tr("tutorial.%s.desc" % id), desc.get_theme_font("font"), desc.get_theme_font_size("font_size"), text_w)
+	desc.text = LabelUtils.keep_words(
+			tr("tutorial.%s.desc" % id),
+			desc.get_theme_font("font"),
+			desc.get_theme_font_size("font_size"),
+			text_w
+	)
 
 	if ProgressManager.is_tutorial_completed(id):
-		_note(btn, y, tr("tutorial.select.done"), P.FG_3, IconUtils.get_ui_icon("check"))
+		_note(
+				btn,
+				y,
+				tr("tutorial.select.done"),
+				SacredPalette.FG_3,
+				IconUtils.get_ui_icon("check")
+		)
 	elif is_next:
-		_note(btn, y, tr("tutorial.select.start"), P.BRASS_300, null)
+		_note(btn, y, tr("tutorial.select.start"), SacredPalette.BRASS_300, null)
 
-	btn.mouse_entered.connect(func() -> void: title.add_theme_color_override("font_color", P.BRASS_300))
-	btn.mouse_exited.connect(func() -> void: title.add_theme_color_override("font_color", P.BONE_100))
+	btn.mouse_entered.connect(
+			func() -> void: title.add_theme_color_override("font_color", SacredPalette.BRASS_300)
+	)
+	btn.mouse_exited.connect(
+			func() -> void: title.add_theme_color_override("font_color", SacredPalette.BONE_100)
+	)
 	btn.pressed.connect(func() -> void:
 		if not _opening_lesson:
 			_opening_lesson = true
 			GameManager.start_tutorial(id))
+
 
 # 번호 줄 오른쪽 끝의 한마디
 func _note(btn: Button, y: float, text: String, color: Color, icon: Texture2D) -> void:
@@ -133,10 +179,13 @@ func _note(btn: Button, y: float, text: String, color: Color, icon: Texture2D) -
 	mark.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	mark.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	mark.size = Vector2(24, 24)
-	var text_w := lbl.get_theme_font("font").get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, lbl.get_theme_font_size("font_size")).x
+	var text_w := lbl.get_theme_font("font").get_string_size(
+			text, HORIZONTAL_ALIGNMENT_LEFT, -1, lbl.get_theme_font_size("font_size")
+	).x
 	mark.position = Vector2(PANEL.x - TEXT_X - text_w - 36.0, y).round()
 	mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	btn.add_child(mark)
+
 
 # 레슨의 전투 배경 한 조각에 영웅과 적을 세운다. 한 번만 그린다.
 func _picture(id: String) -> Control:
@@ -162,6 +211,7 @@ func _picture(id: String) -> Control:
 	_stand(view, CAST[id][1], Vector2(box.size.x - 130.0, floor_y))
 	return box
 
+
 func _stand(view: SubViewport, id: String, foot: Vector2) -> void:
 	var body := Sprite2D.new()
 	body.texture = PixelSprite.still(id)
@@ -176,6 +226,7 @@ func _stand(view: SubViewport, id: String, foot: Vector2) -> void:
 	view.add_child(shade)
 	view.add_child(body)
 
+
 func _box(fill: Color, line: Color) -> StyleBoxFlat:
 	var box := StyleBoxFlat.new()
 	box.bg_color = fill
@@ -183,7 +234,10 @@ func _box(fill: Color, line: Color) -> StyleBoxFlat:
 	box.set_border_width_all(2)
 	return box
 
-func _label(parent: Control, text: String, px: int, color: Color, rect: Rect2, variation: String = "") -> Label:
+
+func _label(
+		parent: Control, text: String, px: int, color: Color, rect: Rect2, variation: String = ""
+) -> Label:
 	var lbl := Label.new()
 	lbl.theme_type_variation = variation
 	lbl.add_theme_font_size_override("font_size", px)
@@ -196,22 +250,23 @@ func _label(parent: Control, text: String, px: int, color: Color, rect: Rect2, v
 	parent.add_child(lbl)
 	return lbl
 
+
 func _on_back() -> void:
 	SceneTransition.go("res://scenes/main_menu/main_menu_scene.tscn")
 
+
 # 프레임 chrome 스탬프 (모노 ASCII). dot=true 면 앞에 황동 점. (main_menu 패턴)
 func _stamp(parent: Control, text: String, pos: Vector2, halign: int, dot: bool) -> void:
-	var P := SacredPalette
 	if dot:
 		var d := ColorRect.new()
-		d.color = P.BRASS_400
+		d.color = SacredPalette.BRASS_400
 		d.position = Vector2(pos.x, pos.y + 7)
 		d.size = Vector2(4, 4)
 		parent.add_child(d)
 	var lbl := Label.new()
 	lbl.add_theme_font_override("font", _mono_font)
 	lbl.add_theme_font_size_override("font_size", SacredTheme.FS_SMALL)
-	lbl.add_theme_color_override("font_color", P.FG_4)
+	lbl.add_theme_color_override("font_color", SacredPalette.FG_4)
 	lbl.text = text
 	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	lbl.position = Vector2(pos.x + (12 if dot else 0), pos.y)

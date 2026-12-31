@@ -16,9 +16,11 @@ const EnemySmallNumbers = preload("res://resources/balance/enemy_small_numbers.g
 const HERO_IDS := ["napoleon", "cleopatra", "yi_sun_sin"]
 const MAX_ENEMY_TURNS := 8
 
+
 func _init() -> void:
 	AudioServer.set_bus_mute(0, true)
 	call_deferred("_run")
+
 
 func _run() -> void:
 	seed(90210)
@@ -50,7 +52,14 @@ func _run() -> void:
 			if bm._enemy_phase[0] > 0:
 				phase_reached += 1
 			else:
-				failed.append("%s: phase did not transition (hp=%d max=%d threshold=%s)" % [enemy.enemy_name, bm._enemy_hp[0], bm._enemies[0].max_hp, str(threshold)])
+				failed.append(
+						"%s: phase did not transition (hp=%d max=%d threshold=%s)" % [
+							enemy.enemy_name,
+							bm._enemy_hp[0],
+							bm._enemies[0].max_hp,
+							str(threshold),
+						]
+				)
 		if not enemy.card_count_trigger.is_empty():
 			counter_cases += 1
 			var probe := CardResource.new()
@@ -74,13 +83,32 @@ func _run() -> void:
 		else:
 			failed.append(str(enemy.enemy_name) + ": no enemy action executed")
 		_free_battle(bm)
-	var ok := failed.is_empty() and completed == catalog.size() and phase_reached == phase_cases and counter_fired == counter_cases and summon_seen > 0
-	print("Enemy live smoke: catalog=%d, acted=%d, phase=%d/%d, counter=%d/%d, summon_cases=%d, cap=%d" % [catalog.size(), completed, phase_reached, phase_cases, counter_fired, counter_cases, summon_seen, MAX_ENEMY_TURNS])
+	var ok := (
+			failed.is_empty()
+			and completed == catalog.size()
+			and phase_reached == phase_cases
+			and counter_fired == counter_cases
+			and summon_seen > 0
+	)
+	print(
+			"Enemy live smoke: catalog=%d, acted=%d, phase=%d/%d, counter=%d/%d, summon_cases=%d, cap=%d"
+					% [
+				catalog.size(),
+				completed,
+				phase_reached,
+				phase_cases,
+				counter_fired,
+				counter_cases,
+				summon_seen,
+				MAX_ENEMY_TURNS,
+			]
+	)
 	for item in failed:
 		push_error(item)
 	if summon_seen == 0:
 		push_error("No live SUMMON action observed within bounded catalog smoke")
 	quit(0 if ok else 1)
+
 
 func _make_battle(enemy: Resource) -> Object:
 	var bm := BattleManager.new()
@@ -95,6 +123,7 @@ func _make_battle(enemy: Resource) -> Object:
 			bm.deck_mgr.add_card_to_deck(card)
 	bm.setup_battle([enemy])
 	return bm
+
 
 func _free_battle(bm: Object) -> void:
 	bm.deck_mgr.free()

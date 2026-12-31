@@ -1,4 +1,4 @@
-﻿# tests/test_save.gd
+﻿  # tests/test_save.gd
 class_name TestSave
 extends RefCounted
 
@@ -15,6 +15,7 @@ var passed: int = 0
 var failed: int = 0
 var _to_free: Array = []
 
+
 func run_all() -> Dictionary:
 	test_game_manager_roundtrip()
 	test_team_manager_roundtrip()
@@ -30,6 +31,7 @@ func run_all() -> Dictionary:
 	_to_free.clear()
 	return {"passed": passed, "failed": failed}
 
+
 func _assert(cond: bool, msg: String) -> void:
 	if cond:
 		passed += 1
@@ -37,6 +39,7 @@ func _assert(cond: bool, msg: String) -> void:
 	else:
 		failed += 1
 		print("  FAIL: " + msg)
+
 
 func _make_node(id: int, floor: int, col: int) -> Resource:
 	var node := MapNodeRes.new()
@@ -47,6 +50,7 @@ func _make_node(id: int, floor: int, col: int) -> Resource:
 	node.connections = []
 	node.visited = false
 	return node
+
 
 # ──────────────────────────────────────────────
 
@@ -84,6 +88,7 @@ func test_game_manager_roundtrip() -> void:
 	_assert(nd["node_id"] == 5, "node_id 복원")
 	_assert(nd["visited"] == true, "visited 복원")
 
+
 func test_team_manager_roundtrip() -> void:
 	print("[TestSave] test_team_manager_roundtrip")
 	var tm := TeamManagerClass.new()
@@ -115,6 +120,7 @@ func test_team_manager_roundtrip() -> void:
 	_assert(tm2.get_current_hp("napoleon") == 50, "from_dict 현재 HP 복원")
 	_assert(tm2.get_hero("napoleon").max_hp == 70, "from_dict max_hp 복원")
 
+
 func test_deck_manager_roundtrip() -> void:
 	print("[TestSave] test_deck_manager_roundtrip")
 	var dm := DeckManagerClass.new()
@@ -141,6 +147,7 @@ func test_deck_manager_roundtrip() -> void:
 	dm2.from_dict(d)
 	_assert(dm2.draw_pile.size() == 5, "from_dict 덱 크기 복원")
 
+
 func test_has_save_false_when_no_file() -> void:
 	print("[TestSave] test_has_save_false_when_no_file")
 	# SaveManager는 Autoload라 직접 인스턴스화 불가
@@ -148,9 +155,10 @@ func test_has_save_false_when_no_file() -> void:
 	var path := "user://save_test_nonexistent_12345.json"
 	_assert(not FileAccess.file_exists(path), "존재하지 않는 파일 → false")
 
+
 func test_relic_serialization_roundtrip() -> void:
 	print("[TestSave] test_relic_serialization_roundtrip")
-	var RelicRes = load("res://resources/relic_resource.gd")
+	var RelicRes: GDScript = load("res://resources/relic_resource.gd")
 	var relic: Resource = RelicRes.new()
 	relic.relic_name = "버닝 블러드"
 	relic.trigger = RelicRes.TriggerType.PLAYER_TURN_END
@@ -169,6 +177,7 @@ func test_relic_serialization_roundtrip() -> void:
 	_assert(restored != null, "릴릭 역직렬화 매칭")
 	_assert(restored.value == 6, "릴릭 value 복원")
 
+
 func test_deck_from_dict_preserves_effects() -> void:
 	print("[TestSave] test_deck_from_dict_preserves_effects")
 	var dm := DeckManagerClass.new()
@@ -178,9 +187,15 @@ func test_deck_from_dict_preserves_effects() -> void:
 	card.owner_id = "napoleon"
 	card.cost = 1
 	card.play_animation = "attack"
-	var e1 := EffRes.new(); e1.effect_type = EffRes.EffectType.DAMAGE; e1.value = 3; e1.target = "SINGLE"
-	var e2 := EffRes.new(); e2.effect_type = EffRes.EffectType.APPLY_STATUS
-	e2.status_type = "poison"; e2.value = 2; e2.target = "SINGLE"
+	var e1 := EffRes.new()
+	e1.effect_type = EffRes.EffectType.DAMAGE
+	e1.value = 3
+	e1.target = "SINGLE"
+	var e2 := EffRes.new()
+	e2.effect_type = EffRes.EffectType.APPLY_STATUS
+	e2.status_type = "poison"
+	e2.value = 2
+	e2.target = "SINGLE"
 	card.effects = [e1, e2]
 	dm.add_card_to_deck(card)
 
@@ -195,6 +210,7 @@ func test_deck_from_dict_preserves_effects() -> void:
 	_assert(restored_card.effects.size() == 2, "이펙트 2개 복원")
 	_assert(restored_card.effects[1].status_type == "poison", "status_type 복원")
 
+
 func test_upgraded_flag_preserved_in_save() -> void:
 	print("[TestSave] test_upgraded_flag_preserved_in_save")
 	var dm := DeckManagerClass.new()
@@ -204,7 +220,10 @@ func test_upgraded_flag_preserved_in_save() -> void:
 	card.owner_id = "napoleon"
 	card.cost = 1
 	card.upgrade_level = 1
-	var eff := EffRes.new(); eff.effect_type = EffRes.EffectType.DAMAGE; eff.value = 9; eff.target = "SINGLE"
+	var eff := EffRes.new()
+	eff.effect_type = EffRes.EffectType.DAMAGE
+	eff.value = 9
+	eff.target = "SINGLE"
 	card.effects = [eff]
 	dm.add_card_to_deck(card)
 
@@ -217,6 +236,7 @@ func test_upgraded_flag_preserved_in_save() -> void:
 	_assert(restored.upgrade_level == 1, "강화된 카드 upgrade_level=1 저장/복원")
 	_assert(restored.effects[0].value == 9, "강화 수치 복원")
 
+
 # 성스러운 두루마리는 build_pool에 없는 이벤트 전용 렐릭 —
 # save_manager가 relic_name만 저장하므로 _deserialize_relics가 팩토리로 복원해야 한다.
 func test_sacred_scroll_survives_save_load() -> void:
@@ -225,7 +245,7 @@ func test_sacred_scroll_survives_save_load() -> void:
 	_to_free.append(sm)
 	var gm := GameManagerClass.new()
 	_to_free.append(gm)
-	var RelicData = load("res://resources/relics/relics.gd")
+	var RelicData: GDScript = load("res://resources/relics/relics.gd")
 	gm.relics.append(RelicData._make_sacred_scroll(2))
 	gm.relics.append(RelicData._make_sacred_scroll(3))
 
@@ -237,9 +257,12 @@ func test_sacred_scroll_survives_save_load() -> void:
 	_assert(gm2.relics.size() == 2, "두루마리 2개 세이브/로드 보존 (실제: %d)" % gm2.relics.size())
 	if gm2.relics.size() != 2:
 		return
-	var RelicRes = load("res://resources/relic_resource.gd")
+	var RelicRes: GDScript = load("res://resources/relic_resource.gd")
 	_assert(gm2.relics[0].condition_value == 2, "2번째 두루마리 condition_value=2 보존")
 	_assert(gm2.relics[1].condition_value == 3, "3번째 두루마리 condition_value=3 보존")
-	_assert(gm2.relics[0].trigger == RelicRes.TriggerType.PLAYER_TURN_START, "trigger=PLAYER_TURN_START 보존")
+	_assert(
+			gm2.relics[0].trigger == RelicRes.TriggerType.PLAYER_TURN_START,
+			"trigger=PLAYER_TURN_START 보존"
+	)
 	_assert(gm2.relics[0].effect_type == RelicRes.EffectType.DRAW, "effect_type=DRAW 보존")
 	_assert(gm2.relics[0].value == 2, "value=2 보존")

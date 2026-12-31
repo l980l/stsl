@@ -4,15 +4,18 @@ extends RefCounted
 const ID := "devour"
 const ALERT := Color(1, 0.75, 0.3)
 
+
 static func _state(bm: Object, me: int) -> Dictionary:
 	var s: Dictionary = bm.mech_state(me, ID)
 	s.merge({"eaten": 0, "hungry": false, "cards": []})
 	return s
 
+
 static func enemy_turn_end(bm: Object, me: int, ev: Dictionary) -> void:
 	if ev.acted:  # 기절·매혹으로 쉰 차례에는 굶주리지 않는다
 		_state(bm, me).hungry = true
 		bm.mech_notify("enemy_%d" % me)
+
 
 static func hero_turn_start(bm: Object, me: int, ev: Dictionary) -> void:
 	var s := _state(bm, me)
@@ -44,6 +47,7 @@ static func hero_turn_start(bm: Object, me: int, ev: Dictionary) -> void:
 		bm.mech_toast.emit(me, "mech.devour.toast_leave", [], "intent:special")
 		bm.mech_remove_enemy(me, "leave")  # 먹은 카드는 _enemy_stolen_cards 에 남아 전투가 끝나면 돌아온다
 
+
 # 값이 같으면 손패 앞쪽 카드.
 static func _pick(hand: Array, how: String) -> Resource:
 	if how == "random":
@@ -54,6 +58,7 @@ static func _pick(hand: Array, how: String) -> Resource:
 			best = card
 	return best
 
+
 static func enemy_death(bm: Object, me: int, ev: Dictionary) -> void:
 	if ev.dead != me or bm.deck_mgr == null:
 		return
@@ -61,7 +66,11 @@ static func enemy_death(bm: Object, me: int, ev: Dictionary) -> void:
 	var returned := 0
 	for card: Resource in s.cards:
 		# 주인이 쓰러졌으면 그대로 둔다 — 전투가 끝날 때 뽑을 더미로 돌아온다.
-		if card not in bm._enemy_stolen_cards or not bm.team_mgr.is_alive(card.owner_id) or not bm.deck_mgr._heroes.has(card.owner_id):
+		if (
+				card not in bm._enemy_stolen_cards
+				or not bm.team_mgr.is_alive(card.owner_id)
+				or not bm.deck_mgr._heroes.has(card.owner_id)
+		):
 			continue
 		bm._enemy_stolen_cards.erase(card)
 		bm.deck_mgr.get_hand(card.owner_id).append(card)
@@ -73,14 +82,25 @@ static func enemy_death(bm: Object, me: int, ev: Dictionary) -> void:
 		bm.deck_mgr.hand_changed.emit()
 		bm.mech_toast.emit(me, "mech.devour.toast_return", [returned], "intent:special")
 
+
 static func readouts(bm: Object, me: int) -> Array:
 	var s := _state(bm, me)
 	var n_full: int = bm.mech_params(me, ID).n_full
-	var chip := {"icon": "intent:special", "text": "%d/%d" % [s.eaten, n_full], "tip_key": "mech.devour.tip", "tip_args": [n_full]}
+	var chip := {
+		"icon": "intent:special",
+		"text": "%d/%d" % [s.eaten, n_full],
+		"tip_key": "mech.devour.tip",
+		"tip_args": [n_full],
+	}
 	if s.hungry:
 		chip.tip_key = "mech.devour.tip_hungry"
 		chip.color = ALERT
 	return [chip]
 
+
 static func describe(_enemy: Resource, params: Dictionary) -> Dictionary:
-	return {"name_key": "mech.devour.name", "desc_key": "mech.devour.desc", "desc_args": [params.n_full]}
+	return {
+		"name_key": "mech.devour.name",
+		"desc_key": "mech.devour.desc",
+		"desc_args": [params.n_full],
+	}

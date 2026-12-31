@@ -1,5 +1,7 @@
-## Rendered character setup diagnostic. Launch with --audio-driver Dummy in an isolated user directory.
-## Measures synchronous CPU wall time only; each sample is shown for one frame to exercise rendering.
+## Rendered character setup diagnostic. Launch with --audio-driver Dummy in an isolated user
+## directory.
+## Measures synchronous CPU wall time only; each sample is shown for one frame to exercise
+## rendering.
 extends SceneTree
 
 const ENEMY_SCENE := preload("res://characters/enemies/enemy_placeholder.tscn")
@@ -17,14 +19,17 @@ const SAMPLES := 5
 
 var _report_path := ""
 
+
 func _init() -> void:
 	_parse_args()
 	call_deferred("_run")
+
 
 func _parse_args() -> void:
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--report="):
 			_report_path = arg.trim_prefix("--report=")
+
 
 func _run() -> void:
 	# This guard deliberately precedes report-directory creation and every other script write.
@@ -46,7 +51,11 @@ func _run() -> void:
 		print("[profile_character_setup] --report must be absolute or user://")
 		quit(1)
 		return
-	_report_path = ProjectSettings.globalize_path(_report_path) if _report_path.begins_with("user://") else _report_path
+	_report_path = (
+			ProjectSettings.globalize_path(_report_path)
+			if _report_path.begins_with("user://")
+			else _report_path
+	)
 	_mute_audio()
 	root.show()
 	root.grab_focus()
@@ -72,13 +81,25 @@ func _run() -> void:
 		},
 		"distinct_enemy_ids": DISTINCT_ENEMY_IDS,
 		"measurement": "Time.get_ticks_usec synchronous CPU wall time including node construction, _ready work, and render submission",
-		"limitations": "Each node remains rendered for one frame after measurement, but this is not GPU completion time or proof of whole-battle causality. Resource caching, shader compilation, drivers, and unrelated process work can affect wall time."
+		"limitations": "Each node remains rendered for one frame after measurement, but this is not GPU completion time or proof of whole-battle causality. Resource caching, shader compilation, drivers, and unrelated process work can affect wall time.",
 	}
 	if not _write_report(report):
 		await _cleanup_and_quit(1)
 		return
-	print("[profile_character_setup] n=%d hero add/ready p50=%.3fms enemy add/ready p50=%.3fms scarab first=%.3fms warm p50=%.3fms distinct p50=%.3fms -> %s" % [SAMPLES, report.samples.hero_cleopatra_instantiate_add_ready.p50_ms, report.samples.enemy_instantiate_add_ready.p50_ms, report.samples.scarab_first_ms, report.samples.scarab_repeat_warm.p50_ms, report.samples.enemy_set_id_distinct_art.p50_ms, _report_path])
+	print(
+			"[profile_character_setup] n=%d hero add/ready p50=%.3fms enemy add/ready p50=%.3fms scarab first=%.3fms warm p50=%.3fms distinct p50=%.3fms -> %s"
+					% [
+				SAMPLES,
+				report.samples.hero_cleopatra_instantiate_add_ready.p50_ms,
+				report.samples.enemy_instantiate_add_ready.p50_ms,
+				report.samples.scarab_first_ms,
+				report.samples.scarab_repeat_warm.p50_ms,
+				report.samples.enemy_set_id_distinct_art.p50_ms,
+				_report_path,
+			]
+	)
 	await _cleanup_and_quit(0)
+
 
 func _add_ready_samples(scene: PackedScene, label: String) -> Array[float]:
 	var values: Array[float] = []
@@ -94,6 +115,7 @@ func _add_ready_samples(scene: PackedScene, label: String) -> Array[float]:
 		await process_frame
 	return values
 
+
 func _enemy_id_samples(enemy_ids: Array) -> Array[float]:
 	var values: Array[float] = []
 	for sample in enemy_ids.size():
@@ -108,8 +130,12 @@ func _enemy_id_samples(enemy_ids: Array) -> Array[float]:
 		await process_frame
 	return values
 
+
 func _isolated_user_directory() -> bool:
-	return ProjectSettings.globalize_path("user://").get_base_dir().get_file().begins_with("STSL-campaign-bot-")
+	return ProjectSettings.globalize_path("user://").get_base_dir().get_file().begins_with(
+			"STSL-campaign-bot-"
+	)
+
 
 func _mute_audio() -> void:
 	var audio := root.get_node_or_null("AudioManager")
@@ -119,16 +145,39 @@ func _mute_audio() -> void:
 	if master >= 0:
 		AudioServer.set_bus_mute(master, true)
 
+
 func _stats(values: Array[float]) -> Dictionary:
 	var sorted := values.duplicate()
 	sorted.sort()
-	return {"count": sorted.size(), "p50_ms": _percentile(sorted, 0.50), "p95_ms": _percentile(sorted, 0.95), "max_ms": sorted.back() if not sorted.is_empty() else 0.0}
+	return {
+		"count": sorted.size(),
+		"p50_ms": _percentile(sorted, 0.50),
+		"p95_ms": _percentile(sorted, 0.95),
+		"max_ms": sorted.back() if not sorted.is_empty() else 0.0,
+	}
+
 
 func _percentile(values: Array, quantile: float) -> float:
-	return values[clampi(int(ceil(values.size() * quantile)) - 1, 0, values.size() - 1)] if not values.is_empty() else 0.0
+	return (
+			values[clampi(int(ceil(values.size() * quantile)) - 1, 0, values.size() - 1)]
+			if not values.is_empty()
+			else 0.0
+	)
+
 
 func _environment() -> Dictionary:
-	return {"godot": Engine.get_version_info().get("string", ""), "os": OS.get_name(), "display_server": DisplayServer.get_name(), "renderer": RenderingServer.get_current_rendering_method(), "audio_driver": AudioServer.get_driver_name(), "window_visible": root.visible, "window_focused": root.has_focus(), "window_size": [root.size.x, root.size.y], "viewport_size": [root.get_visible_rect().size.x, root.get_visible_rect().size.y]}
+	return {
+		"godot": Engine.get_version_info().get("string", ""),
+		"os": OS.get_name(),
+		"display_server": DisplayServer.get_name(),
+		"renderer": RenderingServer.get_current_rendering_method(),
+		"audio_driver": AudioServer.get_driver_name(),
+		"window_visible": root.visible,
+		"window_focused": root.has_focus(),
+		"window_size": [root.size.x, root.size.y],
+		"viewport_size": [root.get_visible_rect().size.x, root.get_visible_rect().size.y],
+	}
+
 
 func _write_report(report: Dictionary) -> bool:
 	DirAccess.make_dir_recursive_absolute(_report_path.get_base_dir())
@@ -139,6 +188,7 @@ func _write_report(report: Dictionary) -> bool:
 	file.store_string(JSON.stringify(report, "\t"))
 	file.close()
 	return true
+
 
 func _cleanup_and_quit(exit_code: int) -> void:
 	CHARACTER_ART_CACHE.clear()

@@ -4,20 +4,20 @@
 # 빈번 발동 (defend 등) — 짧고 가볍게 (CHARGE 0.3 + BUFF 1.2). 파티클 없이 기하 도형만.
 extends Node2D
 
-const COL_HOT  := Color(1.0, 1.0, 1.0)
-const COL_MID  := Color(0.659, 0.816, 1.0)   # #a8d0ff — 강철 파랑
-const COL_DEEP := Color(0.165, 0.420, 0.690) # #2a6bb0
+const COL_HOT := Color(1.0, 1.0, 1.0)
+const COL_MID := Color(0.659, 0.816, 1.0)  # #a8d0ff — 강철 파랑
+const COL_DEEP := Color(0.165, 0.420, 0.690)  # #2a6bb0
 
-const ORB_OFFSET_Y    := -50.0
+const ORB_OFFSET_Y := -50.0
 const ORB_CHARGE_FULL := 0.32
-const CHARGE_TIME     := 0.3
-const IMPACT_DELAY    := CHARGE_TIME  # battle_manager 동기화용
-const BUFF_TIME       := 1.2
-const RING_SQUASH     := 0.34
-const RING_RADIUS     := 100.0
-const PANEL_DIST      := 60.0   # dome 패널 중심에서 거리
-const PANEL_SIZE      := 24.0   # 6각 패널 크기
-const SNAP_DUR        := 0.30   # 패널 snap 애니메이션 시간
+const CHARGE_TIME := 0.3
+const IMPACT_DELAY := CHARGE_TIME  # battle_manager 동기화용
+const BUFF_TIME := 1.2
+const RING_SQUASH := 0.34
+const RING_RADIUS := 100.0
+const PANEL_DIST := 60.0  # dome 패널 중심에서 거리
+const PANEL_SIZE := 24.0  # 6각 패널 크기
+const SNAP_DUR := 0.30  # 패널 snap 애니메이션 시간
 
 ## 화면 플래시 + block SFX 트리거
 signal screen_effect
@@ -36,6 +36,7 @@ var _dome_age := -1.0
 var _barrier_age := -1.0
 var _ring_spin := 0.0  # HTML 14s/회전
 
+
 # 6각 정점 윤곽 (단위 r 기준)
 static func hex_poly(center: Vector2, r: float, rot: float = 0.0) -> PackedVector2Array:
 	var pts := PackedVector2Array()
@@ -43,6 +44,7 @@ static func hex_poly(center: Vector2, r: float, rot: float = 0.0) -> PackedVecto
 		var ang := PI / 3.0 * float(i) - PI * 0.5 + rot
 		pts.append(center + Vector2(cos(ang), sin(ang)) * r)
 	return pts
+
 
 static func _make_orb_tex() -> GradientTexture2D:
 	var grad := Gradient.new()
@@ -62,6 +64,7 @@ static func _make_orb_tex() -> GradientTexture2D:
 	tex.height = 256
 	return tex
 
+
 func _ready() -> void:
 	set_process(false)
 	_charge_orb = Sprite2D.new()
@@ -76,12 +79,14 @@ func _ready() -> void:
 	_ground_layer.setup(self)
 	add_child(_ground_layer)
 
+
 func set_ground_anchor(pos: Vector2) -> void:
 	_ground_pos = pos
 	_has_ground = true
 	# 룬링이 캐릭터 발 뒤(z 작음)에 보이도록 — 절대 z 로 부모(=1300) 무시
 	_ground_layer.z_as_relative = false
 	_ground_layer.z_index = int(pos.y) - 1
+
 
 # 첫 인자(caster) 무시
 func play(_caster_pos: Vector2, target_pos: Vector2) -> void:
@@ -90,10 +95,13 @@ func play(_caster_pos: Vector2, target_pos: Vector2) -> void:
 	_charge_orb.position = target_pos + Vector2(0.0, ORB_OFFSET_Y)
 	_run()
 
+
 func _run() -> void:
 	var tw := create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	tw.tween_property(_charge_orb, "modulate:a", 1.0, 0.12)
-	tw.parallel().tween_property(_charge_orb, "scale", Vector2(ORB_CHARGE_FULL, ORB_CHARGE_FULL), CHARGE_TIME)
+	tw.parallel().tween_property(
+			_charge_orb, "scale", Vector2(ORB_CHARGE_FULL, ORB_CHARGE_FULL), CHARGE_TIME
+	)
 	set_process(true)
 	if charge > 0.0:
 		await get_tree().create_timer(charge).timeout
@@ -109,6 +117,7 @@ func _run() -> void:
 	if is_inside_tree():
 		queue_free()
 
+
 func _process(delta: float) -> void:
 	if _ring_age >= 0.0:
 		_ring_age += delta
@@ -120,6 +129,7 @@ func _process(delta: float) -> void:
 	_glow_layer.queue_redraw()
 	_ground_layer.queue_redraw()
 
+
 # ── 가산 블렌드 — dome 패널, barrier (캐릭터 앞) ──
 func _draw_glow_pass(canvas: CanvasItem) -> void:
 	if _barrier_age >= 0.0:
@@ -127,10 +137,12 @@ func _draw_glow_pass(canvas: CanvasItem) -> void:
 	if _dome_age >= 0.0:
 		_draw_dome(canvas)
 
+
 # ── 바닥 룬링 (캐릭터 뒤) — _ground_layer 가 z 캐릭터 아래로 set ──
 func _draw_ground_pass(canvas: CanvasItem) -> void:
 	if _ring_age >= 0.0:
 		_draw_ring(canvas)
+
 
 # 6각 패널 dome — 6개 패널이 사방에서 안쪽으로 snap (각각 다른 delay)
 func _draw_dome(canvas: CanvasItem) -> void:
@@ -163,6 +175,7 @@ func _draw_dome(canvas: CanvasItem) -> void:
 		poly2.append(poly2[0])
 		canvas.draw_polyline(poly2, Color(COL_HOT, 0.9 * alpha), 1.5, true)
 
+
 # 외곽 barrier 타원 — 점선 + 펄스 (1.8s 주기)
 func _draw_barrier(canvas: CanvasItem) -> void:
 	var grow: float = clampf(_barrier_age / 0.4, 0.0, 1.0)
@@ -185,6 +198,7 @@ func _draw_barrier(canvas: CanvasItem) -> void:
 			var ang: float = lerpf(a0, a1, t)
 			pts.append(rc + Vector2(cos(ang) * rx, sin(ang) * ry))
 		canvas.draw_polyline(pts, Color(COL_MID, 0.85 * alpha), 1.5)
+
 
 # 지면 룬링 — 누운 원근 두 동심원 + 8개 6각 tab (회전)
 func _draw_ring(canvas: CanvasItem) -> void:
@@ -212,6 +226,7 @@ func _draw_ring(canvas: CanvasItem) -> void:
 		var poly := hex_poly(center, 6.0 * sc, 0.0)
 		canvas.draw_colored_polygon(poly, Color(COL_HOT, a * 0.7))
 
+
 # 가산 블렌드 단일 레이어 — 파티클 없으니 smoke 레이어 불필요
 class _DrawLayer:
 	extends Node2D
@@ -225,6 +240,7 @@ class _DrawLayer:
 
 	func _draw() -> void:
 		_fx._draw_glow_pass(self)
+
 
 # 바닥 룬링 전용 레이어 — z_index 캐릭터 아래로 set (set_ground_anchor 시).
 # 가산 블렌드 유지.

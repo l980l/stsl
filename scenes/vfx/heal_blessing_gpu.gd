@@ -11,6 +11,7 @@ var _gpu_amb_leaf: GPUParticles2D
 var _gpu_amb_sparkle: GPUParticles2D
 var _amb_made: bool = false
 
+
 # pop_burst override — sparkle 24 + leaf 5 burst (one-time)
 func _pop() -> void:
 	if _pop_made:
@@ -47,6 +48,7 @@ func _pop() -> void:
 	add_child(leaf)
 	# ambient continuous (HEAL_TIME 동안)
 	_setup_ambient()
+
 
 func _setup_ambient() -> void:
 	if _amb_made:
@@ -89,8 +91,11 @@ func _setup_ambient() -> void:
 		if is_instance_valid(_gpu_amb_leaf): _gpu_amb_leaf.emitting = false
 		if is_instance_valid(_gpu_amb_sparkle): _gpu_amb_sparkle.emitting = false)
 
+
 # super 의 _spawn_leaf / _spawn_sparkle override — noop (모두 GPU emitter 처리)
 func _spawn_leaf(_from_pop: bool) -> void:
 	pass
+
+
 func _spawn_sparkle(_from_pop: bool) -> void:
 	pass

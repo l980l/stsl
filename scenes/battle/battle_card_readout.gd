@@ -2,8 +2,10 @@ extends RefCounted
 ## Read-only, deliberately bounded pre-play information. Not a combat simulator.
 const Effect = preload("res://resources/effect_resource.gd")
 
+
 static func _t(key: String) -> String:
 	return TranslationServer.translate("battle.readout." + key)
+
 
 static func describe(card: Resource, bm: Node, dm: Node, target: int = -1) -> Dictionary:
 	var cost: int = dm.get_effective_cost(card.owner_id, card)
@@ -28,12 +30,18 @@ static func describe(card: Resource, bm: Node, dm: Node, target: int = -1) -> Di
 		match effect.condition:
 			"hand_size_0":
 				# The engine removes this card from hand before resolving effects.
-				enabled = dm.get_hand(card.owner_id).size() == 1 and dm.get_hand(card.owner_id).has(card)
-			"owner_hp_below_50", "low_hp", "very_low_hp", "team_count_3", "enemy_count_1", "not_enemy_count_1", "team_hp_below_30", "dead_ally_any":
+				enabled = (
+						dm.get_hand(card.owner_id).size() == 1
+						and dm.get_hand(card.owner_id).has(card)
+				)
+			"owner_hp_below_50", "low_hp", "very_low_hp", "team_count_3", "enemy_count_1", \
+					"not_enemy_count_1", "team_hp_below_30", "dead_ally_any":
 				enabled = bm._evaluate_condition(effect.condition, card)
 			_:
 				condition_known = false
-		lines.append(_t("gate_on" if enabled else "gate_off") if condition_known else _t("gate_later"))
+		lines.append(
+				_t("gate_on" if enabled else "gate_off") if condition_known else _t("gate_later")
+		)
 	if not enabled or not condition_known:
 		return result
 	var status: Dictionary = bm.get_hero_status(card.owner_id)
@@ -44,7 +52,10 @@ static func describe(card: Resource, bm: Node, dm: Node, target: int = -1) -> Di
 			amount = mini(bm.get_hero_block(card.owner_id), int(effect.rule_params.consume_cap))
 			resource = TranslationServer.translate("keyword.block")
 		"consume_own_tokens", "consume_own_tokens_all":
-			amount = mini(int(status.get("tokens", 0)), int(effect.rule_params.get("consume_cap", effect.rule_params.get("consume", 0))))
+			amount = mini(
+					int(status.get("tokens", 0)),
+					int(effect.rule_params.get("consume_cap", effect.rule_params.get("consume", 0)))
+			)
 			resource = TranslationServer.translate("status.tokens.name")
 		"morale_spend_damage":
 			var required := int(effect.rule_params.consume)
@@ -55,7 +66,10 @@ static func describe(card: Resource, bm: Node, dm: Node, target: int = -1) -> Di
 			resource = _t("sacrifice")
 		"consume_charm_damage":
 			if valid_target:
-				amount = mini(int(bm.get_enemy_status(target).get("charm", 0)), int(effect.rule_params.consume_cap))
+				amount = mini(
+						int(bm.get_enemy_status(target).get("charm", 0)),
+						int(effect.rule_params.consume_cap)
+				)
 				resource = TranslationServer.translate("status.charm.name")
 	if resource != "":
 		# 'Up to' includes conditional follow-ups (e.g. charm after base hit).
@@ -63,13 +77,20 @@ static func describe(card: Resource, bm: Node, dm: Node, target: int = -1) -> Di
 	# Existing damage estimator excludes some mitigation, one-shot bonuses and
 	# random effects. Limit this readout to ordinary first DAMAGE effects; never
 	# label it final HP loss, guaranteed lethality or a complete card total.
-	if effect.effect_type == Effect.EffectType.DAMAGE and effect.rule_id == "" and (effect.target == "ALL" or valid_target):
+	if (
+			effect.effect_type == Effect.EffectType.DAMAGE
+			and effect.rule_id == ""
+			and (effect.target == "ALL" or valid_target)
+	):
 		var per_hit: int = bm.estimate_effect_damage(effect, card.owner_id, target)
 		lines.append(_t("damage") % [per_hit, effect.hit_count, per_hit * effect.hit_count])
 		lines.append(_t("damage_note"))
 	elif effect.effect_type == Effect.EffectType.BLOCK and effect.rule_id == "":
 		lines.append(_t("block") % effect.value)
 		lines.append(_t("block_note"))
-	elif effect.effect_type in [Effect.EffectType.CONDITIONAL_DMG, Effect.EffectType.CHARM] or effect.rule_id != "":
+	elif (
+			effect.effect_type in [Effect.EffectType.CONDITIONAL_DMG, Effect.EffectType.CHARM]
+			or effect.rule_id != ""
+	):
 		lines.append(_t("state_note"))
 	return result

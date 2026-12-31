@@ -34,6 +34,7 @@ var _gray_tween: Tween = null
 var _illust_sprite: Sprite2D = null
 var pixel: Sprite2D = null  # 픽셀 그림 (없으면 null — 일러스트를 쓴다)
 
+
 func _ready() -> void:
 	var shader := Shader.new()
 	shader.code = _FLASH_SHADER
@@ -43,6 +44,7 @@ func _ready() -> void:
 	refresh_art()
 	_build_animations()
 	anim_player.play("idle")
+
 
 # 픽셀 그림이 있으면 그것을, 없으면 일러스트를 보여 준다. 디버그 전환(Shift+J) 때도 부른다.
 func refresh_art() -> void:
@@ -64,9 +66,11 @@ func refresh_art() -> void:
 	if _illust_sprite != null:
 		_illust_sprite.visible = pixel == null
 
+
 func play_pixel(anim: String, hit_at := -1.0, strong := false, target := Vector2.INF) -> void:
 	if pixel != null:
 		pixel.play(anim, hit_at, strong, target)
+
 
 # 영웅 일러스트 — assets/art/heroes/{id}.png
 func _load_illustration(hero_id: String) -> void:
@@ -109,25 +113,32 @@ func _load_illustration(hero_id: String) -> void:
 		_illust_sprite.material = _flash_mat
 		body.material = null
 
+
 func flash(color: Color, duration: float) -> void:
-	if _flash_tween and _flash_tween.is_valid(): _flash_tween.kill()
+	if _flash_tween and _flash_tween.is_valid():
+		_flash_tween.kill()
 	_flash_mat.set_shader_parameter("flash_color", color)
 	_flash_tween = create_tween()
 	_flash_tween.tween_method(
-		func(a: float) -> void: _flash_mat.set_shader_parameter("flash_color", Color(color.r, color.g, color.b, a)),
+		func(a: float) -> void: _flash_mat.set_shader_parameter(
+				"flash_color", Color(color.r, color.g, color.b, a)
+		),
 		color.a, 0.0, duration
 	)
+
 
 # 사망 시 스프라이트를 부드럽게 회색조로 — 디졸브 VFX 와 병행, alpha 페이드는 하지 않음 (시체로 남김).
 func set_dead_grayscale(duration: float = 0.6) -> void:
 	if _flash_mat == null:
 		return
-	if _gray_tween and _gray_tween.is_valid(): _gray_tween.kill()
+	if _gray_tween and _gray_tween.is_valid():
+		_gray_tween.kill()
 	_gray_tween = create_tween()
 	_gray_tween.tween_method(
 		func(v: float) -> void: _flash_mat.set_shader_parameter("desat", v),
 		0.0, 1.0, duration
 	).set_ease(Tween.EASE_OUT)
+
 
 # 앞 전투에서 쓰러진 영웅 — 연출 없이 처음부터 쓰러진 모습으로 둔다.
 func show_dead() -> void:
@@ -135,11 +146,14 @@ func show_dead() -> void:
 		pixel.lie_dead()
 	_flash_mat.set_shader_parameter("desat", 1.0)
 
+
 # 부활 시 원색 복구
 func clear_grayscale() -> void:
-	if _gray_tween and _gray_tween.is_valid(): _gray_tween.kill()
+	if _gray_tween and _gray_tween.is_valid():
+		_gray_tween.kill()
 	if _flash_mat != null:
 		_flash_mat.set_shader_parameter("desat", 0.0)
+
 
 func _build_animations() -> void:
 	var lib := AnimationLibrary.new()
@@ -149,11 +163,13 @@ func _build_animations() -> void:
 	lib.add_animation("death", _make_death())
 	anim_player.add_animation_library("", lib)
 
+
 func _make_idle() -> Animation:
 	var a := Animation.new()
 	a.loop_mode = Animation.LOOP_LINEAR
 	a.length = 1.0
 	return a
+
 
 func _make_attack() -> Animation:
 	var rest := body.position
@@ -166,6 +182,7 @@ func _make_attack() -> Animation:
 	a.track_insert_key(t, 0.5, rest)
 	return a
 
+
 func _make_hurt() -> Animation:
 	var a := Animation.new()
 	a.length = 0.4
@@ -175,6 +192,7 @@ func _make_hurt() -> Animation:
 	a.track_insert_key(t, 0.1, Color(1.0, 0.267, 0.267, 1.0))
 	a.track_insert_key(t, 0.4, Color.WHITE)
 	return a
+
 
 func _make_death() -> Animation:
 	var a := Animation.new()

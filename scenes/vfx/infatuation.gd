@@ -8,6 +8,42 @@ extends Node2D
 # 파티클 갯수 — GameSettings.particle_count_scale 적용 (하/중/상 = 0.25/0.5/1.0배)
 var _particle_scale_override: float = -1.0  # vfx_preview 3-way 비교용 (음수=GameSettings)
 
+const COL_HOT := Color(1.0, 0.945, 0.910)  # 흰 따뜻한 톤
+const COL_RED := Color(1.0, 0.296, 0.376)  # #ff4b60 — 다이나믹 빨강
+const COL_CRIMSON := Color(0.784, 0.094, 0.176)  # #c8182d — 진홍
+const COL_DARK := Color(0.490, 0.027, 0.094)  # 어두운 핏빛
+const COL_PETAL := Color(1.0, 0.475, 0.514)  # 핑크빨강 꽃잎
+
+const ORB_OFFSET_Y := -50.0  # 시전자 가슴 위
+const ORB_CHARGE_FULL := 0.40
+const CHARGE_TIME := 0.55  # 차지(s)
+const FLIGHT_TIME := 0.55  # 하트 투사체 비행(s)
+const IMPACT_DELAY := CHARGE_TIME + FLIGHT_TIME  # battle_manager 동기화용 (큰 키스 명중)
+const BUFF_TIME := 3.0  # 반함 지속 — 만다라/체인/오라 표시(s)
+const FAN_COUNT := 4  # fan 하트 갯수 (큰 키스 1개 추가, 총 5개)
+const RING_SQUASH := 0.34
+const PSPEED := 60.0
+
+## 화면 플래시 + 반함 SFX 트리거
+signal screen_effect
+
+var _caster := Vector2.ZERO
+var _target := Vector2.ZERO
+var _smoke_layer: Node2D
+var _glow_layer: Node2D
+var _charge_orb: Sprite2D
+var _hearts: Array = []  # 비행 중인 하트 투사체
+var _particles: Array = []
+var _heart_pts: PackedVector2Array  # 하트 윤곽 캐시
+var _impacted := false
+var _mandala_age := -1.0
+var _chains_age := -1.0
+var _aura_age := -1.0
+var _shock_age := -1.0
+var _buff_timer := 0.0
+var _spin_acc := 0.0  # 만다라/체인 회전 누적
+
+
 func _pcount(n: int) -> int:
 	if _particle_scale_override > 0.0:
 		return maxi(1, int(round(n * _particle_scale_override)))
@@ -21,49 +57,31 @@ func _scale() -> float:
 		return _particle_scale_override
 	var gs := get_node_or_null("/root/GameSettings")
 	return 1.0 if gs == null else gs.particle_count_scale()
-const COL_HOT     := Color(1.0, 0.945, 0.910)  # 흰 따뜻한 톤
-const COL_RED     := Color(1.0, 0.296, 0.376)  # #ff4b60 — 다이나믹 빨강
-const COL_CRIMSON := Color(0.784, 0.094, 0.176) # #c8182d — 진홍
-const COL_DARK    := Color(0.490, 0.027, 0.094) # 어두운 핏빛
-const COL_PETAL   := Color(1.0, 0.475, 0.514)  # 핑크빨강 꽃잎
 
-const ORB_OFFSET_Y    := -50.0  # 시전자 가슴 위
-const ORB_CHARGE_FULL := 0.40
-const CHARGE_TIME     := 0.55  # 차지(s)
-const FLIGHT_TIME     := 0.55  # 하트 투사체 비행(s)
-const IMPACT_DELAY    := CHARGE_TIME + FLIGHT_TIME  # battle_manager 동기화용 (큰 키스 명중)
-const BUFF_TIME       := 3.0   # 반함 지속 — 만다라/체인/오라 표시(s)
-const FAN_COUNT       := 4     # fan 하트 갯수 (큰 키스 1개 추가, 총 5개)
-const RING_SQUASH     := 0.34
-const PSPEED          := 60.0
-
-## 화면 플래시 + 반함 SFX 트리거
-signal screen_effect
-
-var _caster := Vector2.ZERO
-var _target := Vector2.ZERO
-var _smoke_layer: Node2D
-var _glow_layer: Node2D
-var _charge_orb: Sprite2D
-var _hearts: Array = []         # 비행 중인 하트 투사체
-var _particles: Array = []
-var _heart_pts: PackedVector2Array  # 하트 윤곽 캐시
-var _impacted := false
-var _mandala_age := -1.0
-var _chains_age := -1.0
-var _aura_age := -1.0
-var _shock_age := -1.0
-var _buff_timer := 0.0
-var _spin_acc := 0.0  # 만다라/체인 회전 누적
 
 # 하트 윤곽 (autoload 비의존 static — 단위 테스트 가능)
 # 4개 큐빅 베지어 × 4점 샘플 = 16점. 좌표는 단위 스케일 기준 (+y=아래).
 static func heart_shape() -> PackedVector2Array:
 	var beziers := [
-		[Vector2(0, 0.375), Vector2(-0.4375, 0.125), Vector2(-0.5625, -0.1875), Vector2(-0.375, -0.375)],
-		[Vector2(-0.375, -0.375), Vector2(-0.1875, -0.5625), Vector2(0, -0.4375), Vector2(0, -0.25)],
+		[
+			Vector2(0, 0.375),
+			Vector2(-0.4375, 0.125),
+			Vector2(-0.5625, -0.1875),
+			Vector2(-0.375, -0.375),
+		],
+		[
+			Vector2(-0.375, -0.375),
+			Vector2(-0.1875, -0.5625),
+			Vector2(0, -0.4375),
+			Vector2(0, -0.25),
+		],
 		[Vector2(0, -0.25), Vector2(0, -0.4375), Vector2(0.1875, -0.5625), Vector2(0.375, -0.375)],
-		[Vector2(0.375, -0.375), Vector2(0.5625, -0.1875), Vector2(0.4375, 0.125), Vector2(0, 0.375)],
+		[
+			Vector2(0.375, -0.375),
+			Vector2(0.5625, -0.1875),
+			Vector2(0.4375, 0.125),
+			Vector2(0, 0.375),
+		],
 	]
 	var pts := PackedVector2Array()
 	for bz in beziers:
@@ -76,6 +94,7 @@ static func heart_shape() -> PackedVector2Array:
 			var u := 1.0 - t
 			pts.append(u*u*u*a + 3.0*u*u*t*c1 + 3.0*u*t*t*c2 + t*t*t*d)
 	return pts
+
 
 static func _make_orb_tex() -> GradientTexture2D:
 	var grad := Gradient.new()
@@ -95,6 +114,7 @@ static func _make_orb_tex() -> GradientTexture2D:
 	tex.height = 256
 	return tex
 
+
 func _ready() -> void:
 	set_process(false)
 	_heart_pts = heart_shape()
@@ -110,16 +130,20 @@ func _ready() -> void:
 	_glow_layer.setup(self, true)
 	add_child(_glow_layer)
 
+
 func play(caster_pos: Vector2, target_pos: Vector2) -> void:
 	_caster = caster_pos
 	_target = target_pos
 	_charge_orb.position = caster_pos + Vector2(0.0, ORB_OFFSET_Y)
 	_run()
 
+
 func _run() -> void:
 	var tw := create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	tw.tween_property(_charge_orb, "modulate:a", 1.0, 0.18)
-	tw.parallel().tween_property(_charge_orb, "scale", Vector2(ORB_CHARGE_FULL, ORB_CHARGE_FULL), CHARGE_TIME)
+	tw.parallel().tween_property(
+			_charge_orb, "scale", Vector2(ORB_CHARGE_FULL, ORB_CHARGE_FULL), CHARGE_TIME
+	)
 	set_process(true)
 	await get_tree().create_timer(CHARGE_TIME).timeout
 	if not is_inside_tree():
@@ -131,6 +155,7 @@ func _run() -> void:
 	await get_tree().create_timer(FLIGHT_TIME + BUFF_TIME + 1.0).timeout
 	if is_inside_tree():
 		queue_free()
+
 
 func _fire_hearts() -> void:
 	var spread_y := [-30.0, -15.0, 15.0, 30.0]
@@ -157,11 +182,16 @@ func _fire_hearts() -> void:
 		"pos": src,
 	})
 
+
 func _process(delta: float) -> void:
-	if _mandala_age >= 0.0: _mandala_age += delta
-	if _chains_age >= 0.0: _chains_age += delta
-	if _aura_age >= 0.0: _aura_age += delta
-	if _shock_age >= 0.0: _shock_age += delta
+	if _mandala_age >= 0.0:
+		_mandala_age += delta
+	if _chains_age >= 0.0:
+		_chains_age += delta
+	if _aura_age >= 0.0:
+		_aura_age += delta
+	if _shock_age >= 0.0:
+		_shock_age += delta
 	_spin_acc += delta
 
 	# 하트 투사체 진행 — 포물선 + sway
@@ -209,6 +239,7 @@ func _process(delta: float) -> void:
 	_smoke_layer.queue_redraw()
 	_glow_layer.queue_redraw()
 
+
 func _on_impact() -> void:
 	_spawn_impact_burst()
 	_mandala_age = 0.0
@@ -218,10 +249,13 @@ func _on_impact() -> void:
 	_buff_timer = BUFF_TIME
 	screen_effect.emit()
 
+
 func _mk(pos: Vector2, vel: Vector2, max_life: float, r: float, kind: String,
-		grav: float = 0.0, rot: float = 0.0, spin: float = 0.0, tint: String = "rose") -> Dictionary:
+		grav: float = 0.0, rot: float = 0.0, spin: float = 0.0,
+		tint: String = "rose") -> Dictionary:
 	return {"pos": pos, "vel": vel, "life": 0.0, "max_life": max_life, "r": r,
 		"kind": kind, "grav": grav, "rot": rot, "spin": spin, "tint": tint}
+
 
 func _spawn_trail(pos: Vector2, tint: String) -> void:
 	_particles.append(_mk(pos + Vector2(randf_range(-4, 4), randf_range(-4, 4)),
@@ -230,6 +264,7 @@ func _spawn_trail(pos: Vector2, tint: String) -> void:
 	if randf() < 0.4 * _scale():
 		_particles.append(_mk(pos, Vector2(randf_range(-1, 1), randf_range(-1, 1) - 0.2),
 			0.6 + randf() * 0.5, 1.2 + randf() * 1.0, "sparkle", 0.0, 0.0, 0.0, tint))
+
 
 func _spawn_ambient() -> void:
 	var ctr := _target + Vector2(0.0, -30.0)
@@ -243,6 +278,7 @@ func _spawn_ambient() -> void:
 		_particles.append(_mk(ctr + Vector2(randf_range(-55, 55), randf_range(-20, 20)),
 			Vector2(randf_range(-0.4, 0.4), -0.3 - randf() * 0.5),
 			1.2 + randf(), 1.0 + randf(), "sparkle", 0.0, 0.0, 0.0, tint2))
+
 
 func _spawn_impact_burst() -> void:
 	var b := _target + Vector2(0.0, -40.0)
@@ -276,6 +312,7 @@ func _spawn_impact_burst() -> void:
 		_particles.append(_mk(b, Vector2(cos(a) * sp, sin(a) * sp * 0.6 - 0.4),
 			1.4 + randf() * 0.9, 24.0 + randf() * 22.0, "smoke", -0.005))
 
+
 # ── 일반 블렌드 — smoke, petal ──
 func _draw_smoke_pass(canvas: CanvasItem) -> void:
 	for p in _particles:
@@ -296,6 +333,7 @@ func _draw_smoke_pass(canvas: CanvasItem) -> void:
 			var ang: float = TAU * float(i) / 12.0
 			poly.append(p["pos"] + (Vector2(cos(ang) * 0.55, sin(ang)) * pr).rotated(p["rot"]))
 		canvas.draw_colored_polygon(poly, Color(COL_PETAL, 0.92 * a))
+
 
 # ── 가산 블렌드 — heart, sparkle, 만다라, 체인, 오라, shockwave ──
 func _draw_glow_pass(canvas: CanvasItem) -> void:
@@ -352,6 +390,7 @@ func _draw_glow_pass(canvas: CanvasItem) -> void:
 			poly.append(pos + v * size)
 		canvas.draw_colored_polygon(poly, col)
 
+
 # 발 아래 핑크/보라 오라 — 1.4s 펄스
 func _draw_aura(canvas: CanvasItem) -> void:
 	var grow: float = clampf(_aura_age / 0.4, 0.0, 1.0)
@@ -368,6 +407,7 @@ func _draw_aura(canvas: CanvasItem) -> void:
 		Color(COL_RED, 0.5 * alpha), 14.0 * grow, true)
 	canvas.draw_arc(rc, 60.0 * grow, 0.0, TAU, 36,
 		Color(COL_CRIMSON, 0.4 * alpha), 10.0 * grow, true)
+
 
 # 만다라 — target 머리 뒤 회전 (6s/회전, 흰원+점선원+8개 하트+중앙 하트)
 func _draw_mandala(canvas: CanvasItem) -> void:
@@ -409,6 +449,7 @@ func _draw_mandala(canvas: CanvasItem) -> void:
 		center_poly.append(rc + v * 14.0 * sc)
 	canvas.draw_colored_polygon(center_poly, Color(COL_HOT, a * 0.95))
 
+
 # 체인 — target 허리 회전 (5s/회전, 점선 외곽 원+8개 하트, 누운 원근)
 func _draw_chains(canvas: CanvasItem) -> void:
 	var grow: float = clampf(_chains_age / 0.45, 0.0, 1.0)
@@ -442,6 +483,7 @@ func _draw_chains(canvas: CanvasItem) -> void:
 			poly.append(hpos + (v * 9.0 * sc).rotated(ang + PI * 0.5))
 		canvas.draw_colored_polygon(poly, Color(COL_CRIMSON, a * 0.9))
 
+
 # 하트 모양 충격파 — 0.2초 간격 3번 (사용자 요청). 각 0.85s 동안 10배 확장.
 func _draw_shock(canvas: CanvasItem) -> void:
 	for wave_i in 3:
@@ -458,7 +500,7 @@ func _draw_shock(canvas: CanvasItem) -> void:
 		var rc := _target + Vector2(0.0, -40.0)
 		var thick: float = maxf(2.0, 8.0 - 6.0 * t)
 		for tier in [["rose", COL_RED, sc],
-					 ["crimson", COL_CRIMSON, sc * 0.85]]:
+					["crimson", COL_CRIMSON, sc * 0.85]]:
 			var col: Color = tier[1]
 			var sci: float = tier[2]
 			var size: float = 28.0 * sci
@@ -467,6 +509,7 @@ func _draw_shock(canvas: CanvasItem) -> void:
 				poly.append(rc + v * size)
 			poly.append(poly[0])
 			canvas.draw_polyline(poly, Color(col, oa), thick, true)
+
 
 # ── 블렌드 모드가 다른 두 그리기 레이어 ──
 class _DrawLayer:

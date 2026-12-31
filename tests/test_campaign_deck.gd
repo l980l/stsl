@@ -3,8 +3,10 @@ extends SceneTree
 const Deck := preload("res://autoload/deck_manager.gd")
 const Card := preload("res://resources/card_resource.gd")
 
+
 func _initialize() -> void:
 	call_deferred("_run")
+
 
 func _card(label: String, owner: String) -> Resource:
 	var card := Card.new()
@@ -12,8 +14,11 @@ func _card(label: String, owner: String) -> Resource:
 	card.owner_id = owner
 	return card
 
+
 func _run() -> void:
-	if not ProjectSettings.globalize_path("user://").get_base_dir().get_file().begins_with("STSL-campaign-bot-"):
+	if not ProjectSettings.globalize_path("user://").get_base_dir().get_file().begins_with(
+			"STSL-campaign-bot-"
+	):
 		printerr("Use a fresh isolated campaign-bot project")
 		quit(2)
 		return

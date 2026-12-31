@@ -4,7 +4,8 @@
 # play(caster_pos, target_pos) — caster_pos = 시전 적, target_pos 미사용 (자기 중심).
 # 단계:
 #   windup 0.32s — 시전자 가슴 빌드업 (시각적으론 fade-in 만 — 적 sprite 자체에 위빙 X)
-#   thump 0.32s — chest flash + 3 concentric shockwave + flash + ground crack + glyph + 한글 "도발" + particles
+# thump 0.32s — chest flash + 3 concentric shockwave + flash + ground crack + glyph + 한글 "도발" +
+# particles
 #   hold 0.9s — 글리프 회전 + word shake
 #   fade 0.7s
 extends Node2D
@@ -13,11 +14,50 @@ signal screen_effect
 
 var _particle_scale_override: float = -1.0
 
+# 색상 (HTML --taunt 계열)
+const COL_HOT := Color(1.0, 1.0, 1.0)
+const COL_TAUNT := Color(0.851, 0.290, 0.314)  # #d94a50 붉음
+const COL_BURN := Color(1.0, 0.423, 0.290)  # #ff6c4a 오렌지빨강
+const COL_DEEP := Color(0.419, 0.078, 0.094)  # #6b1418
+const COL_BRASS := Color(0.910, 0.784, 0.470)  # #e8c878 황금
+const COL_INK := Color(0.027, 0.024, 0.039)
+
+# 타이밍 (HTML 의 cast() 시퀀스 단순화)
+const WINDUP_TIME := 0.32
+const IMPACT_DELAY := WINDUP_TIME  # 0.32s — chest thump + shockwave + word + 흡입선
+const HOLD_TIME := 0.6
+const FADE_TIME := 0.5
+
+# 기하 — 캐릭터 sprite (64~80px) 대비 적정 비율
+const SHOCK_BASE_R := 16.0
+const SHOCK_MAX_R := 320.0  # 더 크게 (요청)
+const CHEST_R := 14.0
+const WORD_OFFSET_Y := -80.0  # 타겟 머리 위
+const CRACK_OFFSET_Y := 48.0  # (미사용 — anchor 호환만)
+
+var _caster := Vector2.ZERO
+var _target := Vector2.ZERO  # 도발 대상 영웅 (화살표 + stamp 표시용). ZERO 면 미표시.
+var _ground_pos := Vector2.ZERO
+var _has_ground: bool = false
+# "Attention!" 텍스트 3개의 랜덤 속성 (rotation/scale/offset). _ready 에서 한 번 결정.
+var _word_inst: Array = []
+
+var _age := -1.0
+var _impact_emitted := false
+var _particles: Array = []
+
+var _bg_layer: Node2D  # ground crack + heat tint (lower)
+var _shock_layer: Node2D  # 3 shockwave (additive)
+var _glow_layer: Node2D  # chest flash + glyph + word (additive)
+var _smoke_layer: Node2D  # smoke/dust particles (normal blend)
+
+
 func _pcount(n: int) -> int:
 	if _particle_scale_override > 0.0:
 		return maxi(1, int(round(n * _particle_scale_override)))
 	var gs := get_node_or_null("/root/GameSettings")
 	return n if gs == null else maxi(1, int(round(n * gs.particle_count_scale())))
+
 
 func _scale() -> float:
 	if _particle_scale_override > 0.0:
@@ -25,49 +65,15 @@ func _scale() -> float:
 	var gs := get_node_or_null("/root/GameSettings")
 	return 1.0 if gs == null else gs.particle_count_scale()
 
-# 색상 (HTML --taunt 계열)
-const COL_HOT     := Color(1.0, 1.0, 1.0)
-const COL_TAUNT   := Color(0.851, 0.290, 0.314)   # #d94a50 붉음
-const COL_BURN    := Color(1.0, 0.423, 0.290)     # #ff6c4a 오렌지빨강
-const COL_DEEP    := Color(0.419, 0.078, 0.094)   # #6b1418
-const COL_BRASS   := Color(0.910, 0.784, 0.470)   # #e8c878 황금
-const COL_INK     := Color(0.027, 0.024, 0.039)
-
-# 타이밍 (HTML 의 cast() 시퀀스 단순화)
-const WINDUP_TIME  := 0.32
-const IMPACT_DELAY := WINDUP_TIME               # 0.32s — chest thump + shockwave + word + 흡입선
-const HOLD_TIME    := 0.6
-const FADE_TIME    := 0.5
-
-# 기하 — 캐릭터 sprite (64~80px) 대비 적정 비율
-const SHOCK_BASE_R := 16.0
-const SHOCK_MAX_R  := 320.0       # 더 크게 (요청)
-const CHEST_R      := 14.0
-const WORD_OFFSET_Y := -80.0      # 타겟 머리 위
-const CRACK_OFFSET_Y := 48.0      # (미사용 — anchor 호환만)
-
-var _caster := Vector2.ZERO
-var _target := Vector2.ZERO      # 도발 대상 영웅 (화살표 + stamp 표시용). ZERO 면 미표시.
-var _ground_pos := Vector2.ZERO
-var _has_ground: bool = false
-# "Attention!" 텍스트 3개의 랜덤 속성 (rotation/scale/offset). _ready 에서 한 번 결정.
-var _word_inst: Array = []
 
 func set_ground_anchor(pos: Vector2) -> void:
 	_ground_pos = pos
 	_has_ground = true
 
+
 func _foot_pos() -> Vector2:
 	return _ground_pos if _has_ground else _caster + Vector2(0.0, CRACK_OFFSET_Y)
 
-var _age := -1.0
-var _impact_emitted := false
-var _particles: Array = []
-
-var _bg_layer: Node2D    # ground crack + heat tint (lower)
-var _shock_layer: Node2D # 3 shockwave (additive)
-var _glow_layer: Node2D  # chest flash + glyph + word (additive)
-var _smoke_layer: Node2D # smoke/dust particles (normal blend)
 
 func _ready() -> void:
 	set_process(false)
@@ -99,6 +105,7 @@ func _ready() -> void:
 	add_child(_glow_layer)
 	_glow_layer.set_meta("pass", "glow")
 
+
 func play(caster_pos: Vector2, target_pos: Vector2) -> void:
 	_caster = caster_pos
 	# target_pos == caster 면 영웅 화살표 X (시전자 본인 자기 대상 케이스)
@@ -110,6 +117,7 @@ func play(caster_pos: Vector2, target_pos: Vector2) -> void:
 	await get_tree().create_timer(total).timeout
 	if is_inside_tree():
 		queue_free()
+
 
 func _process(delta: float) -> void:
 	_age += delta
@@ -123,6 +131,7 @@ func _process(delta: float) -> void:
 	_smoke_layer.queue_redraw()
 	_glow_layer.queue_redraw()
 
+
 func _global_alpha() -> float:
 	var end_phase: float = IMPACT_DELAY + 0.32 + HOLD_TIME
 	if _age < end_phase:
@@ -130,9 +139,11 @@ func _global_alpha() -> float:
 	var t: float = (_age - end_phase) / FADE_TIME
 	return clampf(1.0 - t, 0.0, 1.0)
 
+
 # ── 파티클 ── (제거됨 — 사용자 피드백: 모든 파티클 제거)
 func _spawn_impact_particles() -> void:
 	pass
+
 
 func _update_particles(delta: float) -> void:
 	for i in range(_particles.size() - 1, -1, -1):
@@ -147,10 +158,12 @@ func _update_particles(delta: float) -> void:
 		p["vx"] *= pow(0.98, delta * 60.0)
 		p["vy"] *= pow(0.98, delta * 60.0)
 
+
 # ── 레이어별 draw ──
 func _draw_bg_pass(_canvas: CanvasItem) -> void:
 	# ground crack 제거 — 사용자 피드백.
 	pass
+
 
 func _draw_shock_pass(canvas: CanvasItem) -> void:
 	var ga: float = _global_alpha()
@@ -167,10 +180,28 @@ func _draw_shock_pass(canvas: CanvasItem) -> void:
 		var k: float = shock_age / 0.35
 		var alpha: float = (1.0 - k) * ga
 		var r: float = CHEST_R * (0.3 + k * 2.0)
-		canvas.draw_circle(_caster + Vector2(0.0, -50.0), r, Color(COL_HOT.r, COL_HOT.g, COL_HOT.b, alpha * 0.9))
-		canvas.draw_circle(_caster + Vector2(0.0, -50.0), r * 0.55, Color(COL_BURN.r, COL_BURN.g, COL_BURN.b, alpha))
+		canvas.draw_circle(
+				_caster + Vector2(0.0, -50.0),
+				r,
+				Color(COL_HOT.r, COL_HOT.g, COL_HOT.b, alpha * 0.9)
+		)
+		canvas.draw_circle(
+				_caster + Vector2(0.0, -50.0),
+				r * 0.55,
+				Color(COL_BURN.r, COL_BURN.g, COL_BURN.b, alpha)
+		)
 
-func _draw_one_shock(canvas: CanvasItem, shock_age: float, delay: float, duration: float, col: Color, width: float, ga: float, s: float) -> void:
+
+func _draw_one_shock(
+		canvas: CanvasItem,
+		shock_age: float,
+		delay: float,
+		duration: float,
+		col: Color,
+		width: float,
+		ga: float,
+		s: float
+) -> void:
 	var t: float = shock_age - delay
 	if t < 0.0 or t > duration:
 		return
@@ -191,6 +222,7 @@ func _draw_one_shock(canvas: CanvasItem, shock_age: float, delay: float, duratio
 		pts.append(_caster + Vector2(cos(a), sin(a)) * r + Vector2(0.0, -50.0))
 	canvas.draw_polyline(pts, Color(col.r, col.g, col.b, alpha), w, true)
 
+
 func _draw_smoke_pass(canvas: CanvasItem) -> void:
 	var ga: float = _global_alpha()
 	if ga <= 0.0:
@@ -209,6 +241,7 @@ func _draw_smoke_pass(canvas: CanvasItem) -> void:
 		else:
 			col = Color(0.70, 0.55, 0.35, a)
 		canvas.draw_circle(Vector2(p["x"], p["y"]), r, col)
+
 
 func _draw_glow_pass(canvas: CanvasItem) -> void:
 	var ga: float = _global_alpha()
@@ -235,6 +268,7 @@ func _draw_glow_pass(canvas: CanvasItem) -> void:
 	if _target != Vector2.ZERO:
 		_draw_suction_line(canvas, ga)
 
+
 func _draw_word(canvas: CanvasItem, ga: float) -> void:
 	# "Attention!" 3개 — 시전자 머리 위, 각 인스턴스마다 랜덤 회전·크기·오프셋
 	var word_age: float = _age - IMPACT_DELAY
@@ -248,7 +282,7 @@ func _draw_word(canvas: CanvasItem, ga: float) -> void:
 	if alpha <= 0.01:
 		return
 	var theme_font: Font = null
-	var sacred = get_node_or_null("/root/SacredTheme")
+	var sacred: Node = get_node_or_null("/root/SacredTheme")
 	if sacred and sacred.theme != null:
 		theme_font = sacred.theme.default_font
 	if theme_font == null:
@@ -270,11 +304,13 @@ func _draw_word(canvas: CanvasItem, ga: float) -> void:
 		var draw_pos := Vector2(-size_v.x * 0.5, 0.0)
 		# 그림자 (붉음)
 		canvas.draw_string(theme_font, draw_pos + Vector2(0.0, 3.0), text,
-			HORIZONTAL_ALIGNMENT_LEFT, -1, fsize, Color(COL_DEEP.r, COL_DEEP.g, COL_DEEP.b, alpha * 0.9))
+			HORIZONTAL_ALIGNMENT_LEFT, -1, fsize,
+			Color(COL_DEEP.r, COL_DEEP.g, COL_DEEP.b, alpha * 0.9))
 		# 본체 (흰)
 		canvas.draw_string(theme_font, draw_pos, text,
 			HORIZONTAL_ALIGNMENT_LEFT, -1, fsize, Color(COL_HOT.r, COL_HOT.g, COL_HOT.b, alpha))
 	canvas.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
 
 # ── 타겟 → 시전자 점선 (성장) ──
 # 점선이 타겟 위에서 시작해 시전자 방향으로 점차 길어지며 이어지는 느낌.
@@ -316,6 +352,7 @@ func _draw_suction_line(canvas: CanvasItem, ga: float) -> void:
 		canvas.draw_line(a_pos, b_pos, col, 1.8, true)
 		t += step
 
+
 # ── 블렌드 분리 레이어 ──
 class _DrawLayer:
 	extends Node2D
@@ -330,7 +367,11 @@ class _DrawLayer:
 
 	func _draw() -> void:
 		match get_meta("pass", "glow"):
-			"bg":    _fx._draw_bg_pass(self)
-			"shock": _fx._draw_shock_pass(self)
-			"smoke": _fx._draw_smoke_pass(self)
-			_:       _fx._draw_glow_pass(self)
+			"bg":
+				_fx._draw_bg_pass(self)
+			"shock":
+				_fx._draw_shock_pass(self)
+			"smoke":
+				_fx._draw_smoke_pass(self)
+			_:
+				_fx._draw_glow_pass(self)

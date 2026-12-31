@@ -18,6 +18,13 @@ const T := Card.CardType
 const E := Effect.EffectType
 const HID := "musashi"
 
+var passed := 0
+var failed := 0
+var texts: Dictionary = {}  # 이 묶음의 문구 키 → 한국어
+var toasts: Array = []  # 마지막 전투의 알림 [키, 인자]
+var ended: Array = []  # 마지막 전투의 끝 ["won"/"lost"]
+
+
 class FakeGM extends Node:
 	var gold: int = 0
 	func spend_gold(amount: int) -> bool:
@@ -26,20 +33,17 @@ class FakeGM extends Node:
 		gold -= amount
 		return true
 
+
 # 게임 관리자를 바꿔 끼우는 전투 관리자. gm 이 null 이면 게임 관리자가 없는 전투.
 class Battle extends "res://autoload/battle_manager.gd":
 	var gm: Object = null
 	func _get_gm() -> Object:
 		return gm
 
-var passed := 0
-var failed := 0
-var texts: Dictionary = {}   # 이 묶음의 문구 키 → 한국어
-var toasts: Array = []       # 마지막 전투의 알림 [키, 인자]
-var ended: Array = []        # 마지막 전투의 끝 ["won"/"lost"]
 
 func _init() -> void:
 	call_deferred("_run")
+
 
 func _run() -> void:
 	AudioServer.set_bus_mute(0, true)
@@ -62,12 +66,14 @@ func _run() -> void:
 	print("Monster D: %d passed, %d failed" % [passed, failed])
 	quit(1 if failed else 0)
 
+
 func _same(got: Variant, want: Variant, label: String) -> void:
 	if got == want:
 		passed += 1
 	else:
 		failed += 1
 		print("  FAIL: monster_d %s — 나온 값 %s, 기대 %s" % [label, got, want])
+
 
 # ─── 준비물 (적 수치는 옛 단위, 영웅 체력은 그대로) ───
 
@@ -78,6 +84,7 @@ func _dummy(hp: int = 500) -> Resource:
 	enemy.max_hp = hp
 	enemy.intent_pattern = [wait]
 	return enemy
+
 
 func _battle(enemies: Array, hero_hp: int = 100, gm: Object = null) -> Object:
 	var bm := Battle.new()
@@ -101,10 +108,12 @@ func _battle(enemies: Array, hero_hp: int = 100, gm: Object = null) -> Object:
 	bm.setup_battle(enemies)
 	return bm
 
+
 func _free(bm: Object) -> void:
 	bm.deck_mgr.free()
 	bm.team_mgr.free()
 	bm.free()
+
 
 func _card(type: int, effects: Array) -> Resource:
 	var card := Card.new()
@@ -119,42 +128,53 @@ func _card(type: int, effects: Array) -> Resource:
 		card.effects.append(effect)
 	return card
 
+
 func _play(bm: Object, card: Resource) -> void:
 	bm.deck_mgr._heroes[HID]["hand"].append(card)
 	_same(bm.play_card(card, 0), true, "카드를 낸다")
+
 
 func _hit(bm: Object, times: int = 1) -> void:
 	for _i in range(times):
 		_play(bm, _card(T.ATTACK, [[E.DAMAGE, 2]]))
 
+
 func _skill(bm: Object, times: int = 1) -> void:
 	for _i in range(times):
 		_play(bm, _card(T.SKILL, [[E.BLOCK, 0]]))
+
 
 func _turns(bm: Object, times: int = 1) -> void:
 	for _i in range(times):
 		await bm._run_one_enemy_turn(0, true)
 
+
 func _hp(bm: Object) -> int:
 	return bm.team_mgr.get_current_hp(HID)
+
 
 # 문구 키가 있고 서식 자리 수가 인자 수와 같은가
 func _text_ok(key: String, args: Array) -> void:
 	_same(texts.get(key, "").count("%d") if texts.has(key) else -1, args.size(), "문구 " + key)
+
 
 func _checked(chips: Array) -> Array:
 	for chip: Dictionary in chips:
 		_text_ok(chip["tip_key"], chip.get("tip_args", []))
 	return chips
 
+
 func _chips(bm: Object) -> Array:
 	return _checked(bm.mech_enemy_readouts(0))
+
 
 func _hero_chips(bm: Object) -> Array:
 	return _checked(bm.mech_hero_readouts(HID))
 
+
 func _tips(chips: Array) -> Array:
 	return chips.map(func(c: Dictionary) -> String: return c["tip_key"].trim_prefix("mech."))
+
 
 # ─── C4 눈먼 사이클롭스 ───
 
@@ -197,7 +217,11 @@ func _test_blind_rage() -> void:
 	bm._apply_status_to_hero(HID, "exiled", 1)
 	bm._apply_status_to_enemy(0, "weak", 2)
 	await _turns(bm, 2)
-	_same([died, bm.is_enemy_alive(0), bm.is_battle_active], [[1], true, true], "D4-5 오폭으로 동료가 죽어도 전투는 이어진다")
+	_same(
+			[died, bm.is_enemy_alive(0), bm.is_battle_active],
+			[[1], true, true],
+			"D4-5 오폭으로 동료가 죽어도 전투는 이어진다"
+	)
 	_free(bm)
 
 	bm = _battle([Normals.cyclops(null), _dummy()])
@@ -205,7 +229,11 @@ func _test_blind_rage() -> void:
 	bm._apply_status_to_enemy(0, "weak", 1)
 	var info: Dictionary = bm.mech_intent_info(0, bm.get_enemy_current_intent(0))
 	_text_ok(info["tip_key"], info["tip_args"])
-	_same([info["tip_key"], info["tip_args"], info["number"]], ["mech.blind_rage.intent_tip", [1, 1], 18], "D4-6 의도 표시")
+	_same(
+			[info["tip_key"], info["tip_args"], info["number"]],
+			["mech.blind_rage.intent_tip", [1, 1], 18],
+			"D4-6 의도 표시"
+	)
 	_same(_tips(_chips(bm)), ["blind_rage.tip_on"], "약화 뒤 칩")
 	_same(bm.mech_intent_info(1, bm.get_enemy_current_intent(1)), {}, "다른 적의 의도에는 답하지 않는다")
 	# 무작위: 영웅과 다른 적이 모두 맞을 수 있고, 한 번에 하나만 맞는다.
@@ -258,8 +286,18 @@ func _test_sleepy_heads() -> void:
 	await bm._start_hero_turn(HID)
 	_skill(bm)
 	var bites: Array = bm.get_enemy_current_intents(0)
-	_same(bites.map(func(it: Resource) -> int: return bm.get_intent_display_damage(0, it)), [3, 3, 0], "D7-3 표시 피해")
-	_same(bites.slice(0, 2).map(func(it: Resource) -> Dictionary: return bm.mech_intent_info(0, it)), [{}, {}], "깨어 있는 머리는 그대로")
+	_same(
+			bites.map(func(it: Resource) -> int: return bm.get_intent_display_damage(0, it)),
+			[3, 3, 0],
+			"D7-3 표시 피해"
+	)
+	_same(
+			bites.slice(0, 2).map(
+					func(it: Resource) -> Dictionary: return bm.mech_intent_info(0, it)
+			),
+			[{}, {}],
+			"깨어 있는 머리는 그대로"
+	)
 	var info: Dictionary = bm.mech_intent_info(0, bites[2])
 	_text_ok(info["tip_key"], [])
 	_text_ok(info["label_key"], [])
@@ -289,17 +327,30 @@ func _test_sleepy_heads() -> void:
 	bm = _battle([Normals.cerberus(null)])
 	_same(bm.mech_has(0, "charge_break"), false, "D7-7 충전 끊기 없음")
 	bm._deal_damage_to_enemy(0, 81)
-	_same([bm.get_enemy_status(0).get("stun", 0), bm.is_counter_window_active(0)], [0, false], "D7-7 크게 때려도 기절하지 않는다")
+	_same(
+			[bm.get_enemy_status(0).get("stun", 0), bm.is_counter_window_active(0)],
+			[0, false],
+			"D7-7 크게 때려도 기절하지 않는다"
+	)
 	await _turns(bm)
 	_same(_hp(bm), 88, "D7-7 그래도 세 번 문다")
 	_free(bm)
 
+
 func _test_sleepy_heads_elite() -> void:
 	var bm := _battle([Act2.cerberus(null)], 1000)
 	var pattern: Array = bm._get_active_pattern(0)
-	_same([pattern.size(), pattern[2].action_type, pattern[2].status_type, pattern[2].value], [5, A.DISPEL, "tokens", 3], "D7-8 병사 지우기 자리")
+	_same(
+			[pattern.size(), pattern[2].action_type, pattern[2].status_type, pattern[2].value],
+			[5, A.DISPEL, "tokens", 3],
+			"D7-8 병사 지우기 자리"
+	)
 	for at: int in [0, 1]:
-		_same(pattern[at].payoff_intents.map(func(it: Resource) -> int: return it.value), [21, 21, 21], "D7-8 물기 값")
+		_same(
+				pattern[at].payoff_intents.map(func(it: Resource) -> int: return it.value),
+				[21, 21, 21],
+				"D7-8 물기 값"
+		)
 	_same(bm.mech_has(0, "charge_break"), false, "엘리트도 충전 끊기 없음")
 	await bm._start_hero_turn(HID)
 	_skill(bm, 2)
@@ -314,13 +365,16 @@ func _test_sleepy_heads_elite() -> void:
 	_same(bm._get_active_pattern(0)[0].payoff_intents[0].value, 7, "D7-9 혼자일 때 물기 값")
 	_free(bm)
 
+
 # ─── C14 메두사 ───
 
 func _stone(bm: Object) -> int:
 	return int(bm.mech_hero_state(HID, "petrify_gaze").get("n", 0))
 
+
 func _stun(bm: Object) -> int:
 	return int(bm.get_hero_status(HID).get("stun", 0))
+
 
 func _test_petrify() -> void:
 	var bm := _battle([Act1.medusa(null)], 1000)
@@ -359,9 +413,14 @@ func _test_petrify() -> void:
 	_same(_stone(bm), 2, "석화는 차례가 바뀌어도 남는다")
 	bm._enemy_hp[0] = 2
 	_hit(bm)
-	_same([bm.is_enemy_alive(0), _stun(bm), _hero_chips(bm)], [false, 0, []], "D14-8 죽이는 타격으로는 기절하지 않는다")
+	_same(
+			[bm.is_enemy_alive(0), _stun(bm), _hero_chips(bm)],
+			[false, 0, []],
+			"D14-8 죽이는 타격으로는 기절하지 않는다"
+	)
 	_same(bm._mech_hero[HID].has("petrify_gaze"), false, "죽으면 석화 기록이 사라진다")
 	_free(bm)
+
 
 func _test_petrify_mirror() -> void:
 	var bm := _battle([Act1.medusa(null)], 1000)
@@ -372,11 +431,23 @@ func _test_petrify_mirror() -> void:
 		_same(_tips(_hero_chips(bm)), ["petrify_gaze.tip", "petrify_gaze.mirror_tip"], "D14-5 거울 칩")
 		_hit(bm, 2)
 		if turn == 1:
-			_same([_stone(bm), bm.mech_state(0, "petrify_gaze")["self"]], [0, 1], "D14-5 차례당 하나만 돌아간다")
+			_same(
+					[_stone(bm), bm.mech_state(0, "petrify_gaze")["self"]],
+					[0, 1],
+					"D14-5 차례당 하나만 돌아간다"
+			)
 			_same(_chips(bm)[0]["text"], "1/3", "메두사 칩")
 		if turn == 2:
 			_same(bm.get_enemy_status(0).get("stun", 0), 0, "D14-6 두 번으로는 굳지 않는다")
-	_same([bm.get_enemy_status(0).get("stun", 0), bm.mech_state(0, "petrify_gaze"), _chips(bm)[0]["text"]], [1, {"self": 0, "need": 5}, "0/5"], "D14-6 세 번째에 굳는다")
+	_same(
+			[
+				bm.get_enemy_status(0).get("stun", 0),
+				bm.mech_state(0, "petrify_gaze"),
+				_chips(bm)[0]["text"],
+			],
+			[1, {"self": 0, "need": 5}, "0/5"],
+			"D14-6 세 번째에 굳는다"
+	)
 	_same([toasts, _stone(bm)], [[["petrify_gaze.toast_self", []]], 0], "메두사 알림")
 	var before: int = _hp(bm)
 	await _turns(bm)
@@ -394,6 +465,7 @@ func _test_petrify_mirror() -> void:
 	_same([_stone(bm), bm.mech_state(0, "petrify_gaze")["self"]], [2, 1], "방어를 먼저 얻고 때린 카드")
 	_free(bm)
 
+
 func _test_petrify_old_gaze() -> void:
 	var bm := _battle([Act1.medusa(null)], 1000)
 	await bm._start_hero_turn(HID)
@@ -403,12 +475,14 @@ func _test_petrify_old_gaze() -> void:
 	_same([_hp(bm), _stun(bm), _stone(bm)], [979, 1, 1], "D14-9 충전 시선은 그대로")
 	_free(bm)
 
+
 # ─── C17 카론 ───
 
 func _charon_hits(bm: Object, times: int) -> void:
 	for _i in range(times):
 		bm._enemy_intent_index[0] = 2
 		await _turns(bm)
+
 
 func _test_ferry_toll() -> void:
 	var bm := _battle([Act2.charon(null)], 1000)
@@ -420,7 +494,16 @@ func _test_ferry_toll() -> void:
 	bm._deal_damage_to_hero(HID, 5)
 	_same(bm.mech_state(0, "ferry_toll")["purse"], 0, "카론이 때린 피해가 아니면 뱃삯이 없다")
 	await _charon_hits(bm, 1)
-	_same([bm.mech_state(0, "ferry_toll")["purse"], _tips(_chips(bm)), _chips(bm)[1]["text"], _chips(bm)[0]["text"]], [8, ["ferry_toll.tip", "ferry_toll.purse_tip"], "8", "4"], "D17-1 체력을 잃으면 8")
+	_same(
+			[
+				bm.mech_state(0, "ferry_toll")["purse"],
+				_tips(_chips(bm)),
+				_chips(bm)[1]["text"],
+				_chips(bm)[0]["text"],
+			],
+			[8, ["ferry_toll.tip", "ferry_toll.purse_tip"], "8", "4"],
+			"D17-1 체력을 잃으면 8"
+	)
 	_free(bm)
 
 	bm = _battle([Act2.charon(null)], 9000)
@@ -430,9 +513,17 @@ func _test_ferry_toll() -> void:
 
 	bm = _battle([Act2.charon(null)], 1000)
 	await _turns(bm, 5)
-	_same([bm.mech_state(0, "ferry_toll")["purse"], bm.mech_state(0, "ferry_toll")["expired"]], [16, false], "다섯 차례 뒤")
+	_same(
+			[bm.mech_state(0, "ferry_toll")["purse"], bm.mech_state(0, "ferry_toll")["expired"]],
+			[16, false],
+			"다섯 차례 뒤"
+	)
 	bm._deal_damage_to_enemy(0, 9999)
-	_same([ended, bm.mech_state(0, "ferry_toll")], [["won"], {"purse": 0, "turns": 5, "expired": false, "loss": 0}], "D17-3 기한 안에 잡으면 돌려받는다")
+	_same(
+			[ended, bm.mech_state(0, "ferry_toll")],
+			[["won"], {"purse": 0, "turns": 5, "expired": false, "loss": 0}],
+			"D17-3 기한 안에 잡으면 돌려받는다"
+	)
 	_same(toasts, [["ferry_toll.toast_back", [16]]], "D17-3 알림")
 	_free(bm)
 
@@ -453,6 +544,7 @@ func _test_ferry_toll() -> void:
 	_same([ended, bm.mech_state(0, "ferry_toll")["loss"]], [["lost"], 0], "D17-5 진 전투에서는 정산하지 않는다")
 	_free(bm)
 
+
 func _test_ferry_gold() -> void:
 	var gm := FakeGM.new()
 	gm.gold = 5
@@ -467,7 +559,11 @@ func _test_ferry_gold() -> void:
 	bm = _battle([Act2.charon(null)], 1000, gm)
 	await _charon_hits(bm, 6)
 	bm._deal_damage_to_enemy(0, 9999)
-	_same([bm.mech_state(0, "ferry_toll")["loss"], gm.gold, toasts], [0, 0, [["ferry_toll.toast_expired", []]]], "금화가 없으면 아무 일도 없다")
+	_same(
+			[bm.mech_state(0, "ferry_toll")["loss"], gm.gold, toasts],
+			[0, 0, [["ferry_toll.toast_expired", []]]],
+			"금화가 없으면 아무 일도 없다"
+	)
 	_free(bm)
 	gm.gold = 50
 	bm = _battle([Act2.charon(null)], 1000, gm)
@@ -476,6 +572,7 @@ func _test_ferry_gold() -> void:
 	_same(gm.gold, 50, "기한 안에 잡으면 금화가 그대로다")
 	_free(bm)
 	gm.free()
+
 
 # ─── C20 불게 ───
 
@@ -492,7 +589,11 @@ func _test_fuse() -> void:
 	var info: Dictionary = bm.mech_intent_info(0, bm.get_enemy_current_intent(0))
 	_text_ok(info["tip_key"], info["tip_args"])
 	_text_ok(info["label_key"], [])
-	_same([info["icon"], info["number"], bm.get_enemy_block(0), bm.is_enemy_alive(0)], ["intent:attack_all", 10, 2, true], "폭발 직전")
+	_same(
+			[info["icon"], info["number"], bm.get_enemy_block(0), bm.is_enemy_alive(0)],
+			["intent:attack_all", 10, 2, true],
+			"폭발 직전"
+	)
 	await _turns(bm)
 	_same([_hp(bm), bm.is_enemy_alive(0), ended], [84, false, ["won"]], "D20-1 폭발하고 사라진다")
 	_same(toasts, [["fuse.toast", []]], "폭발 알림")
@@ -515,7 +616,11 @@ func _test_fuse() -> void:
 			bm._enemy_status[0]["poison_dur"] = 0
 		else:
 			bm._deal_damage_to_enemy(0, 14)
-		_same([bm.get_enemy_hp(0), bm.get_enemy_status(0).get("strength", 0), bm._enemy_phase[0]], [14, 1, 1], "D20-3 힘은 한 번만 붙는다")
+		_same(
+				[bm.get_enemy_hp(0), bm.get_enemy_status(0).get("strength", 0), bm._enemy_phase[0]],
+				[14, 1, 1],
+				"D20-3 힘은 한 번만 붙는다"
+		)
 		_same([_chips(bm)[0]["text"], _chips(bm)[0]["tip_args"]], ["1", [1, 11]], "D20-3 도화선은 그대로")
 		await _turns(bm)
 		_same([_hp(bm), ended], [83, ["won"]], "D20-3 더 큰 폭발")
@@ -529,7 +634,11 @@ func _test_fuse() -> void:
 	crab.death_trigger = rattle
 	bm = _battle([crab, _dummy()])
 	await _turns(bm, 3)
-	_same([_hp(bm), bm._enemy_alive, bm.is_battle_active, bm.mech_enemy_readouts(0)], [84, [false, true], true, []], "D20-5 단말마 없이 떠나고 전투는 이어진다")
+	_same(
+			[_hp(bm), bm._enemy_alive, bm.is_battle_active, bm.mech_enemy_readouts(0)],
+			[84, [false, true], true, []],
+			"D20-5 단말마 없이 떠나고 전투는 이어진다"
+	)
 	await bm._run_one_enemy_turn(0, true)
 	_same(_hp(bm), 84, "떠난 불게는 다시 움직이지 않는다")
 	_free(bm)
@@ -543,8 +652,11 @@ func _test_fuse() -> void:
 
 func _test_battles_end() -> void:
 	var cases := {
-		"blind_rage": Normals.cyclops, "sleepy_heads": Normals.cerberus, "petrify_gaze": Act1.medusa,
-		"ferry_toll": Act2.charon, "fuse": Normals.fire_crab,
+		"blind_rage": Normals.cyclops,
+		"sleepy_heads": Normals.cerberus,
+		"petrify_gaze": Act1.medusa,
+		"ferry_toll": Act2.charon,
+		"fuse": Normals.fire_crab,
 	}
 	for id: String in cases:
 		var bm := _battle([cases[id].call(null)])
@@ -556,13 +668,27 @@ func _test_battles_end() -> void:
 			await bm.end_player_turn()
 		_same([ended.size(), bm.is_battle_active], [1, false], "%s 혼자 싸워도 끝난다 (%d차례)" % [id, turns])
 		bm.setup_battle([_dummy()])
-		_same([bm.mech_has(0, id), bm._mech[0]["s"], bm._mech_hero], [false, {}, {}], id + " 상태가 다음 전투에 남지 않는다")
+		_same(
+				[bm.mech_has(0, id), bm._mech[0]["s"], bm._mech_hero],
+				[false, {}, {}],
+				id + " 상태가 다음 전투에 남지 않는다"
+		)
 		_free(bm)
 
+
 func _test_describe() -> void:
-	for enemy: Resource in [Normals.cyclops(null), Normals.cerberus(null), Act1.medusa(null), Act2.cerberus(null), Act2.charon(null), Normals.fire_crab(null)]:
+	for enemy: Resource in [
+		Normals.cyclops(null),
+		Normals.cerberus(null),
+		Act1.medusa(null),
+		Act2.cerberus(null),
+		Act2.charon(null),
+		Normals.fire_crab(null),
+	]:
 		enemy.signatures_enabled = false
-		var ours: Array = Mechanics.describe(enemy).filter(func(d: Dictionary) -> bool: return texts.has(d["desc_key"]))
+		var ours: Array = Mechanics.describe(enemy).filter(
+				func(d: Dictionary) -> bool: return texts.has(d["desc_key"])
+		)
 		_same(ours.size(), 1, enemy.enemy_name + " 도감 설명")
 		_text_ok(ours[0]["name_key"], [])
 		_text_ok(ours[0]["desc_key"], ours[0]["desc_args"])

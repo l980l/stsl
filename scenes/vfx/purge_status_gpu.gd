@@ -9,12 +9,14 @@ var _peak_made: bool = false
 var _gpu_hold_ember: GPUParticles2D
 var _hold_made: bool = false
 
+
 func _process(delta: float) -> void:
 	super._process(delta)
 	var ga: float = _global_alpha()
 	for child in get_children():
 		if child is GPUParticles2D:
 			child.modulate.a = ga
+
 
 # peak: spark 24 GPU (teal 70% + pure 30%)
 func _spawn_peak_burst() -> void:
@@ -46,6 +48,7 @@ func _spawn_peak_burst() -> void:
 	})
 	spark_pure.position = ctr
 	add_child(spark_pure)
+
 
 # hold ember GPU continuous (bone)
 func _spawn_hold_ember() -> void:

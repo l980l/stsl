@@ -8,32 +8,19 @@ extends Node2D
 
 var _particle_scale_override: float = -1.0
 
-func _pcount(n: int) -> int:
-	if _particle_scale_override > 0.0:
-		return maxi(1, int(round(n * _particle_scale_override)))
-	var gs := get_node_or_null("/root/GameSettings")
-	return n if gs == null else maxi(1, int(round(n * gs.particle_count_scale())))
+const COL_HOT := Color(1.0, 1.0, 1.0)
+const COL_EMBER := Color(0.956, 0.862, 0.627)  # #f4dca0
+const COL_FIRE := Color(1.0, 0.541, 0.227)  # #ff8a3a
+const COL_CHAR := Color(0.227, 0.121, 0.047)  # #3a1f0c
+const COL_ASH := Color(0.478, 0.454, 0.4)  # #7a7466
 
-func _scale() -> float:
-	if _particle_scale_override > 0.0:
-		return _particle_scale_override
-	var gs := get_node_or_null("/root/GameSettings")
-	return 1.0 if gs == null else gs.particle_count_scale()
-
-
-const COL_HOT   := Color(1.0, 1.0, 1.0)
-const COL_EMBER := Color(0.956, 0.862, 0.627)   # #f4dca0
-const COL_FIRE  := Color(1.0, 0.541, 0.227)     # #ff8a3a
-const COL_CHAR  := Color(0.227, 0.121, 0.047)   # #3a1f0c
-const COL_ASH   := Color(0.478, 0.454, 0.4)     # #7a7466
-
-const CARD_W       := 180.0
-const CARD_H       := 250.0
+const CARD_W := 180.0
+const CARD_H := 250.0
 const IMPACT_DELAY := 0.1
-const SWEEP_TIME   := 0.9              # ember line 위→아래 이동 시간
-const HOLD_TIME    := 1.0              # IMPACT 이후 효과 진행 (sweep 포함)
-const FADE_TIME    := 0.3
-const PSPEED       := 60.0
+const SWEEP_TIME := 0.9  # ember line 위→아래 이동 시간
+const HOLD_TIME := 1.0  # IMPACT 이후 효과 진행 (sweep 포함)
+const FADE_TIME := 0.3
+const PSPEED := 60.0
 
 signal screen_effect
 
@@ -42,12 +29,28 @@ var _card_size := Vector2(CARD_W, CARD_H)
 var _age := -1.0
 var _impact_emitted := false
 var _particles: Array = []
-var _ash_layer: Node2D     # normal blend — 회색 재 (가산이면 안 보임)
-var _glow_layer: Node2D    # 가산 blend — ember line, embers, flash, stamp
+var _ash_layer: Node2D  # normal blend — 회색 재 (가산이면 안 보임)
+var _glow_layer: Node2D  # 가산 blend — ember line, embers, flash, stamp
+
+
+func _pcount(n: int) -> int:
+	if _particle_scale_override > 0.0:
+		return maxi(1, int(round(n * _particle_scale_override)))
+	var gs := get_node_or_null("/root/GameSettings")
+	return n if gs == null else maxi(1, int(round(n * gs.particle_count_scale())))
+
+
+func _scale() -> float:
+	if _particle_scale_override > 0.0:
+		return _particle_scale_override
+	var gs := get_node_or_null("/root/GameSettings")
+	return 1.0 if gs == null else gs.particle_count_scale()
+
 
 # 카드 크기 override — vfx_preview 에서는 더미 카드 크기, 게임에선 실제 카드 노드 크기.
 func set_card_size(size: Vector2) -> void:
 	_card_size = size
+
 
 func _ready() -> void:
 	set_process(false)
@@ -60,6 +63,7 @@ func _ready() -> void:
 	add_child(_glow_layer)
 	_glow_layer.set_meta("pass", "glow")
 
+
 func play(_caster_pos: Vector2, target_pos: Vector2) -> void:
 	_card_pos = target_pos
 	_age = 0.0
@@ -68,14 +72,17 @@ func play(_caster_pos: Vector2, target_pos: Vector2) -> void:
 	if is_inside_tree():
 		queue_free()
 
+
 func _card_rect() -> Rect2:
 	return Rect2(_card_pos - _card_size * 0.5, _card_size)
+
 
 # 현재 sweep y 위치 (ember line 의 y)
 func _sweep_y() -> float:
 	var sweep_t: float = clampf((_age - IMPACT_DELAY) / SWEEP_TIME, 0.0, 1.0)
 	var rect := _card_rect()
 	return rect.position.y + sweep_t * rect.size.y
+
 
 func _spawn_ember() -> void:
 	var rect := _card_rect()
@@ -89,6 +96,7 @@ func _spawn_ember() -> void:
 		"size": 1.4 + randf() * 1.4,
 		"kind": "ember",
 	})
+
 
 func _spawn_ash() -> void:
 	var rect := _card_rect()
@@ -104,6 +112,7 @@ func _spawn_ash() -> void:
 		"rot": randf() * TAU,
 		"rot_v": randf_range(-2.0, 2.0),
 	})
+
 
 func _process(delta: float) -> void:
 	_age += delta
@@ -130,12 +139,14 @@ func _process(delta: float) -> void:
 	_ash_layer.queue_redraw()
 	_glow_layer.queue_redraw()
 
+
 func _global_alpha() -> float:
 	var end_phase: float = IMPACT_DELAY + HOLD_TIME
 	if _age < end_phase:
 		return clampf(_age / 0.1, 0.0, 1.0)
 	var t: float = (_age - end_phase) / FADE_TIME
 	return clampf(1.0 - t, 0.0, 1.0)
+
 
 # ── ash (normal blend) — 회색 재 입자 ──
 func _draw_ash_pass(canvas: CanvasItem) -> void:
@@ -161,6 +172,7 @@ func _draw_ash_pass(canvas: CanvasItem) -> void:
 			pts.append(p["pos"] + Vector2(rx, ry))
 		canvas.draw_colored_polygon(pts, Color(COL_ASH.r, COL_ASH.g, COL_ASH.b, a))
 
+
 # ── glow (가산 blend) — ember line, embers, flash ──
 func _draw_glow_pass(canvas: CanvasItem) -> void:
 	var ga: float = _global_alpha()
@@ -173,9 +185,12 @@ func _draw_glow_pass(canvas: CanvasItem) -> void:
 		var k: float = p["life"] / p["max_life"]
 		var a: float = (1.0 - k) * ga
 		var pr: float = p["size"]
-		canvas.draw_circle(p["pos"], pr * 1.8, Color(COL_EMBER.r, COL_EMBER.g, COL_EMBER.b, a * 0.45))
+		canvas.draw_circle(
+				p["pos"], pr * 1.8, Color(COL_EMBER.r, COL_EMBER.g, COL_EMBER.b, a * 0.45)
+		)
 		canvas.draw_circle(p["pos"], pr, Color(COL_EMBER.r, COL_EMBER.g, COL_EMBER.b, a))
 	_draw_flash(canvas, ga)
+
 
 # ember line — 카드 가로 폭, 위→아래 sweep
 func _draw_ember_line(canvas: CanvasItem, ga: float) -> void:
@@ -189,7 +204,9 @@ func _draw_ember_line(canvas: CanvasItem, ga: float) -> void:
 	var alpha: float = ga
 	# 글로우 (넓고 옅게)
 	var glow_h := 24.0
-	canvas.draw_rect(Rect2(rect.position.x - 8.0, line_y - glow_h * 0.5, rect.size.x + 16.0, glow_h),
+	canvas.draw_rect(Rect2(
+			rect.position.x - 8.0, line_y - glow_h * 0.5, rect.size.x + 16.0, glow_h
+	),
 		Color(COL_EMBER.r, COL_EMBER.g, COL_EMBER.b, alpha * 0.25))
 	# 화염 (중간 두께, 주황)
 	var fire_h := 8.0
@@ -199,6 +216,7 @@ func _draw_ember_line(canvas: CanvasItem, ga: float) -> void:
 	var core_h := 2.5
 	canvas.draw_rect(Rect2(rect.position.x, line_y - core_h * 0.5, rect.size.x, core_h),
 		Color(COL_HOT.r, COL_HOT.g, COL_HOT.b, alpha))
+
 
 # 카드 영역 중심에 짧은 황금 flash
 func _draw_flash(canvas: CanvasItem, ga: float) -> void:
@@ -214,8 +232,13 @@ func _draw_flash(canvas: CanvasItem, ga: float) -> void:
 	alpha *= ga * 0.85
 	if alpha <= 0.0:
 		return
-	canvas.draw_circle(_card_pos, _card_size.x * 0.7, Color(COL_EMBER.r, COL_EMBER.g, COL_EMBER.b, alpha * 0.4))
-	canvas.draw_circle(_card_pos, _card_size.x * 0.4, Color(COL_HOT.r, COL_HOT.g, COL_HOT.b, alpha * 0.55))
+	canvas.draw_circle(
+			_card_pos, _card_size.x * 0.7, Color(COL_EMBER.r, COL_EMBER.g, COL_EMBER.b, alpha * 0.4)
+	)
+	canvas.draw_circle(
+			_card_pos, _card_size.x * 0.4, Color(COL_HOT.r, COL_HOT.g, COL_HOT.b, alpha * 0.55)
+	)
+
 
 # ── 블렌드 분리 레이어 ──
 class _DrawLayer:
@@ -231,5 +254,7 @@ class _DrawLayer:
 
 	func _draw() -> void:
 		match get_meta("pass", "glow"):
-			"ash": _fx._draw_ash_pass(self)
-			_:    _fx._draw_glow_pass(self)
+			"ash":
+				_fx._draw_ash_pass(self)
+			_:
+				_fx._draw_glow_pass(self)

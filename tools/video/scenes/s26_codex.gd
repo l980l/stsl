@@ -1,13 +1,22 @@
 extends SceneTree
 var d: RefCounted
-func _initialize() -> void: _run.call_deferred()
+
+
+func _initialize() -> void:
+	_run.call_deferred()
+
+
 func _run() -> void:
 	d = load("res://tools/video/director.gd").new(self)
-	if not d.start(17): return
+	if not d.start(17):
+		return
 	var t := "도감"
-	for c in CardCatalog.get_all_cards(): d.pm.discover_card(c.owner_id + "|" + c.card_name)
-	for r in RelicCatalog.get_all_relics(): d.pm.discover_relic(r.relic_name)
-	for m in load("res://resources/monster_catalog.gd").get_all_monsters(): d.pm.discover_monster(m.enemy_name)
+	for c in CardCatalog.get_all_cards():
+		d.pm.discover_card(c.owner_id + "|" + c.card_name)
+	for r in RelicCatalog.get_all_relics():
+		d.pm.discover_relic(r.relic_name)
+	for m in load("res://resources/monster_catalog.gd").get_all_monsters():
+		d.pm.discover_monster(m.enemy_name)
 	await d.go("res://scenes/main_menu/main_menu_scene.tscn")
 	await d.press(d.button("도감"))
 	await d.wait(1.0)

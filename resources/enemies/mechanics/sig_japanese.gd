@@ -10,8 +10,10 @@ const DEFAULTS := {
 	EnemyRes.Grade.BOSS: {"n_regen": 2},
 }
 
+
 static func on_attach(bm: Object, me: int, _ev: Dictionary) -> void:
 	bm.mech_state(me, ID).merge({"ward": 1, "cd": 0}, true)
+
 
 static func enemy_incoming(bm: Object, me: int, ev: Dictionary) -> void:
 	var state: Dictionary = bm.mech_state(me, ID)
@@ -23,6 +25,7 @@ static func enemy_incoming(bm: Object, me: int, ev: Dictionary) -> void:
 	bm.signature_fired.emit(me, "kekkai", "")
 	bm.mech_notify("enemy_%d" % me)
 
+
 static func enemy_turn_end(bm: Object, me: int, _ev: Dictionary) -> void:
 	var state: Dictionary = bm.mech_state(me, ID)
 	if state["ward"] == 1:
@@ -33,6 +36,7 @@ static func enemy_turn_end(bm: Object, me: int, _ev: Dictionary) -> void:
 		state["cd"] = 0
 	bm.mech_notify("enemy_%d" % me)
 
+
 static func readouts(bm: Object, me: int) -> Array:
 	var state: Dictionary = bm.mech_state(me, ID)
 	if state["ward"] == 1:
@@ -41,11 +45,18 @@ static func readouts(bm: Object, me: int) -> Array:
 	return [{"icon": "signature:kekkai", "text": "0", "tip_key": "mech.sig_japanese.tip_down",
 		"tip_args": [state["cd"]], "color": Color(0.6, 0.6, 0.6)}]
 
+
 static func describe(enemy: Resource, params: Dictionary) -> Dictionary:
-	return {"name_key": "mech.sig_japanese.name", "desc_key": "mech.sig_japanese.desc", "desc_args": [_value(enemy, params, "n_regen")]}
+	return {
+		"name_key": "mech.sig_japanese.name",
+		"desc_key": "mech.sig_japanese.desc",
+		"desc_args": [_value(enemy, params, "n_regen")],
+	}
+
 
 static func _p(bm: Object, me: int, key: String) -> int:
 	return _value(bm._enemies[me], bm.mech_params(me, ID), key)
+
 
 # 명시 매개변수가 먼저, 없으면 등급별 기본값.
 static func _value(enemy: Resource, params: Dictionary, key: String) -> int:

@@ -9,6 +9,7 @@ const IntentRes = preload("res://resources/intent_resource.gd")
 
 const PROFILE_META := "stsl_enemy_small_numbers_v1"
 
+
 # Convert one complete enemy graph: regular intent patterns, phase patterns,
 # charge payoff intents and death triggers are all part of the same battle
 # object.  Counts, durations, speeds and percentage values deliberately stay
@@ -41,12 +42,15 @@ static func convert(enemy: Resource) -> Resource:
 	converted.set_meta(PROFILE_META, true)
 	return converted
 
+
 static func is_converted(enemy: Resource) -> bool:
 	return enemy != null and enemy.has_meta(PROFILE_META)
+
 
 static func _convert_intent_array(intents: Array, seen: Dictionary) -> void:
 	for intent in intents:
 		_convert_intent(intent, seen)
+
 
 static func _convert_intent(intent: Resource, seen: Dictionary) -> void:
 	if intent == null:
@@ -66,6 +70,7 @@ static func _convert_intent(intent: Resource, seen: Dictionary) -> void:
 	for payoff in intent.payoff_intents:
 		_convert_intent(payoff, seen)
 
+
 static func _intent_value_is_hp_like(intent: Resource) -> bool:
 	match intent.action_type:
 		IntentRes.ActionType.ATTACK, IntentRes.ActionType.HEAL_ALLY, IntentRes.ActionType.SACRIFICE:
@@ -75,6 +80,7 @@ static func _intent_value_is_hp_like(intent: Resource) -> bool:
 		IntentRes.ActionType.DEBUFF:
 			return intent.status_type == "poison"
 	return false
+
 
 # 장치 매개변수: amt_ 로 시작하는 값만 체력류다. pct_·n_ 와 그 밖은 그대로 둔다.
 static func _convert_mechanics(enemy: Resource) -> void:
@@ -87,6 +93,7 @@ static func _convert_mechanics(enemy: Resource) -> void:
 		for key: Variant in item:
 			if str(key).begins_with("amt_"):
 				item[key] = CombatScale.amount(int(item[key]))
+
 
 static func _convert_phase_buffs(phase_buffs: Array) -> void:
 	for phase in phase_buffs:

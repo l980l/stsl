@@ -9,6 +9,7 @@ const BattleManagerClass = preload("res://autoload/battle_manager.gd")
 var passed: int = 0
 var failed: int = 0
 
+
 func run_all() -> Dictionary:
 	test_base_only()
 	test_flat_bonus()
@@ -21,6 +22,7 @@ func run_all() -> Dictionary:
 	test_no_negative_result()
 	return {"passed": passed, "failed": failed}
 
+
 func _assert(cond: bool, msg: String) -> void:
 	if cond:
 		passed += 1
@@ -29,8 +31,10 @@ func _assert(cond: bool, msg: String) -> void:
 		failed += 1
 		print("  FAIL: " + msg)
 
+
 func _make_ctx() -> BattleManagerClass.DamageContext:
 	return BattleManagerClass.DamageContext.new()
+
 
 func test_base_only() -> void:
 	print("[TestDamagePipeline] test_base_only")
@@ -38,6 +42,7 @@ func test_base_only() -> void:
 	var ctx := _make_ctx()
 	ctx.base = 20
 	_assert(BattleManagerClass.compute_damage(ctx) == 20, "base 20 → 20")
+
 
 func test_flat_bonus() -> void:
 	print("[TestDamagePipeline] test_flat_bonus")
@@ -47,6 +52,7 @@ func test_flat_bonus() -> void:
 	ctx.flat = 5
 	_assert(BattleManagerClass.compute_damage(ctx) == 25, "base 20 + flat 5 → 25")
 
+
 func test_out_pct() -> void:
 	print("[TestDamagePipeline] test_out_pct")
 	# base 20, out_pct 0.25 → floor(20 × 1.25) = 25
@@ -54,6 +60,7 @@ func test_out_pct() -> void:
 	ctx.base = 20
 	ctx.out_pct = 0.25
 	_assert(BattleManagerClass.compute_damage(ctx) == 25, "base 20 × (1+0.25) → 25")
+
 
 func test_combined_flat_out_pct_crit() -> void:
 	print("[TestDamagePipeline] test_combined_flat_out_pct_crit")
@@ -64,7 +71,10 @@ func test_combined_flat_out_pct_crit() -> void:
 	ctx.flat = 5
 	ctx.out_pct = 0.25
 	ctx.crit_mult = 3.0
-	_assert(BattleManagerClass.compute_damage(ctx) == 93, "base 20 flat 5 out_pct 0.25 crit ×3 → 93")
+	_assert(
+			BattleManagerClass.compute_damage(ctx) == 93, "base 20 flat 5 out_pct 0.25 crit ×3 → 93"
+	)
+
 
 func test_in_pct_vulnerable() -> void:
 	print("[TestDamagePipeline] test_in_pct_vulnerable")
@@ -74,6 +84,7 @@ func test_in_pct_vulnerable() -> void:
 	ctx.in_pct = 0.5
 	_assert(BattleManagerClass.compute_damage(ctx) == 30, "base 20 vulnerable(+0.5) → 30")
 
+
 func test_dnd_mult() -> void:
 	print("[TestDamagePipeline] test_dnd_mult")
 	# base 20, dnd_mult 2.0 → 40
@@ -81,6 +92,7 @@ func test_dnd_mult() -> void:
 	ctx.base = 20
 	ctx.dnd_mult = 2.0
 	_assert(BattleManagerClass.compute_damage(ctx) == 40, "base 20 dnd ×2 → 40")
+
 
 func test_mitigation_chain() -> void:
 	print("[TestDamagePipeline] test_mitigation_chain")
@@ -90,6 +102,7 @@ func test_mitigation_chain() -> void:
 	ctx.mitigation = [0.5, 0.2]
 	_assert(BattleManagerClass.compute_damage(ctx) == 10, "base 100 × 0.5 × 0.2 → 10")
 
+
 func test_invuln() -> void:
 	print("[TestDamagePipeline] test_invuln")
 	# invuln=true → 0 (base 999여도)
@@ -98,6 +111,7 @@ func test_invuln() -> void:
 	ctx.flat = 100
 	ctx.invuln = true
 	_assert(BattleManagerClass.compute_damage(ctx) == 0, "invuln → 0")
+
 
 func test_no_negative_result() -> void:
 	print("[TestDamagePipeline] test_no_negative_result")

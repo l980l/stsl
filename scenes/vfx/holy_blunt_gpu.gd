@@ -7,6 +7,7 @@ const _Helpers = preload("res://scenes/vfx/gpu_particle_helpers.gd")
 
 var _impact_made: bool = false
 
+
 func _spawn_impact_feathers() -> void:
 	if _impact_made:
 		return

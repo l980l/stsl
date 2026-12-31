@@ -1,5 +1,6 @@
 extends SceneTree
 
+
 func _init() -> void:
 	AudioServer.set_bus_mute(0, true)
 	var result: Dictionary = preload("res://tests/test_enemy_small_numbers.gd").new().run_all()

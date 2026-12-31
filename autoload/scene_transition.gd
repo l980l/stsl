@@ -14,6 +14,7 @@ var _battle_scene: PackedScene
 var _loading_bar: ProgressBar
 var last_art_preparation: Dictionary = {}
 
+
 func _ready() -> void:
 	layer = 100
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -38,26 +39,34 @@ func _ready() -> void:
 	# synchronous parsing happens at startup, not on the first battle click.
 	_warm_battle_scene()
 
+
 func _warm_battle_scene() -> void:
 	await RenderingServer.frame_post_draw  # 첫 화면을 먼저 보여 준다
 	ResourceLoader.load_threaded_request(BATTLE_PATH)
-	while ResourceLoader.load_threaded_get_status(BATTLE_PATH) == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+	while ResourceLoader.load_threaded_get_status(
+			BATTLE_PATH
+	) == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
 		await get_tree().process_frame
 	_take_battle_scene()
 	PIXEL_UI.warm_card_fonts(LocaleManager.current_locale, get_tree())
+
 
 func _take_battle_scene() -> void:
 	if _battle_scene != null:
 		return
 	# 화면을 한 번도 그리지 않았으면(--headless, 최소화) 아직 부탁하지 않았다
-	if ResourceLoader.load_threaded_get_status(BATTLE_PATH) == ResourceLoader.THREAD_LOAD_INVALID_RESOURCE:
+	if ResourceLoader.load_threaded_get_status(
+			BATTLE_PATH
+	) == ResourceLoader.THREAD_LOAD_INVALID_RESOURCE:
 		_battle_scene = load(BATTLE_PATH) as PackedScene
 	else:
 		_battle_scene = ResourceLoader.load_threaded_get(BATTLE_PATH) as PackedScene
 
+
 func _exit_tree() -> void:
 	_battle_scene = null
 	ART_CACHE.clear()
+
 
 func _prepare_battle_art() -> void:
 	var paths := ART_CACHE.battle_paths(TeamManager.heroes, GameManager.pending_enemies)
@@ -89,6 +98,7 @@ func _prepare_battle_art() -> void:
 		print("[stsl_cpu] ", JSON.stringify({"stage": "transition.prepare_art",
 			"details": last_art_preparation}))
 
+
 func go(path: String) -> void:
 	last_transition_error = OK
 	_overlay.mouse_filter = Control.MOUSE_FILTER_STOP
@@ -118,6 +128,7 @@ func go(path: String) -> void:
 	await get_tree().process_frame
 	await get_tree().process_frame
 	_fade_in(0.28)
+
 
 func _fade_in(duration: float) -> void:
 	_overlay.mouse_filter = Control.MOUSE_FILTER_STOP

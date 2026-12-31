@@ -7,14 +7,21 @@ const TYPE_DIR := "res://assets/art/cards/cardtypes/"
 const CARD_DIR := "res://assets/card_art/"
 const PixelSprite := preload("res://characters/pixel_sprite.gd")
 # 도트 그림이 대신하는 원본 폴더와, 배포판이 그대로 읽는 폴더
-const REPLACED_DIRS := ["res://assets/art/enemies/", "res://assets/art/events/", "res://assets/art/heroes/"]
+const REPLACED_DIRS := [
+	"res://assets/art/enemies/",
+	"res://assets/art/events/",
+	"res://assets/art/heroes/",
+]
 const KEPT_DIRS := ["ui", "chapters", "scenes", "backgrounds", "particles", "vfx"]
 
 var _passed := 0
 var _failed := 0
 
+
 func _init() -> void:
-	var text := FileAccess.get_file_as_string(ProjectSettings.globalize_path("res://").path_join("export_presets.cfg"))
+	var text := FileAccess.get_file_as_string(
+			ProjectSettings.globalize_path("res://").path_join("export_presets.cfg")
+	)
 	if text.is_empty():  # 격리 실행기는 폴더만 잇는다. tests/ 링크를 따라가 저장소의 설정을 읽는다.
 		var real := DirAccess.open("res://").read_link("tests")
 		text = FileAccess.get_file_as_string(real.get_base_dir().path_join("export_presets.cfg"))
@@ -27,7 +34,14 @@ func _init() -> void:
 	for dir: String in REPLACED_DIRS:
 		for f: String in _files(dir):
 			var id := f.get_file().get_basename()
-			if f.ends_with(".png") and not (ResourceLoader.exists("res://assets/pixel/art/events/%s.png" % id) if dir.ends_with("events/") else PixelSprite.has(id) and ResourceLoader.exists(PixelSprite.path(id))):
+			if (
+					f.ends_with(".png")
+					and not (ResourceLoader.exists(
+							"res://assets/pixel/art/events/%s.png" % id
+					) if dir.ends_with(
+							"events/"
+					) else PixelSprite.has(id) and ResourceLoader.exists(PixelSprite.path(id)))
+			):
 				bare.append(f)
 	_check(bare.is_empty(), "빼는 원본마다 도트 그림이 있다 (빠짐 %s)" % [bare.slice(0, 3)])
 	var presets := 0
@@ -36,11 +50,22 @@ func _init() -> void:
 			continue
 		presets += 1
 		var label: String = cfg.get_value(section, "name", section)
-		var filters: PackedStringArray = String(cfg.get_value(section, "exclude_filter")).split(",", false)
-		var included: PackedStringArray = String(cfg.get_value(section, "include_filter", "")).split(",", false)
-		_check(_excluded("res://assets/licenses/third_party.txt", included), "%s: 라이선스 글을 함께 넣는다" % label)
+		var filters: PackedStringArray = String(
+				cfg.get_value(section, "exclude_filter")
+		).split(",", false)
+		var included: PackedStringArray = String(
+				cfg.get_value(section, "include_filter", "")
+		).split(",", false)
+		_check(
+				_excluded("res://assets/licenses/third_party.txt", included),
+				"%s: 라이선스 글을 함께 넣는다" % label
+		)
 		# 원본이 없는 체크아웃에서도 영웅 폴더가 빠졌는지 알 수 있게 카드 그림 경로를 원본 경로로 바꿔 본다.
-		var sources := _files(SOURCE_DIR).filter(func(f: String) -> bool: return not f.begins_with(TYPE_DIR) and not f.ends_with(".gitkeep"))
+		var sources := _files(SOURCE_DIR).filter(
+				func(f: String) -> bool: return not f.begins_with(TYPE_DIR) and not f.ends_with(
+						".gitkeep"
+				)
+		)
 		for card: String in cards:
 			sources.append(card.replace(CARD_DIR, SOURCE_DIR).get_basename() + ".png")
 		for dir: String in REPLACED_DIRS:
@@ -61,11 +86,13 @@ func _init() -> void:
 	print("Export filter: %d passed, %d failed" % [_passed, _failed])
 	quit(1 if _failed else 0)
 
+
 func _excluded(path: String, filters: PackedStringArray) -> bool:
 	for filter in filters:
 		if path.trim_prefix("res://").matchn(filter.strip_edges()):
 			return true
 	return false
+
 
 func _files(dir: String) -> Array:
 	var out: Array = []
@@ -74,6 +101,7 @@ func _files(dir: String) -> Array:
 	for sub in DirAccess.get_directories_at(dir):
 		out.append_array(_files(dir + sub + "/"))
 	return out
+
 
 func _check(ok: bool, message: String) -> void:
 	if ok:

@@ -15,6 +15,7 @@ var _trail_made: bool = false
 var _burn_made: bool = false
 var _exploded: bool = false
 
+
 func _spawn_trail(_pos: Vector2) -> void:
 	if not _trail_made:
 		_trail_made = true
@@ -52,14 +53,18 @@ func _spawn_trail(_pos: Vector2) -> void:
 		_gpu_trail_flame.position = pp
 		_gpu_trail_ember.position = pp
 
+
 func _spawn_explosion(pos: Vector2) -> void:
 	if _exploded:
 		return
 	_exploded = true
 	# trail emitter 끄기
-	if is_instance_valid(_gpu_trail_smoke): _gpu_trail_smoke.emitting = false
-	if is_instance_valid(_gpu_trail_flame): _gpu_trail_flame.emitting = false
-	if is_instance_valid(_gpu_trail_ember): _gpu_trail_ember.emitting = false
+	if is_instance_valid(_gpu_trail_smoke):
+		_gpu_trail_smoke.emitting = false
+	if is_instance_valid(_gpu_trail_flame):
+		_gpu_trail_flame.emitting = false
+	if is_instance_valid(_gpu_trail_ember):
+		_gpu_trail_ember.emitting = false
 	# smoke 먼저 (z 가장 뒤)
 	var smoke := _Helpers.make_emitter({
 		"count": _pcount(40), "lifetime": 1.85, "color": COL_SMOKE,
@@ -95,6 +100,7 @@ func _spawn_explosion(pos: Vector2) -> void:
 	})
 	ember.position = pos
 	add_child(ember)
+
 
 func _spawn_burn() -> void:
 	if _burn_made:

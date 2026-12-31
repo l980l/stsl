@@ -8,43 +8,30 @@ extends Node2D
 # 파티클 갯수 — GameSettings.particle_count_scale 적용
 var _particle_scale_override: float = -1.0
 
-func _pcount(n: int) -> int:
-	if _particle_scale_override > 0.0:
-		return maxi(1, int(round(n * _particle_scale_override)))
-	var gs := get_node_or_null("/root/GameSettings")
-	return n if gs == null else maxi(1, int(round(n * gs.particle_count_scale())))
+const COL_HOT := Color(1.0, 1.0, 1.0)
+const COL_BRASS_300 := Color(0.956, 0.862, 0.627)  # #f4dca0
+const COL_BRASS := Color(0.909, 0.784, 0.470)  # #e8c878
+const COL_BRASS_MID := Color(0.721, 0.564, 0.164)  # #b8902a
+const COL_BRASS_DEEP := Color(0.419, 0.329, 0.094)  # #6b5418
+const COL_BANNER := Color(0.752, 0.219, 0.121)  # #c0381f 빨강 깃발
+const COL_BANNER_SHADE := Color(0.478, 0.109, 0.062)  # #7a1c10 깃발 그림자
+const COL_POLE := Color(0.227, 0.156, 0.078)  # #3a2814 깃대
 
-func _scale() -> float:
-	if _particle_scale_override > 0.0:
-		return _particle_scale_override
-	var gs := get_node_or_null("/root/GameSettings")
-	return 1.0 if gs == null else gs.particle_count_scale()
-
-
-const COL_HOT          := Color(1.0, 1.0, 1.0)
-const COL_BRASS_300    := Color(0.956, 0.862, 0.627)         # #f4dca0
-const COL_BRASS        := Color(0.909, 0.784, 0.470)         # #e8c878
-const COL_BRASS_MID    := Color(0.721, 0.564, 0.164)         # #b8902a
-const COL_BRASS_DEEP   := Color(0.419, 0.329, 0.094)         # #6b5418
-const COL_BANNER       := Color(0.752, 0.219, 0.121)         # #c0381f 빨강 깃발
-const COL_BANNER_SHADE := Color(0.478, 0.109, 0.062)         # #7a1c10 깃발 그림자
-const COL_POLE         := Color(0.227, 0.156, 0.078)         # #3a2814 깃대
-
-const CHARGE_TIME      := 0.3     # 깃대 솟구침
-const IMPACT_DELAY     := 0.5     # trumpet 발산 (peak)
-const HOLD_TIME        := 0.75    # banner + sigil + sunburst 잔존
-const FADE_TIME        := 0.5
-const RING_RADIUS      := 140.0
-const RING_SQUASH      := 0.32
-const SUNBURST_RAYS    := 12
-const SUNBURST_R       := 220.0
-const POLE_H           := 180.0   # 깃대 길이
-const POLE_X_OFFSET    := 30.0    # 캐릭터 옆 (오른손 든 듯)
-const FLAG_W           := 100.0   # 깃발 가로
-const FLAG_H           := 70.0
-const SIGIL_Y_OFFSET   := -150.0
-const SIGIL_R          := 32.0
-const PSPEED           := 60.0
+const CHARGE_TIME := 0.3  # 깃대 솟구침
+const IMPACT_DELAY := 0.5  # trumpet 발산 (peak)
+const HOLD_TIME := 0.75  # banner + sigil + sunburst 잔존
+const FADE_TIME := 0.5
+const RING_RADIUS := 140.0
+const RING_SQUASH := 0.32
+const SUNBURST_RAYS := 12
+const SUNBURST_R := 220.0
+const POLE_H := 180.0  # 깃대 길이
+const POLE_X_OFFSET := 30.0  # 캐릭터 옆 (오른손 든 듯)
+const FLAG_W := 100.0  # 깃발 가로
+const FLAG_H := 70.0
+const SIGIL_Y_OFFSET := -150.0
+const SIGIL_R := 32.0
+const PSPEED := 60.0
 
 ## 화면 플래시 + 사기 진작 SFX (peak = trumpet 발산 시점)
 signal screen_effect
@@ -53,6 +40,27 @@ var _target := Vector2.ZERO
 var _ground_pos := Vector2.ZERO
 var _has_ground: bool = false
 
+var _age := -1.0
+var _impact_emitted := false
+var _particles: Array = []
+var _ground_layer: Node2D
+var _glow_layer: Node2D
+
+
+func _pcount(n: int) -> int:
+	if _particle_scale_override > 0.0:
+		return maxi(1, int(round(n * _particle_scale_override)))
+	var gs := get_node_or_null("/root/GameSettings")
+	return n if gs == null else maxi(1, int(round(n * gs.particle_count_scale())))
+
+
+func _scale() -> float:
+	if _particle_scale_override > 0.0:
+		return _particle_scale_override
+	var gs := get_node_or_null("/root/GameSettings")
+	return 1.0 if gs == null else gs.particle_count_scale()
+
+
 func set_ground_anchor(pos: Vector2) -> void:
 	_ground_pos = pos
 	_has_ground = true
@@ -60,14 +68,10 @@ func set_ground_anchor(pos: Vector2) -> void:
 		_ground_layer.z_as_relative = false
 		_ground_layer.z_index = int(pos.y) - 1
 
+
 func _foot_pos() -> Vector2:
 	return _ground_pos if _has_ground else _target + Vector2(0.0, 60.0)
 
-var _age := -1.0
-var _impact_emitted := false
-var _particles: Array = []
-var _ground_layer: Node2D
-var _glow_layer: Node2D
 
 func _ready() -> void:
 	set_process(false)
@@ -80,6 +84,7 @@ func _ready() -> void:
 	add_child(_glow_layer)
 	_glow_layer.set_meta("pass", "glow")
 
+
 func play(_caster_pos: Vector2, target_pos: Vector2) -> void:
 	_target = target_pos
 	_age = 0.0
@@ -87,6 +92,7 @@ func play(_caster_pos: Vector2, target_pos: Vector2) -> void:
 	await get_tree().create_timer(IMPACT_DELAY + HOLD_TIME + FADE_TIME + 0.1).timeout
 	if is_inside_tree():
 		queue_free()
+
 
 # peak (trumpet 발산) — 외곽으로 튀는 황금 sparks + 발치 dust
 func _spawn_peak_burst() -> void:
@@ -118,6 +124,7 @@ func _spawn_peak_burst() -> void:
 			"grav": -0.005,
 		})
 
+
 # hold 동안 — 발치 위로 부드럽게 솟는 황금 ember
 func _spawn_hold_ember() -> void:
 	var foot: Vector2 = _foot_pos()
@@ -131,6 +138,7 @@ func _spawn_hold_ember() -> void:
 			"kind": "spark",
 			"tint": "brass",
 		})
+
 
 func _process(delta: float) -> void:
 	_age += delta
@@ -155,11 +163,13 @@ func _process(delta: float) -> void:
 	_ground_layer.queue_redraw()
 	_glow_layer.queue_redraw()
 
+
 func _global_alpha() -> float:
 	if _age < IMPACT_DELAY + HOLD_TIME:
 		return clampf(_age / 0.15, 0.0, 1.0)
 	var t: float = (_age - (IMPACT_DELAY + HOLD_TIME)) / FADE_TIME
 	return clampf(1.0 - t, 0.0, 1.0)
+
 
 # ── ground (가산, 캐릭터 뒤) — 발치 황금 ring + sunburst 회전 ray + brass wash + 바닥 dust ──
 func _draw_ground_pass(canvas: CanvasItem) -> void:
@@ -189,6 +199,7 @@ func _draw_ground_pass(canvas: CanvasItem) -> void:
 		var a: float = (1.0 - k) * 0.4 * ga
 		var r: float = p["size"] * (1.0 + k * 1.3)
 		canvas.draw_circle(p["pos"], r, Color(COL_BRASS_DEEP, a))
+
 
 # 발치 회전 황금 ring — 외원 + 점선 안쪽 + 별 4 마커
 func _draw_ring(canvas: CanvasItem, ga: float) -> void:
@@ -228,6 +239,7 @@ func _draw_ring(canvas: CanvasItem, ga: float) -> void:
 		var mp := foot + Vector2(cos(ang) * r * 1.02, sin(ang) * r * 1.02 * RING_SQUASH)
 		_draw_star(canvas, mp, 5.0, Color(COL_BRASS_300, alpha * 0.95))
 
+
 func _draw_star(canvas: CanvasItem, ctr: Vector2, r: float, col: Color) -> void:
 	# Subpixel diamonds at large screen coordinates are numerically degenerate
 	# during the flag's first unfurl frames; there is nothing visible to fill.
@@ -238,6 +250,7 @@ func _draw_star(canvas: CanvasItem, ctr: Vector2, r: float, col: Color) -> void:
 		ctr + Vector2(0, -r), ctr + Vector2(r, 0),
 		ctr + Vector2(0, r), ctr + Vector2(-r, 0),
 	]), col)
+
 
 # sunburst — 캐릭터 뒤 큰 황금 ray 부채 (회전)
 func _draw_sunburst(canvas: CanvasItem, ga: float) -> void:
@@ -263,11 +276,16 @@ func _draw_sunburst(canvas: CanvasItem, ga: float) -> void:
 		var tip: Vector2 = Vector2(cos(ang), sin(ang)) * sb_r
 		var base_l: Vector2 = perp
 		var base_r: Vector2 = -perp
-		canvas.draw_colored_polygon(PackedVector2Array([base_l, tip, base_r]), Color(COL_BRASS, alpha))
+		canvas.draw_colored_polygon(
+				PackedVector2Array([base_l, tip, base_r]), Color(COL_BRASS, alpha)
+		)
 		# 내층 (옅은)
 		var tip2: Vector2 = Vector2(cos(ang), sin(ang)) * sb_r * 0.6
-		canvas.draw_colored_polygon(PackedVector2Array([base_l, tip2, base_r]), Color(COL_BRASS_300, alpha * 0.8))
+		canvas.draw_colored_polygon(
+				PackedVector2Array([base_l, tip2, base_r]), Color(COL_BRASS_300, alpha * 0.8)
+		)
 	canvas.draw_set_transform(Vector2.ZERO)
+
 
 # ── glow (가산, 캐릭터 앞) — 깃대 + flag + 3겹 trumpet ring + 머리 위 sigil + sparks ──
 func _draw_glow_pass(canvas: CanvasItem) -> void:
@@ -295,10 +313,14 @@ func _draw_glow_pass(canvas: CanvasItem) -> void:
 		canvas.draw_circle(p["pos"], pr, col)
 		canvas.draw_rect(Rect2(p["pos"].x - pr * 2.2, p["pos"].y - 0.3, pr * 4.4, 0.6), col)
 
+
 func _spark_color(tint: String, a: float) -> Color:
 	match tint:
-		"hot":   return Color(COL_HOT.r, COL_HOT.g, COL_HOT.b, a)
-		_:        return Color(COL_BRASS.r, COL_BRASS.g, COL_BRASS.b, a)
+		"hot":
+			return Color(COL_HOT.r, COL_HOT.g, COL_HOT.b, a)
+		_:
+			return Color(COL_BRASS.r, COL_BRASS.g, COL_BRASS.b, a)
+
 
 # 깃대 + 깃발 — caster 오른편에서 위로 솟구침, 그 후 깃발 unfurl + sway
 func _draw_pole_and_flag(canvas: CanvasItem, ga: float) -> void:
@@ -340,7 +362,9 @@ func _draw_pole_and_flag(canvas: CanvasItem, ga: float) -> void:
 	canvas.draw_colored_polygon(PackedVector2Array([f_tl, f_tr, f_mid_r, f_br, f_bl]),
 		Color(COL_BANNER, alpha * 0.9))
 	# 윗면 하이라이트
-	canvas.draw_colored_polygon(PackedVector2Array([f_tl, f_tr, flag_top + Vector2(fw * 0.5, sway * 0.3 + FLAG_H * 0.35)]),
+	canvas.draw_colored_polygon(PackedVector2Array(
+			[f_tl, f_tr, flag_top + Vector2(fw * 0.5, sway * 0.3 + FLAG_H * 0.35)]
+	),
 		Color(COL_BANNER_SHADE, alpha * 0.45))
 	# 황금 윤곽
 	canvas.draw_polyline(PackedVector2Array([f_tl, f_tr, f_mid_r, f_br, f_bl, f_tl]),
@@ -348,6 +372,7 @@ func _draw_pole_and_flag(canvas: CanvasItem, ga: float) -> void:
 	# 중심 황금 star (heraldic)
 	var star_ctr: Vector2 = flag_top + Vector2(fw * 0.4, FLAG_H * 0.5 + sway * 0.3)
 	_draw_star(canvas, star_ctr, 6.0 * unfurl, Color(COL_BRASS_300, alpha))
+
 
 # 3겹 trumpet ring — 가슴 위치 발산
 func _draw_trumpet_ring(canvas: CanvasItem, delay: float, ga: float, base_col: Color) -> void:
@@ -367,6 +392,7 @@ func _draw_trumpet_ring(canvas: CanvasItem, delay: float, ga: float, base_col: C
 	var rad: float = 35.0 * sc
 	var thick: float = lerpf(3.0, 0.5, t)
 	canvas.draw_arc(ctr, rad, 0.0, TAU, 48, Color(base_col, alpha), thick, true)
+
 
 # 머리 위 sigil — laurel wreath (두 호 + 황금 ring + 중심 별)
 func _draw_sigil(canvas: CanvasItem, ga: float) -> void:
@@ -411,6 +437,7 @@ func _draw_sigil(canvas: CanvasItem, ga: float) -> void:
 		canvas.draw_line(pr, pr + perp_r, Color(COL_BRASS, alpha * 0.85), 1.0, true)
 	# 중심 황금 별
 	_draw_star(canvas, ctr, 5.0 * sc, Color(COL_HOT, alpha))
+
 
 # ── 블렌드 분리 레이어 ──
 class _DrawLayer:

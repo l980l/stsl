@@ -6,12 +6,13 @@ extends "res://scenes/vfx/target_marking.gd"
 
 const _Helpers = preload("res://scenes/vfx/gpu_particle_helpers.gd")
 
-const _COL_RED   := Color(1.0, 0.470, 0.501)        # _mote_color red
-const _COL_AMBER := Color(0.909, 0.784, 0.470)      # _mote_color amber
+const _COL_RED := Color(1.0, 0.470, 0.501)  # _mote_color red
+const _COL_AMBER := Color(0.909, 0.784, 0.470)  # _mote_color amber
 
 var _lock_made: bool = false
 var _gpu_hold_ember: GPUParticles2D
 var _hold_made: bool = false
+
 
 func _process(delta: float) -> void:
 	super._process(delta)
@@ -19,6 +20,7 @@ func _process(delta: float) -> void:
 	for child in get_children():
 		if child is GPUParticles2D:
 			child.modulate.a = ga
+
 
 # lock 폭발: mote red 10 + amber 10 GPU (외곽→target 수렴은 어려움, 대신 외곽 spread 로 근사).
 # rune 4 CPU.
@@ -66,6 +68,7 @@ func _spawn_lock_sparks() -> void:
 			"spin": randf_range(-0.04, 0.04),
 			"glyph_idx": randi() % 5,
 		})
+
 
 # hold red ember GPU continuous
 func _spawn_hold_ember() -> void:

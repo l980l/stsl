@@ -1,7 +1,9 @@
 # autoload/deck_manager.gd
 # 개체별 턴 시스템 — 영웅별 덱/핸드/discard/exhaust/에너지 분리.
-# 모든 데이터: Dictionary[hero_id → {draw, hand, discard, exhaust, energy, pending_cost_reduction, pending_all_cost_zero, cards_played_this_turn}]
-# 외부 호출자 일부 (legacy) 는 card.owner_id 자동 분기. setup_for_battle 호출 전 add_card_to_deck 도 임시 풀에 저장 후 setup 시 분배.
+# 모든 데이터: Dictionary[hero_id → {draw, hand, discard, exhaust, energy, pending_cost_reduction,
+# pending_all_cost_zero, cards_played_this_turn}]
+# 외부 호출자 일부 (legacy) 는 card.owner_id 자동 분기. setup_for_battle 호출 전 add_card_to_deck 도 임시 풀에 저장 후
+# setup 시 분배.
 class_name DeckManagerClass
 extends Node
 
@@ -9,7 +11,9 @@ var base_draw_count: int = 4
 const MAX_ENERGY: int = 3
 
 # 영웅별 데이터 — setup_for_battle 후 채워짐
-var _heroes: Dictionary = {}  # hero_id → {draw, hand, discard, exhaust, energy, pending_cost_reduction, pending_all_cost_zero, cards_played_this_turn}
+# hero_id → {draw, hand, discard, exhaust, energy, pending_cost_reduction, pending_all_cost_zero,
+# cards_played_this_turn}
+var _heroes: Dictionary = {}
 
 # 전투 외 (메타) — start_run 시 add_card_to_deck 으로 누적되는 임시 풀.
 # setup_for_battle 시 owner_id 기반으로 _heroes 에 분배.
@@ -28,13 +32,17 @@ signal energy_changed(new_energy: int)
 # Array property 는 첫 영웅 ref 반환 (in-place .append() / .erase() 호환).
 # scalar property 는 setter 도 제공 — 첫 영웅에만 적용.
 var draw_pile: Array:
-	get: return _first_hero_pile("draw")
+	get:
+		return _first_hero_pile("draw")
 var hand: Array:
-	get: return _first_hero_pile("hand")
+	get:
+		return _first_hero_pile("hand")
 var discard_pile: Array:
-	get: return _first_hero_pile("discard")
+	get:
+		return _first_hero_pile("discard")
 var exhaust_pile: Array:
-	get: return _first_hero_pile("exhaust")
+	get:
+		return _first_hero_pile("exhaust")
 var current_energy: int:
 	get:
 		for hid in _heroes.keys():
@@ -64,6 +72,47 @@ var pending_all_cost_zero: bool:
 			_heroes[hid]["pending_all_cost_zero"] = value
 			return
 
+# ── 전투 중 임시 카드 ─────────────────────────────
+const TEMP_CARD_META := "battle_temp"
+
+# ── 직렬화 v3 ────────────────────────────────────
+const _SAVED_CARD_FIELDS := [
+	"card_name",
+	"owner_id",
+	"cost",
+	"play_animation",
+	"upgrade_level",
+	"card_type",
+	"rarity",
+	"is_exhaust",
+	"is_ethereal",
+	"is_retain",
+	"is_innate",
+	"archetype",
+	"has_explicit_upgrade",
+	"upgrade_cost",
+	"run_bonus",
+]
+const _SAVED_EFFECT_FIELDS := [
+	"effect_type",
+	"value",
+	"target",
+	"status_type",
+	"bonus_value",
+	"base_value",
+	"base_bonus_value",
+	"hit_count",
+	"condition",
+	"damage_type",
+	"rule_id",
+	"rule_params",
+	"upgrade_value",
+	"upgrade_bonus_value",
+	"upgrade_target",
+	"upgrade_rule_params",
+]
+
+
 # 첫 영웅의 pile 직접 ref (in-place 수정 호환). _heroes 비어있으면 fallback.
 func _first_hero_pile(pile_name: String) -> Array:
 	if _heroes.is_empty():
@@ -72,14 +121,6 @@ func _first_hero_pile(pile_name: String) -> Array:
 		return _heroes[hid][pile_name]
 	return []
 
-# 모든 영웅 pile 합산 (read-only) — 외부 합산 API 가 여전히 필요한 경우.
-func _all_pile(pile_name: String) -> Array:
-	if _heroes.is_empty():
-		return _meta_deck.duplicate() if pile_name == "draw" else []
-	var all: Array = []
-	for hid in _heroes.keys():
-		all.append_array(_heroes[hid][pile_name])
-	return all
 
 # ── 전투 초기화 ─────────────────────────────────────
 func setup_for_battle(hero_ids: Array) -> void:
@@ -103,6 +144,7 @@ func setup_for_battle(hero_ids: Array) -> void:
 	for hid in _heroes.keys():
 		(_heroes[hid]["draw"] as Array).shuffle()
 
+
 func _new_hero_entry() -> Dictionary:
 	return {
 		"draw": [],
@@ -118,6 +160,7 @@ func _new_hero_entry() -> Dictionary:
 		"cards_played_this_turn": 0,
 		"draws_this_turn": 0,
 	}
+
 
 # ── 본인 차례 시작/종료 ──────────────────────────────
 func start_hero_turn(hero_id: String) -> void:
@@ -137,12 +180,13 @@ func start_hero_turn(hero_id: String) -> void:
 	var innate_count: int = 0
 	for i in range((entry["draw"] as Array).size() - 1, -1, -1):
 		if (entry["draw"] as Array)[i].get("is_innate") == true:
-			var c = (entry["draw"] as Array)[i]
+			var c: Variant = (entry["draw"] as Array)[i]
 			(entry["draw"] as Array).remove_at(i)
 			(entry["hand"] as Array).append(c)
 			card_drawn.emit(c)
 			innate_count += 1
 	draw_cards_h(hero_id, max(0, base_draw_count - innate_count))
+
 
 func end_hero_turn(hero_id: String) -> void:
 	if not _heroes.has(hero_id):
@@ -163,6 +207,7 @@ func end_hero_turn(hero_id: String) -> void:
 	entry["attack_cost_reduction_count"] = 0
 	hand_changed.emit()
 
+
 func draw_cards_h(hero_id: String, count: int) -> void:
 	if not _heroes.has(hero_id):
 		return
@@ -178,6 +223,7 @@ func draw_cards_h(hero_id: String, count: int) -> void:
 		card_drawn.emit(card)
 	hand_changed.emit()
 
+
 # Legacy — 첫 영웅 또는 모든 영웅 분배. 외부 호출자 (draw_cards(count)) 보존.
 func draw_cards(count: int) -> void:
 	# 첫 영웅에만 (legacy 의미)
@@ -185,11 +231,13 @@ func draw_cards(count: int) -> void:
 		draw_cards_h(hid, count)
 		return
 
+
 func _reshuffle(hero_id: String) -> void:
 	var entry: Dictionary = _heroes[hero_id]
 	entry["draw"] = (entry["discard"] as Array).duplicate()
 	(entry["draw"] as Array).shuffle()
 	(entry["discard"] as Array).clear()
+
 
 # 다음에 뽑을 카드를 정한다 (튜토리얼). 버린 더미까지 모아 names 순서대로 뽑히게 쌓는다.
 func stack_draw(hero_id: String, names: Array) -> void:
@@ -205,12 +253,14 @@ func stack_draw(hero_id: String, names: Array) -> void:
 				break
 	entry["draw"] = pile + top
 
+
 # ── 카드 사용 / can_play ────────────────────────────
 func can_play(card: Resource) -> bool:
 	# owner_id 기반 자동 분기 (legacy 호환)
 	if card == null:
 		return false
 	return can_play_hero(card.owner_id, card)
+
 
 func can_play_hero(hero_id: String, card: Resource) -> bool:
 	if not _heroes.has(hero_id):
@@ -223,8 +273,10 @@ func can_play_hero(hero_id: String, card: Resource) -> bool:
 	var effective_cost: int = get_effective_cost(hero_id, card)
 	return (entry["hand"] as Array).has(card) and entry["energy"] >= effective_cost
 
+
 func play_card(card: Resource) -> bool:
 	return play_card_hero(card.owner_id, card)
+
 
 func play_card_hero(hero_id: String, card: Resource) -> bool:
 	if not can_play_hero(hero_id, card):
@@ -236,7 +288,9 @@ func play_card_hero(hero_id: String, card: Resource) -> bool:
 		if entry["cost_reduction_count"] == 0:
 			entry["pending_cost_reduction"] = 0
 	if int(card.card_type) == 0 and entry.get("attack_cost_reduction", 0) > 0:
-		entry["attack_cost_reduction_count"] = maxi(0, entry.get("attack_cost_reduction_count", 0) - 1)
+		entry["attack_cost_reduction_count"] = maxi(
+				0, entry.get("attack_cost_reduction_count", 0) - 1
+		)
 		if entry["attack_cost_reduction_count"] == 0:
 			entry["attack_cost_reduction"] = 0
 	if not debug_unlimited_energy:
@@ -252,6 +306,7 @@ func play_card_hero(hero_id: String, card: Resource) -> bool:
 	hand_changed.emit()
 	return true
 
+
 func exhaust_card(card: Resource) -> void:
 	var hid: String = card.owner_id
 	if not _heroes.has(hid):
@@ -260,6 +315,7 @@ func exhaust_card(card: Resource) -> void:
 	(entry["hand"] as Array).erase(card)
 	(entry["exhaust"] as Array).append(card)
 	hand_changed.emit()
+
 
 func discard_card(card: Resource) -> void:
 	var hid: String = card.owner_id
@@ -273,15 +329,29 @@ func discard_card(card: Resource) -> void:
 	(entry["exhaust" if is_temp_card(card) else "discard"] as Array).append(card)
 	hand_changed.emit()
 
+
 # ── Getters (영웅별 + 통합) ───────────────────────
+## 이번 전투에 덱을 가진 영웅들 (덱을 나눈 순서).
+func hero_ids() -> Array:
+	return _heroes.keys()
+
+
+## 영웅의 한 더미("draw", "hand", "discard", "exhaust"). 덱이 없는 영웅이면 빈 배열.
+func pile_of(hero_id: String, pile: String) -> Array:
+	return _heroes.get(hero_id, {}).get(pile, [])
+
+
 func get_hand(hero_id: String) -> Array:
 	return (_heroes[hero_id]["hand"] as Array) if _heroes.has(hero_id) else []
+
 
 func get_energy(hero_id: String) -> int:
 	return _heroes[hero_id]["energy"] if _heroes.has(hero_id) else 0
 
+
 func get_pending_cost_reduction(hero_id: String) -> int:
 	return _heroes[hero_id]["pending_cost_reduction"] if _heroes.has(hero_id) else 0
+
 
 func get_effective_cost(hero_id: String, card: Resource) -> int:
 	if not _heroes.has(hero_id):
@@ -292,10 +362,17 @@ func get_effective_cost(hero_id: String, card: Resource) -> int:
 	var reduction: int = entry["pending_cost_reduction"]
 	if int(card.card_type) == 0:
 		reduction = maxi(reduction, entry.get("attack_cost_reduction", 0))
-	var base_cost: int = int(cost_modifier.call(hero_id, card)) if cost_modifier.is_valid() else card.cost
+	var base_cost: int = (
+			int(cost_modifier.call(hero_id, card))
+			if cost_modifier.is_valid()
+			else card.cost
+	)
 	return maxi(0, base_cost - reduction)
 
-func reserve_cost_reduction(hero_id: String, amount: int, count: int, attacks_only: bool = false) -> void:
+
+func reserve_cost_reduction(
+		hero_id: String, amount: int, count: int, attacks_only: bool = false
+) -> void:
 	if not _heroes.has(hero_id):
 		return
 	var entry: Dictionary = _heroes[hero_id]
@@ -305,46 +382,49 @@ func reserve_cost_reduction(hero_id: String, amount: int, count: int, attacks_on
 	entry[count_key] = maxi(entry.get(count_key, 0), count)
 	hand_changed.emit()
 
+
 func set_pending_cost_reduction(hero_id: String, val: int) -> void:
 	if _heroes.has(hero_id):
 		_heroes[hero_id]["pending_cost_reduction"] = val
 		_heroes[hero_id]["cost_reduction_count"] = 1 if val > 0 else 0
 
+
 func add_pending_cost_reduction(hero_id: String, delta: int) -> void:
 	reserve_cost_reduction(hero_id, delta, 1)
+
 
 func set_pending_all_cost_zero(hero_id: String, val: bool) -> void:
 	if _heroes.has(hero_id):
 		_heroes[hero_id]["pending_all_cost_zero"] = val
+
 
 func add_energy_h(hero_id: String, delta: int) -> void:
 	if _heroes.has(hero_id):
 		_heroes[hero_id]["energy"] += delta
 		energy_changed.emit(_heroes[hero_id]["energy"])
 
+
 func set_energy_h(hero_id: String, val: int) -> void:
 	if _heroes.has(hero_id):
 		_heroes[hero_id]["energy"] = val
 		energy_changed.emit(val)
 
+
 func get_cards_played_this_turn(hero_id: String) -> int:
 	return _heroes[hero_id]["cards_played_this_turn"] if _heroes.has(hero_id) else 0
+
 
 func get_draws_this_turn(hero_id: String) -> int:
 	return _heroes[hero_id]["draws_this_turn"] if _heroes.has(hero_id) else 0
 
+
 func get_draw_size(hero_id: String) -> int:
 	return (_heroes[hero_id]["draw"] as Array).size() if _heroes.has(hero_id) else 0
+
 
 func get_discard_size(hero_id: String) -> int:
 	return (_heroes[hero_id]["discard"] as Array).size() if _heroes.has(hero_id) else 0
 
-# 통합 hand — 모든 영웅 hand 합쳐서 (legacy 호환)
-func get_all_hands() -> Array:
-	var all: Array = []
-	for hid in _heroes.keys():
-		all.append_array(_heroes[hid]["hand"])
-	return all
 
 # ── meta deck (전투 외) ─────────────────────────────
 func add_card_to_deck(card: Resource) -> void:
@@ -354,7 +434,7 @@ func add_card_to_deck(card: Resource) -> void:
 	if card != null and card.card_name != "":
 		var ml := Engine.get_main_loop()
 		if ml is SceneTree:
-			var pm = (ml as SceneTree).root.get_node_or_null("ProgressManager")
+			var pm: Variant = (ml as SceneTree).root.get_node_or_null("ProgressManager")
 			if pm != null:
 				pm.discover_card(card.owner_id + "|" + card.card_name)
 	# 전투 외 — meta_deck 에 누적. 전투 시작 시 owner_id 기반 분배.
@@ -367,19 +447,25 @@ func add_card_to_deck(card: Resource) -> void:
 		_meta_deck.append(card)
 		hand_changed.emit()
 		return
-	var bm = null
+	var bm: Variant = null
 	var ml := Engine.get_main_loop()
 	if ml is SceneTree:
 		bm = (ml as SceneTree).root.get_node_or_null("BattleManager")
-	var current_hid: String = bm.get_current_hero_id() if bm and bm.has_method("get_current_hero_id") else ""
+	var current_hid: String = (
+			bm.get_current_hero_id()
+			if bm and bm.has_method("get_current_hero_id")
+			else ""
+	)
 	if current_hid == hid:
 		(_heroes[hid]["hand"] as Array).append(card)
 	else:
 		(_heroes[hid]["discard"] as Array).append(card)
 	hand_changed.emit()
 
+
 func get_meta_deck() -> Array:
 	return _meta_deck.duplicate()
+
 
 func get_full_deck() -> Array:
 	# Pending cards plus all hero piles; each card has one authoritative home.
@@ -394,11 +480,25 @@ func get_full_deck() -> Array:
 					full.append(card)
 	return full
 
-# ── 전투 중 임시 카드 ─────────────────────────────
-const TEMP_CARD_META := "battle_temp"
+
+# 상점·휴식처의 강화 목록에 놓을 카드
+func get_upgradeable_cards() -> Array:
+	return get_full_deck().filter(_can_upgrade)
+
+
+# 상점·휴식처의 강화 단추를 켤지, 보스를 이긴 뒤 무엇을 강화할지 정하는 기준.
+# draw_pile 등과 마찬가지로 첫 영웅의 더미만 본다.
+func get_first_hero_upgradeable_cards() -> Array:
+	return (draw_pile + discard_pile + hand).filter(_can_upgrade)
+
+
+func _can_upgrade(card: Resource) -> bool:
+	return card.can_upgrade()
+
 
 static func is_temp_card(card: Resource) -> bool:
 	return card != null and card.has_meta(TEMP_CARD_META)
+
 
 # 카드 효과가 만든 카드를 손에 넣는다. 이 전투가 끝나면 사라진다.
 func add_temp_card_to_hand(hero_id: String, card: Resource) -> void:
@@ -409,6 +509,7 @@ func add_temp_card_to_hand(hero_id: String, card: Resource) -> void:
 	card_drawn.emit(card)
 	hand_changed.emit()
 
+
 func discard_random(n: int) -> void:
 	# 모든 영웅 핸드 합쳐서 무작위 n장. 영웅별 discard 로.
 	var all_hand_refs: Array = []  # [(hid, card)]
@@ -416,7 +517,7 @@ func discard_random(n: int) -> void:
 		for c in _heroes[hid]["hand"]:
 			all_hand_refs.append([hid, c])
 	for _i in range(min(n, all_hand_refs.size())):
-		var pick = all_hand_refs[randi() % all_hand_refs.size()]
+		var pick: Variant = all_hand_refs[randi() % all_hand_refs.size()]
 		var hid: String = pick[0]
 		var card: Resource = pick[1]
 		(_heroes[hid]["hand"] as Array).erase(card)
@@ -424,9 +525,6 @@ func discard_random(n: int) -> void:
 		all_hand_refs.erase(pick)
 	hand_changed.emit()
 
-# ── 직렬화 v3 ────────────────────────────────────
-const _SAVED_CARD_FIELDS := ["card_name", "owner_id", "cost", "play_animation", "upgrade_level", "card_type", "rarity", "is_exhaust", "is_ethereal", "is_retain", "is_innate", "archetype", "has_explicit_upgrade", "upgrade_cost", "run_bonus"]
-const _SAVED_EFFECT_FIELDS := ["effect_type", "value", "target", "status_type", "bonus_value", "base_value", "base_bonus_value", "hit_count", "condition", "damage_type", "rule_id", "rule_params", "upgrade_value", "upgrade_bonus_value", "upgrade_target", "upgrade_rule_params"]
 
 func to_dict() -> Dictionary:
 	# 전투 외 — _meta_deck 직렬화. 전투 중이면 모든 영웅 합쳐서.
@@ -443,23 +541,33 @@ func to_dict() -> Dictionary:
 		for field in _SAVED_CARD_FIELDS:
 			saved_card[field] = card.get(field)
 		card_data.append(saved_card)
-	return {"version": 4, "combat_units": "small-integers-v2" if preload("res://resources/balance/combat_scale.gd").enabled() else "legacy", "base_draw_count": base_draw_count, "full_deck": card_data}
+	return {
+		"version": 4,
+		"combat_units": "small-integers-v2"
+				if preload("res://resources/balance/combat_scale.gd").enabled()
+				else "legacy",
+		"base_draw_count": base_draw_count,
+		"full_deck": card_data,
+	}
+
 
 func from_dict(data: Dictionary) -> void:
 	clear()
 	base_draw_count = data.get("base_draw_count", 4)
-	var CardRes = load("res://resources/card_resource.gd")
-	var EffRes = load("res://resources/effect_resource.gd")
+	var CardRes: GDScript = load("res://resources/card_resource.gd")
+	var EffRes: GDScript = load("res://resources/effect_resource.gd")
 	var canonical: Dictionary = {}
 	for definition in load("res://resources/card_catalog.gd").get_all_cards():
 		canonical[definition.owner_id + "|" + definition.card_name] = definition
-	var upgrader = load("res://autoload/game_manager.gd").new()
+	var upgrader: Variant = load("res://autoload/game_manager.gd").new()
 	for cd in data.get("full_deck", []):
 		var key: String = cd.get("owner_id", "") + "|" + cd.get("card_name", "")
 		if canonical.has(key):
 			# Preserve deck count/order/ownership; restore current authored rules and keywords.
 			var known: Resource = canonical[key].duplicate(true)
-			for _level in range(clampi(int(cd.get("upgrade_level", 0)), 0, known.max_upgrade_level())):
+			for _level in range(
+					clampi(int(cd.get("upgrade_level", 0)), 0, known.max_upgrade_level())
+			):
 				upgrader.upgrade_card(known)
 			known.restore_run_bonus(int(cd.get("run_bonus", 0)))
 			_meta_deck.append(known)
@@ -481,7 +589,7 @@ func from_dict(data: Dictionary) -> void:
 			effects.append(eff)
 		card.effects = effects
 		if preload("res://resources/balance/combat_scale.gd").enabled():
-			var profile = load("res://resources/balance/small_number_profile.gd")
+			var profile: GDScript = load("res://resources/balance/small_number_profile.gd")
 			if data.get("combat_units", "legacy") == "small-integers-v2":
 				card.set_meta(profile.PROFILE_META, true)
 				card.combat_unit_version = 2
@@ -491,6 +599,7 @@ func from_dict(data: Dictionary) -> void:
 				card = profile.candidate_from_actual_card(card)
 		_meta_deck.append(card)
 	upgrader.free()
+
 
 func remove_from_deck(card: Resource) -> bool:
 	# Live piles are authoritative for active owners; check them before pending
@@ -504,6 +613,7 @@ func remove_from_deck(card: Resource) -> bool:
 		_meta_deck.erase(card)
 		return true
 	return false
+
 
 func remove_random_card() -> bool:
 	# 전투 외 — meta_deck 에서. 전투 중이면 모든 영웅 풀에서.
@@ -520,9 +630,10 @@ func remove_random_card() -> bool:
 				pools.append([hid, pile, i])
 	if pools.is_empty():
 		return false
-	var pick = pools[randi() % pools.size()]
+	var pick: Variant = pools[randi() % pools.size()]
 	(_heroes[pick[0]][pick[1]] as Array).remove_at(pick[2])
 	return true
+
 
 func consolidate_for_battle() -> void:
 	# 모든 영웅의 hand/discard/exhaust 를 draw 로 합치고 shuffle.
@@ -535,25 +646,13 @@ func consolidate_for_battle() -> void:
 		entry["hand"].clear()
 		entry["discard"].clear()
 		entry["exhaust"].clear()
-		entry["draw"] = (entry["draw"] as Array).filter(func(card: Resource) -> bool: return not is_temp_card(card))
+		entry["draw"] = (entry["draw"] as Array).filter(
+				func(card: Resource) -> bool: return not is_temp_card(card)
+		)
 		(entry["draw"] as Array).shuffle()
 	hand_changed.emit()
+
 
 func clear() -> void:
 	_heroes.clear()
 	_meta_deck.clear()
-
-# ── Legacy 함수 wrapper — 외부 호출자 점진 마이그레이션 ──
-# start_turn() (인자 없음) → 모든 영웅 차례 시작 (의미 변형: 통합 → 영웅별 합)
-func start_turn() -> void:
-	for hid in _heroes.keys():
-		start_hero_turn(hid)
-
-# draw_cards_legacy — draw_cards(count) 와 동의 (deprecated alias)
-func draw_cards_legacy(count: int) -> void:
-	draw_cards(count)
-
-# discard_hand() — 모든 영웅 핸드 처리
-func discard_hand() -> void:
-	for hid in _heroes.keys():
-		end_hero_turn(hid)

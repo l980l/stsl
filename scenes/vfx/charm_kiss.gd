@@ -8,6 +8,44 @@ extends Node2D
 # 파티클 갯수 — GameSettings.particle_count_scale 적용 (하/중/상 = 0.25/0.5/1.0배)
 var _particle_scale_override: float = -1.0  # vfx_preview 3-way 비교용 (음수=GameSettings)
 
+const COL_HOT := Color(1.0, 0.949, 0.976)  # #fff2f9 — 흰분홍 코어
+const COL_MID := Color(1.0, 0.604, 0.831)  # #ff9ad4 — 분홍
+const COL_DEEP := Color(0.902, 0.310, 0.651)  # #e64fa6 — 진분홍
+const COL_VIOLET := Color(0.769, 0.486, 1.0)  # #c47cff — 보라
+const COL_SMOKE := Color(1.0, 0.706, 0.863)  # rgba(255,180,220) — 분홍 연기
+
+# 크기/타이밍 — 이 상수만 만지면 된다.
+const CHARGE_TIME := 0.35  # 차지 시간(s)
+const PROJ_FLIGHT := 0.6  # 키스 투사체 비행 시간(s)
+const IMPACT_DELAY := CHARGE_TIME + PROJ_FLIGHT  # battle_manager 동기화용
+const ARC_HEIGHT := 50.0  # 포물선 최고점 높이(px)
+const WOBBLE_AMP := 22.0  # 비행 중 흔들림 진폭(px)
+const CHARM_TIME := 2.5  # 명중 후 매혹 잔류(s) — HTML 5.0초의 절반
+const ORB_SIZE := 36.0  # 차지 하트 구체 크기(px)
+const PSPEED := 60.0  # HTML(dt*0.06) → Godot(delta*60) 환산 계수
+
+## 키스 명중 순간 — 화면 흔들림·SFX 요청 (battle_scene이 수신)
+signal screen_effect
+
+var _caster := Vector2.ZERO
+var _target := Vector2.ZERO
+# 매혹 오라 anchor — set_ground_anchor() 로 타겟 발 위치 지정.
+var _ground_pos := Vector2.ZERO
+var _has_ground: bool = false
+
+var _smoke_layer: Node2D  # 일반 블렌드 — 분홍 연기·하트 솔리드
+var _glow_layer: Node2D  # 가산 블렌드 — 차지오브·헤일로·꽃잎·반짝임·투사체·나선
+var _ground_layer: Node2D  # 매혹 오라 (캐릭터 뒤로 z set)
+var _heart_pts: PackedVector2Array  # 단위 하트 윤곽 (32점)
+var _particles: Array = []  # [{pos, vel, life, max_life, size, rot, kind, grav, spin, tint}]
+var _proj_t := -1.0  # <0 = 비활성, 0~1 = 투사체 비행
+var _charge_t := -1.0  # <0 = 비활성, 0~1 = 차지 진행
+var _shock_life := -1.0  # <0 = 비활성, 0~1 = 하트 충격파
+var _spiral_age := -1.0  # <0 = 비활성, 경과 초 (최면 나선)
+var _ambient_timer := 0.0  # 매혹 잔류 남은 시간
+var _elapsed := 0.0  # 하트 흔들림·박동용 누적 시간
+
+
 func _pcount(n: int) -> int:
 	if _particle_scale_override > 0.0:
 		return maxi(1, int(round(n * _particle_scale_override)))
@@ -21,30 +59,7 @@ func _scale() -> float:
 		return _particle_scale_override
 	var gs := get_node_or_null("/root/GameSettings")
 	return 1.0 if gs == null else gs.particle_count_scale()
-const COL_HOT    := Color(1.0, 0.949, 0.976)   # #fff2f9 — 흰분홍 코어
-const COL_MID    := Color(1.0, 0.604, 0.831)   # #ff9ad4 — 분홍
-const COL_DEEP   := Color(0.902, 0.310, 0.651) # #e64fa6 — 진분홍
-const COL_VIOLET := Color(0.769, 0.486, 1.0)   # #c47cff — 보라
-const COL_SMOKE  := Color(1.0, 0.706, 0.863)   # rgba(255,180,220) — 분홍 연기
 
-# 크기/타이밍 — 이 상수만 만지면 된다.
-const CHARGE_TIME  := 0.35   # 차지 시간(s)
-const PROJ_FLIGHT  := 0.6    # 키스 투사체 비행 시간(s)
-const IMPACT_DELAY := CHARGE_TIME + PROJ_FLIGHT  # battle_manager 동기화용
-const ARC_HEIGHT   := 50.0   # 포물선 최고점 높이(px)
-const WOBBLE_AMP   := 22.0   # 비행 중 흔들림 진폭(px)
-const CHARM_TIME   := 2.5    # 명중 후 매혹 잔류(s) — HTML 5.0초의 절반
-const ORB_SIZE     := 36.0   # 차지 하트 구체 크기(px)
-const PSPEED       := 60.0   # HTML(dt*0.06) → Godot(delta*60) 환산 계수
-
-## 키스 명중 순간 — 화면 흔들림·SFX 요청 (battle_scene이 수신)
-signal screen_effect
-
-var _caster := Vector2.ZERO
-var _target := Vector2.ZERO
-# 매혹 오라 anchor — set_ground_anchor() 로 타겟 발 위치 지정.
-var _ground_pos := Vector2.ZERO
-var _has_ground: bool = false
 
 func set_ground_anchor(pos: Vector2) -> void:
 	_ground_pos = pos
@@ -53,17 +68,6 @@ func set_ground_anchor(pos: Vector2) -> void:
 		_ground_layer.z_as_relative = false
 		_ground_layer.z_index = int(pos.y) - 1
 
-var _smoke_layer: Node2D  # 일반 블렌드 — 분홍 연기·하트 솔리드
-var _glow_layer: Node2D   # 가산 블렌드 — 차지오브·헤일로·꽃잎·반짝임·투사체·나선
-var _ground_layer: Node2D # 매혹 오라 (캐릭터 뒤로 z set)
-var _heart_pts: PackedVector2Array  # 단위 하트 윤곽 (32점)
-var _particles: Array = []  # [{pos, vel, life, max_life, size, rot, kind, grav, spin, tint}]
-var _proj_t := -1.0       # <0 = 비활성, 0~1 = 투사체 비행
-var _charge_t := -1.0     # <0 = 비활성, 0~1 = 차지 진행
-var _shock_life := -1.0   # <0 = 비활성, 0~1 = 하트 충격파
-var _spiral_age := -1.0   # <0 = 비활성, 경과 초 (최면 나선)
-var _ambient_timer := 0.0 # 매혹 잔류 남은 시간
-var _elapsed := 0.0       # 하트 흔들림·박동용 누적 시간
 
 # ── 단위 하트 윤곽 32점 (autoload 비의존 static — 단위 테스트 가능) ──
 # HTML drawHeart 의 4개 큐빅 베지어를 8점씩 샘플. 중심 (0,0), 크기 32 기준.
@@ -86,12 +90,16 @@ static func heart_unit() -> PackedVector2Array:
 			p.append(u * u * u * a + 3.0 * u * u * t * b + 3.0 * u * t * t * c + t * t * t * d)
 	return p
 
+
 # ── 키스 투사체 위치 (autoload 비의존 static) ──
 # 직선 보간 + 포물선 arc + sin 흔들림. t=0 → a, t=1 → b.
-static func charm_proj_pos(a: Vector2, b: Vector2, t: float, arc_h: float, wob_amp: float) -> Vector2:
+static func charm_proj_pos(
+		a: Vector2, b: Vector2, t: float, arc_h: float, wob_amp: float
+) -> Vector2:
 	var arc := -sin(t * PI) * arc_h
 	var wob := sin(t * PI * 3.0) * wob_amp * sin(t * PI)
 	return a.lerp(b, t) + Vector2(0.0, arc + wob)
+
 
 func _ready() -> void:
 	set_process(false)
@@ -111,11 +119,13 @@ func _ready() -> void:
 	_glow_layer.setup(self, true)
 	add_child(_glow_layer)
 
+
 # caster_pos / target_pos 는 global 좌표 (노드가 (0,0)에 있다는 전제)
 func play(caster_pos: Vector2, target_pos: Vector2) -> void:
 	_caster = caster_pos
 	_target = target_pos
 	_run()
+
 
 func _run() -> void:
 	# 1) 차지 — 시전자 손의 하트 구체 (0.7s)
@@ -132,10 +142,12 @@ func _run() -> void:
 	if is_inside_tree():
 		queue_free()
 
+
 func _mk(pos: Vector2, vel: Vector2, max_life: float, size: float, kind: String,
 		grav: float, rot: float = 0.0, spin: float = 0.0, tint: String = "rose") -> Dictionary:
 	return {"pos": pos, "vel": vel, "life": 0.0, "max_life": max_life, "size": size,
 		"rot": rot, "kind": kind, "grav": grav, "spin": spin, "tint": tint}
+
 
 # 투사체 꽁무니 — 하트 + 반짝임 + 분홍 연기
 func _spawn_trail(pos: Vector2) -> void:
@@ -150,6 +162,7 @@ func _spawn_trail(pos: Vector2) -> void:
 		Vector2(randf_range(-0.25, 0.25), -0.1 - randf() * 0.3),
 		0.9 + randf() * 0.6, 14.0 + randf() * 16.0, "smoke", 0.0))
 
+
 # 명중 폭발 — 하트 + 꽃잎 + 반짝임 + 분홍 연기
 func _spawn_impact_burst(pos: Vector2) -> void:
 	for _i in range(_pcount(26)):
@@ -157,7 +170,8 @@ func _spawn_impact_burst(pos: Vector2) -> void:
 		var sp := 1.5 + randf() * 4.5
 		var tn := "violet" if randf() < 0.3 else "rose"
 		_particles.append(_mk(pos, Vector2(cos(a) * sp, sin(a) * sp * 0.85 - 1.0),
-			1.4 + randf() * 0.8, 14.0 + randf() * 16.0, "heart", -0.012, randf_range(-0.4, 0.4), 0.0, tn))
+			1.4 + randf() * 0.8, 14.0 + randf() * 16.0, "heart", -0.012, randf_range(-0.4, 0.4),
+			0.0, tn))
 	for _i in range(_pcount(40)):
 		var a := randf() * TAU
 		var sp := 1.0 + randf() * 3.0
@@ -175,20 +189,24 @@ func _spawn_impact_burst(pos: Vector2) -> void:
 		_particles.append(_mk(pos, Vector2(cos(a) * sp, sin(a) * sp * 0.6 - 0.4),
 			1.4 + randf() * 0.9, 24.0 + randf() * 22.0, "smoke", -0.005))
 
+
 # 잔류 — 명중 후 타겟 주위에 떠오르는 하트·반짝임
 func _spawn_ambient() -> void:
 	if randf() < 0.6 * _scale():
 		var tn := "violet" if randf() < 0.25 else "rose"
 		_particles.append(_mk(_target + Vector2(randf_range(-45.0, 45.0), randf_range(10.0, 30.0)),
 			Vector2(randf_range(-0.3, 0.3), -0.5 - randf() * 0.7),
-			1.6 + randf() * 0.9, 8.0 + randf() * 10.0, "heart", 0.0, randf_range(-0.25, 0.25), 0.0, tn))
+			1.6 + randf() * 0.9, 8.0 + randf() * 10.0, "heart", 0.0, randf_range(-0.25, 0.25), 0.0,
+			tn))
 	if randf() < 0.4 * _scale():
 		_particles.append(_mk(_target + Vector2(randf_range(-50.0, 50.0), randf_range(-15.0, 15.0)),
 			Vector2(randf_range(-0.4, 0.4), -0.4 - randf() * 0.5),
 			1.4 + randf() * 0.9, 1.2 + randf() * 1.2, "sparkle", 0.0))
 
+
 func _roff(m: float) -> Vector2:
 	return Vector2(randf_range(-m, m), randf_range(-m, m))
+
 
 func _process(delta: float) -> void:
 	_elapsed += delta
@@ -200,7 +218,9 @@ func _process(delta: float) -> void:
 	# 투사체 비행 — 꽁무니 trail 방출
 	if _proj_t >= 0.0:
 		_proj_t += delta / PROJ_FLIGHT
-		_spawn_trail(charm_proj_pos(_caster, _target, clampf(_proj_t, 0.0, 1.0), ARC_HEIGHT, WOBBLE_AMP))
+		_spawn_trail(
+				charm_proj_pos(_caster, _target, clampf(_proj_t, 0.0, 1.0), ARC_HEIGHT, WOBBLE_AMP)
+		)
 		if _proj_t >= 1.0:
 			_on_impact()
 
@@ -237,6 +257,7 @@ func _process(delta: float) -> void:
 	if _ground_layer:
 		_ground_layer.queue_redraw()
 
+
 func _on_impact() -> void:
 	_proj_t = -1.0
 	_spawn_impact_burst(_target)
@@ -244,6 +265,7 @@ func _on_impact() -> void:
 	_spiral_age = 0.0
 	_ambient_timer = CHARM_TIME
 	screen_effect.emit()
+
 
 # ── 하트 모양 그리기 헬퍼 ──
 func _heart_polygon(pos: Vector2, size: float, rot: float) -> PackedVector2Array:
@@ -253,8 +275,10 @@ func _heart_polygon(pos: Vector2, size: float, rot: float) -> PackedVector2Array
 		out.append(pos + (pt * s).rotated(rot))
 	return out
 
+
 func _tint_color(tint: String) -> Color:
 	return COL_VIOLET if tint == "violet" else COL_MID
+
 
 # ── 그리기 패스 — _DrawLayer 가 블렌드 모드별로 호출 ──
 func _draw_smoke_pass(canvas: CanvasItem) -> void:
@@ -273,7 +297,10 @@ func _draw_smoke_pass(canvas: CanvasItem) -> void:
 		var a: float = 1.0 - p["life"] / p["max_life"]
 		var poly := _heart_polygon(p["pos"], p["size"], p["rot"])
 		canvas.draw_colored_polygon(poly, Color(COL_MID, a))
-		canvas.draw_polyline(poly + PackedVector2Array([poly[0]]), Color(COL_HOT, 0.7 * a), 1.2, true)
+		canvas.draw_polyline(
+				poly + PackedVector2Array([poly[0]]), Color(COL_HOT, 0.7 * a), 1.2, true
+		)
+
 
 func _draw_glow_pass(canvas: CanvasItem) -> void:
 	# 차지 하트 구체
@@ -326,12 +353,15 @@ func _draw_glow_pass(canvas: CanvasItem) -> void:
 
 	# 키스 투사체 — 헤일로 + 밝은 하트
 	if _proj_t >= 0.0:
-		var pp := charm_proj_pos(_caster, _target, clampf(_proj_t, 0.0, 1.0), ARC_HEIGHT, WOBBLE_AMP)
+		var pp := charm_proj_pos(
+				_caster, _target, clampf(_proj_t, 0.0, 1.0), ARC_HEIGHT, WOBBLE_AMP
+		)
 		canvas.draw_circle(pp, 42.0, Color(COL_MID, 0.08))
 		canvas.draw_circle(pp, 22.0, Color(COL_HOT, 0.14))
 		var php := _heart_polygon(pp, 28.0, sin(_elapsed * 6.0) * 0.12)
 		canvas.draw_colored_polygon(php, Color(COL_DEEP, 0.95))
 		canvas.draw_polyline(php + PackedVector2Array([php[0]]), Color(1, 1, 1, 0.9), 1.4, true)
+
 
 func _draw_petal(canvas: CanvasItem, p: Dictionary) -> void:
 	var a: float = 1.0 - p["life"] / p["max_life"]
@@ -348,6 +378,7 @@ func _draw_petal(canvas: CanvasItem, p: Dictionary) -> void:
 		var ang := TAU * float(i) / 8.0
 		hl.append(hl_center + Vector2(cos(ang) * sz * 0.25, sin(ang) * sz * 0.45).rotated(rot))
 	canvas.draw_colored_polygon(hl, Color(COL_HOT, 0.5 * a))
+
 
 func _draw_spiral(canvas: CanvasItem) -> void:
 	var appear := clampf(_spiral_age / 0.4, 0.0, 1.0)
@@ -369,6 +400,7 @@ func _draw_spiral(canvas: CanvasItem) -> void:
 		pts.append(c + Vector2(cos(ang), sin(ang)) * r)
 	canvas.draw_polyline(pts, Color(COL_HOT, a), 2.0, true)
 
+
 # ── 매혹 오라 (캐릭터 뒤) — _ground_layer 가 z 캐릭터 아래로 set ──
 func _draw_ground_pass(canvas: CanvasItem) -> void:
 	if _ambient_timer > 0.0:
@@ -379,6 +411,7 @@ func _draw_ground_pass(canvas: CanvasItem) -> void:
 			var ang := TAU * float(i) / 20.0
 			aura.append(ac + Vector2(cos(ang) * 76.0, sin(ang) * 15.0))
 		canvas.draw_colored_polygon(aura, Color(COL_MID, 0.28 * pulse))
+
 
 # ── 블렌드 모드가 다른 두 그리기 레이어 ──
 # 어두운 분홍 연기는 가산이면 안 보이므로 일반 블렌드, 헤일로·반짝임은 글로우용 가산 블렌드.
@@ -400,6 +433,7 @@ class _DrawLayer:
 			_fx._draw_glow_pass(self)
 		else:
 			_fx._draw_smoke_pass(self)
+
 
 # 매혹 오라 전용 레이어 — 가산 블렌드 (분홍 글로우). z_index 캐릭터 아래로.
 class _GroundLayer:

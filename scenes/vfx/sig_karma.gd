@@ -9,11 +9,45 @@ extends Node2D
 
 var _particle_scale_override: float = -1.0
 
+const COL_HOT := Color(1.0, 1.0, 1.0)
+const COL_BONE := Color(0.964, 0.945, 0.901)  # #f6f1e6
+const COL_LOTUS := Color(1.0, 0.721, 0.831)  # #ffb8d4
+const COL_LOTUS_D := Color(0.850, 0.478, 0.627)  # #d97aa0
+const COL_GOLD := Color(0.956, 0.862, 0.627)  # #f4dca0
+
+const BLOOM_DELAY := 0.0
+const RINGS_DELAY := 0.15
+const BEAMS_DELAY := 0.55
+const IMPACT_DELAY := BEAMS_DELAY  # SFX + screen flash
+const HOLD_TIME := 1.0
+const FADE_TIME := 0.55
+const LOTUS_R := 50.0
+const RING_R := 70.0
+const HALO_R := 36.0
+const PSPEED := 60.0
+
+signal screen_effect
+
+var _caster := Vector2.ZERO
+var _target := Vector2.ZERO
+var _hero_positions: Array = []  # Vector2 array — 다중 빔 타겟
+var _ground_pos := Vector2.ZERO
+var _has_ground: bool = false
+
+var _age := -1.0
+var lead := 0.0  # 이만큼 지난 때부터 시작한다(초)
+var _impact_emitted := false
+var _particles: Array = []
+var _ground_layer: Node2D
+var _glow_layer: Node2D
+
+
 func _pcount(n: int) -> int:
 	if _particle_scale_override > 0.0:
 		return maxi(1, int(round(n * _particle_scale_override)))
 	var gs := get_node_or_null("/root/GameSettings")
 	return n if gs == null else maxi(1, int(round(n * gs.particle_count_scale())))
+
 
 func _scale() -> float:
 	if _particle_scale_override > 0.0:
@@ -22,31 +56,6 @@ func _scale() -> float:
 	return 1.0 if gs == null else gs.particle_count_scale()
 
 
-const COL_HOT     := Color(1.0, 1.0, 1.0)
-const COL_BONE    := Color(0.964, 0.945, 0.901)   # #f6f1e6
-const COL_LOTUS   := Color(1.0, 0.721, 0.831)     # #ffb8d4
-const COL_LOTUS_D := Color(0.850, 0.478, 0.627)   # #d97aa0
-const COL_GOLD    := Color(0.956, 0.862, 0.627)   # #f4dca0
-
-const BLOOM_DELAY  := 0.0
-const RINGS_DELAY  := 0.15
-const BEAMS_DELAY  := 0.55
-const IMPACT_DELAY := BEAMS_DELAY     # SFX + screen flash
-const HOLD_TIME    := 1.0
-const FADE_TIME    := 0.55
-const LOTUS_R      := 50.0
-const RING_R       := 70.0
-const HALO_R       := 36.0
-const PSPEED       := 60.0
-
-signal screen_effect
-
-var _caster := Vector2.ZERO
-var _target := Vector2.ZERO
-var _hero_positions: Array = []   # Vector2 array — 다중 빔 타겟
-var _ground_pos := Vector2.ZERO
-var _has_ground: bool = false
-
 func set_ground_anchor(pos: Vector2) -> void:
 	_ground_pos = pos
 	_has_ground = true
@@ -54,24 +63,21 @@ func set_ground_anchor(pos: Vector2) -> void:
 		_ground_layer.z_as_relative = false
 		_ground_layer.z_index = int(pos.y) - 1
 
+
 # 다중 영웅 위치 (시체 → 영웅별 빔)
 func set_hero_positions(positions: Array) -> void:
 	_hero_positions = positions.duplicate()
 
+
 func _foot_pos() -> Vector2:
 	return _ground_pos if _has_ground else _caster + Vector2(0.0, 30.0)
+
 
 func _targets() -> Array:
 	if _hero_positions.is_empty():
 		return [_target]
 	return _hero_positions
 
-var _age := -1.0
-var lead := 0.0  # 이만큼 지난 때부터 시작한다(초)
-var _impact_emitted := false
-var _particles: Array = []
-var _ground_layer: Node2D
-var _glow_layer: Node2D
 
 func _ready() -> void:
 	set_process(false)
@@ -84,6 +90,7 @@ func _ready() -> void:
 	add_child(_glow_layer)
 	_glow_layer.set_meta("pass", "glow")
 
+
 func play(caster_pos: Vector2, target_pos: Vector2) -> void:
 	_caster = caster_pos
 	_target = target_pos
@@ -92,6 +99,7 @@ func play(caster_pos: Vector2, target_pos: Vector2) -> void:
 	await get_tree().create_timer(BEAMS_DELAY + HOLD_TIME + FADE_TIME + 0.1).timeout
 	if is_inside_tree():
 		queue_free()
+
 
 func _spawn_petal() -> void:
 	if randf() > 0.5 * _scale():
@@ -108,6 +116,7 @@ func _spawn_petal() -> void:
 		"rot": randf() * TAU,
 		"rot_v": randf_range(-1.5, 1.5),
 	})
+
 
 func _process(delta: float) -> void:
 	_age += delta
@@ -132,12 +141,14 @@ func _process(delta: float) -> void:
 	_ground_layer.queue_redraw()
 	_glow_layer.queue_redraw()
 
+
 func _global_alpha() -> float:
 	var end_phase: float = BEAMS_DELAY + HOLD_TIME
 	if _age < end_phase:
 		return clampf(_age / 0.15, 0.0, 1.0)
 	var t: float = (_age - end_phase) / FADE_TIME
 	return clampf(1.0 - t, 0.0, 1.0)
+
 
 # ── ground — 시체 위 부드러운 wash (분홍 빛) ──
 func _draw_ground_pass(canvas: CanvasItem) -> void:
@@ -160,6 +171,7 @@ func _draw_ground_pass(canvas: CanvasItem) -> void:
 	canvas.draw_colored_polygon(pts, Color(COL_GOLD, alpha * 0.25))
 	canvas.draw_set_transform(Vector2.ZERO)
 
+
 # ── glow — lotus + 3 rings + beams + hero halos + petals ──
 func _draw_glow_pass(canvas: CanvasItem) -> void:
 	var ga: float = _global_alpha()
@@ -172,6 +184,7 @@ func _draw_glow_pass(canvas: CanvasItem) -> void:
 		_draw_beams(canvas, ga)
 		_draw_hero_halos(canvas, ga)
 	_draw_petals(canvas, ga)
+
 
 # 시체 위에 피어나는 연꽃 — 4 잎 ellipse 회전 + 중심 황금 원
 func _draw_lotus(canvas: CanvasItem, ga: float) -> void:
@@ -218,6 +231,7 @@ func _draw_lotus(canvas: CanvasItem, ga: float) -> void:
 	canvas.draw_circle(Vector2.ZERO, r * 0.12, Color(COL_HOT.r, COL_HOT.g, COL_HOT.b, alpha))
 	canvas.draw_set_transform(Vector2.ZERO)
 
+
 # 3 expanding karma rings (staggered)
 func _draw_rings(canvas: CanvasItem, ga: float) -> void:
 	var ring_cols := [COL_HOT, COL_LOTUS, COL_GOLD]
@@ -236,6 +250,7 @@ func _draw_rings(canvas: CanvasItem, ga: float) -> void:
 		var rad: float = RING_R * sc
 		canvas.draw_arc(_caster + Vector2(0.0, -20.0), rad, 0.0, TAU, 48,
 			Color(ring_cols[ri], alpha), 2.0, true)
+
 
 # 시체 → 각 영웅 빔
 func _draw_beams(canvas: CanvasItem, ga: float) -> void:
@@ -264,6 +279,7 @@ func _draw_beams(canvas: CanvasItem, ga: float) -> void:
 			canvas.draw_circle(head, 8.0, Color(COL_GOLD.r, COL_GOLD.g, COL_GOLD.b, alpha * 0.5))
 			canvas.draw_circle(head, 4.0, Color(COL_HOT.r, COL_HOT.g, COL_HOT.b, alpha))
 
+
 # 빔이 영웅에 도달 후 — 머리 위 황금 halo
 func _draw_hero_halos(canvas: CanvasItem, ga: float) -> void:
 	var post: float = _age - BEAMS_DELAY - 0.5
@@ -286,6 +302,7 @@ func _draw_hero_halos(canvas: CanvasItem, ga: float) -> void:
 			pts.append(head + Vector2(cos(a) * r * 0.95, sin(a) * r * 0.2))
 		canvas.draw_polyline(pts, Color(COL_HOT.r, COL_HOT.g, COL_HOT.b, alpha * 0.6), 1.0, true)
 
+
 # 꽃잎 입자 — 시체에서 부유
 func _draw_petals(canvas: CanvasItem, ga: float) -> void:
 	for p in _particles:
@@ -306,6 +323,7 @@ func _draw_petals(canvas: CanvasItem, ga: float) -> void:
 			var ry: float = lx * sin(rot) + ly * cos(rot)
 			pts.append(p["pos"] + Vector2(rx, ry))
 		canvas.draw_colored_polygon(pts, Color(COL_LOTUS_D.r, COL_LOTUS_D.g, COL_LOTUS_D.b, a))
+
 
 # ── 블렌드 분리 레이어 ──
 class _DrawLayer:

@@ -3,39 +3,30 @@ extends Node2D
 
 const PixelBackdrop := preload("res://scenes/components/pixel_backdrop.gd")
 const CARD_SCENE := preload("res://scenes/card/card_scene_v2.tscn")
-const CARD_REMOVAL_OVERLAY := preload("res://scenes/components/card_removal_overlay.gd")
+const CardChoiceOverlay := preload("res://scenes/components/card_choice_overlay.gd")
+const ScreenParts := preload("res://scenes/components/screen_parts.gd")
 
-func _make_card() -> Control:
-	return CARD_SCENE.instantiate()
-const CARD_W  := 140
-const CARD_H  := 200
+const CARD_W := 140
+const CARD_H := 200
 const CARD_GAP := 20
 
-const RELIC_PANEL_W   := 400
-const RELIC_PANEL_H   := 200
+const RELIC_PANEL_W := 400
+const RELIC_PANEL_H := 200
 const RELIC_PANEL_GAP := 18
+const RELIC_TEXT_W := 288.0
 
-const SVC_PANEL_W   := 380
-const SVC_PANEL_H   := 110
+const SVC_PANEL_W := 380
+const SVC_PANEL_H := 110
 const SVC_PANEL_GAP := 20
 
-var _inventory:           Dictionary  = {}
-var _upgrade_layer:       CanvasLayer     = null
-var _upgrade_group:       Control         = null
-var _upgrade_overlay:     Control         = null
-var _upgrade_scroll:      ScrollContainer = null
-var _upgrade_card_parents:Dictionary      = {}
-var _active_scroll:       ScrollContainer = null
-var _card_tweens:         Dictionary  = {}
-var _upgrade_card_tweens: Dictionary  = {}
-var _card_removed:          bool      = false
-var _upgrade_btn_ref:       Button    = null
-var _upgrade_price:         int       = 0
-var _selected_upgrade_card: Resource  = null
-var _selected_upgrade_node: Control = null
-var _confirm_upgrade_btn:   Button    = null
+var _inventory: Dictionary = {}
+var _upgrade_overlay: CardChoiceOverlay = null
+var _card_tweens: Dictionary = {}
+var _card_removed: bool = false
+var _upgrade_btn_ref: Button = null
 # 구매 가능 버튼 → 가격. 골드 변경 시 disabled 일괄 갱신용. 구매 완료된 버튼은 erase.
 var _affordable_btns: Dictionary = {}
+
 
 func _ready() -> void:
 	_inventory = GameManager.generate_shop_inventory()
@@ -44,11 +35,14 @@ func _ready() -> void:
 	# 언어 변경 시 진열 라벨·카드 노드만 다시 그림 (_inventory 는 유지 → 진열 reroll 방지)
 	LocaleManager.locale_changed.connect(_on_locale_changed)
 
+
 func _on_locale_changed(_v) -> void:
 	_rebuild_ui()
 
+
 func _rebuild_ui() -> void:
-	_hide_upgrade_panel()
+	if _upgrade_overlay:
+		_upgrade_overlay.close()
 	for tw in _card_tweens.values():
 		if tw.is_valid():
 			tw.kill()
@@ -63,10 +57,12 @@ func _rebuild_ui() -> void:
 		c.queue_free()
 	_build_ui()
 
+
 # 구매 버튼 등록 — 가격 + 부가 조건(못 살 결정적 조건. 예: 강화 가능 카드 없음). 골드 변경 시 일괄 평가.
 func _register_buy_btn(btn: Button, price: int, extra_disabled: bool = false) -> void:
 	_affordable_btns[btn] = {"price": price, "extra": extra_disabled}
 	btn.disabled = extra_disabled or GameManager.gold < price
+
 
 func _refresh_affordable_btns() -> void:
 	for btn in _affordable_btns.keys():
@@ -76,78 +72,30 @@ func _refresh_affordable_btns() -> void:
 		var meta: Dictionary = _affordable_btns[btn]
 		btn.disabled = meta["extra"] or GameManager.gold < meta["price"]
 
-func _input(ev: InputEvent) -> void:
-	if _active_scroll == null:
-		return
-	if ev is InputEventMouseButton:
-		if ev.button_index == MOUSE_BUTTON_WHEEL_UP:
-			_active_scroll.scroll_vertical -= 40
-			get_viewport().set_input_as_handled()
-		elif ev.button_index == MOUSE_BUTTON_WHEEL_DOWN:
-			_active_scroll.scroll_vertical += 40
-			get_viewport().set_input_as_handled()
-
-func _unhandled_input(ev: InputEvent) -> void:
-	if ev is InputEventKey and ev.pressed and ev.keycode == KEY_ESCAPE:
-		if _upgrade_layer:
-			_hide_upgrade_panel()
-			get_viewport().set_input_as_handled()
 
 func _build_ui() -> void:
-	var P := SacredPalette
-
-	var bg := ColorRect.new()
-	bg.color    = P.INK_1000
-	bg.position = Vector2.ZERO
-	bg.size     = Vector2(1920, 1080)
-	add_child(bg)
-
-	var bloom := SacredTheme.make_top_ellipse_bloom()
-	bloom.position = Vector2.ZERO
-	bloom.size     = Vector2(1920, 400)
-	add_child(bloom)
-
-	var crosshatch := SacredTheme.make_crosshatch_overlay()
-	crosshatch.position = Vector2.ZERO
-	crosshatch.size = Vector2(1920, 1080)
-	add_child(crosshatch)
-	PixelBackdrop.apply(bg, bloom, crosshatch)
+	PixelBackdrop.build(self, SacredPalette.INK_1000, 400.0)
 
 	var eyebrow := Label.new()
-	eyebrow.theme_type_variation   = "EyebrowLabel"
-	eyebrow.text                   = "— MARKET —"
-	eyebrow.horizontal_alignment   = HORIZONTAL_ALIGNMENT_CENTER
-	eyebrow.position               = Vector2(760, 14)
-	eyebrow.size                   = Vector2(400, 24)
+	eyebrow.theme_type_variation = "EyebrowLabel"
+	eyebrow.text = "— MARKET —"
+	eyebrow.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	eyebrow.position = Vector2(760, 14)
+	eyebrow.size = Vector2(400, 24)
 	add_child(eyebrow)
 
 	var title := Label.new()
 	title.theme_type_variation = "TitleLabel"
-	title.text                 = tr("ui.shop.title")
-	title.position             = Vector2(760, 40)
+	title.text = tr("ui.shop.title")
+	title.position = Vector2(760, 40)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	add_child(title)
 	title.size = Vector2(400, 50)
 	LabelUtils.fit_text(title, 32, 18)
 
-	var gold_lbl := Label.new()
-	gold_lbl.name = "GoldLabel"
-	gold_lbl.theme_type_variation = "EyebrowLabel"
-	gold_lbl.add_theme_font_size_override("font_size", 21)
-	gold_lbl.position = Vector2(30, 22)
-	gold_lbl.size     = Vector2(200, 32)
-	add_child(gold_lbl)
-	IconUtils.set_gold_text(gold_lbl, GameManager.gold)
-	LabelUtils.fit_text(gold_lbl, 21, SacredTheme.FS_SMALL)
+	ScreenParts.add_gold_label(self)
 
-	var title_div := TextureRect.new()
-	title_div.texture = SacredTheme.make_center_bright_h_tex()
-	title_div.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	title_div.stretch_mode = TextureRect.STRETCH_SCALE
-	title_div.position = Vector2(360, 100)
-	title_div.size = Vector2(1200, 2)
-	title_div.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(title_div)
+	ScreenParts.add_gold_line(self, Vector2(360, 100), Vector2(1200, 2))
 
 	_build_card_section()
 	_build_relic_section()
@@ -164,66 +112,96 @@ func _build_ui() -> void:
 	LabelUtils.fit_text(exit_btn, 20, SacredTheme.FS_SMALL)
 	SacredTheme.animate_button(exit_btn)
 
+
+func _add_section_label(text: String, y: float) -> void:
+	var lbl := Label.new()
+	lbl.theme_type_variation = "EyebrowLabel"
+	lbl.text = "— " + text + " —"
+	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lbl.position = Vector2(460.0, y)
+	lbl.size = Vector2(1000.0, 26.0)
+	add_child(lbl)
+
+
+# 진열칸 n개를 화면 가운데에 놓을 때 i번째 칸의 왼쪽 x
+static func _slot_x(i: int, n: int, slot_w: int, gap: int) -> int:
+	return int((1920 - (n * slot_w + (n - 1) * gap)) / 2.0) + i * (slot_w + gap)
+
+
+func _make_price_label(font_px: int, pos: Vector2, size: Vector2) -> Label:
+	var lbl := Label.new()
+	lbl.theme_type_variation = "EyebrowLabel"
+	lbl.add_theme_font_size_override("font_size", font_px)
+	lbl.position = pos
+	lbl.size = size
+	return lbl
+
+
+func _make_buy_button(pos: Vector2, size: Vector2) -> Button:
+	var btn := Button.new()
+	btn.text = tr("ui.shop.btn_buy_simple")
+	btn.position = pos
+	btn.size = size
+	btn.add_theme_font_size_override("font_size", SacredTheme.FS_TEXT)
+	return btn
+
+
+# 잘리는 설명 칸. 글자 크기는 줄바꿈이 정해진 뒤 칸 높이에 맞춘다.
+func _add_description(panel: Panel, text: String, rect: Rect2) -> Control:
+	var box := Control.new()
+	box.position = rect.position
+	box.size = rect.size
+	box.custom_minimum_size = rect.size
+	box.clip_children = Control.CLIP_CHILDREN_AND_DRAW
+	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	panel.add_child(box)
+
+	var lbl := Label.new()
+	lbl.theme_type_variation = "SubLabel"
+	lbl.text = text
+	lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	lbl.add_theme_font_size_override("font_size", SacredTheme.FS_TEXT)
+	box.add_child(lbl)
+	lbl.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	LabelUtils.fit_text(lbl, SacredTheme.FS_TEXT, SacredTheme.FS_SMALL, -1.0, rect.size.y)
+	return box
+
+
 # ── 카드 섹션 ─────────────────────────────────────────────
 func _build_card_section() -> void:
-	var cards:  Array = _inventory.get("cards",       [])
+	var cards: Array = _inventory.get("cards", [])
 	var prices: Array = _inventory.get("card_prices", [])
-
-	var sec_lbl := Label.new()
-	sec_lbl.theme_type_variation = "EyebrowLabel"
-	sec_lbl.text                 = "— " + tr("ui.shop.sec_cards") + " —"
-	sec_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	sec_lbl.position             = Vector2(460, 142)
-	sec_lbl.size                 = Vector2(1000, 26)
-	add_child(sec_lbl)
-
-	var n := cards.size()
-	if n == 0:
-		return
-	var total_w := n * CARD_W + (n - 1) * CARD_GAP
-	var start_x: int = int((1920 - total_w) / 2.0)
+	_add_section_label(tr("ui.shop.sec_cards"), 142.0)
 
 	# 도감 — 상점에 진열된 카드는 "관측(발견)" 처리 (구매 안 해도 발견 상태)
-	var _pm = get_node_or_null("/root/ProgressManager")
-	if _pm != null:
-		for c in cards:
-			if c != null and c.card_name != "":
-				_pm.observe_card(c.owner_id + "|" + c.card_name)
+	for card: Resource in cards:
+		if card != null and card.card_name != "":
+			ProgressManager.observe_card(card.owner_id + "|" + card.card_name)
 
-	for i in range(n):
-		var card: Resource = cards[i]
-		var price: int     = prices[i] if i < prices.size() else 75
-		var cx := start_x + i * (CARD_W + CARD_GAP)
+	for i in cards.size():
+		var x := _slot_x(i, cards.size(), CARD_W, CARD_GAP)
+		_build_card_slot(cards[i], prices[i] if i < prices.size() else 75, x)
 
-		var node: Control = _make_card()
-		GameSettings.apply_card_transform(node, Vector2(cx, 174), Vector2(CARD_W / 2.0, CARD_H), 1.0)
-		node.setup(card, node.Mode.REWARD)
-		add_child(node)
 
-		var captured_node: Control = node
-		node.mouse_entered.connect(func(): _show_card_hover(captured_node))
-		node.mouse_exited.connect(func():  _clear_card_hover(captured_node))
+func _build_card_slot(card: Resource, price: int, x: int) -> void:
+	var node: Control = CARD_SCENE.instantiate()
+	GameSettings.apply_card_transform(node, Vector2(x, 174), Vector2(CARD_W / 2.0, CARD_H), 1.0)
+	node.setup(card, node.Mode.REWARD)
+	add_child(node)
+	node.mouse_entered.connect(_show_card_hover.bind(node))
+	node.mouse_exited.connect(_clear_card_hover.bind(node))
 
-		var price_lbl := Label.new()
-		price_lbl.theme_type_variation = "EyebrowLabel"
-		price_lbl.add_theme_font_size_override("font_size", 16)
-		price_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		price_lbl.position             = Vector2(cx, 382)
-		price_lbl.size                 = Vector2(CARD_W, 20)
-		add_child(price_lbl)
-		IconUtils.set_gold_text(price_lbl, price)
+	var price_lbl := _make_price_label(16, Vector2(x, 382), Vector2(CARD_W, 20))
+	price_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	add_child(price_lbl)
+	IconUtils.set_gold_text(price_lbl, price)
 
-		var btn := Button.new()
-		btn.text     = tr("ui.shop.btn_buy_simple")
-		btn.position = Vector2(cx, 408)
-		btn.size     = Vector2(CARD_W, 36)
-		btn.add_theme_font_size_override("font_size", SacredTheme.FS_TEXT)
-		var captured_card := card
-		var captured_btn  := btn
-		btn.pressed.connect(func(): _on_buy_card(captured_card, captured_btn, price))
-		add_child(btn)
-		SacredTheme.animate_button(btn)
-		_register_buy_btn(btn, price)
+	var btn := _make_buy_button(Vector2(x, 408), Vector2(CARD_W, 36))
+	btn.pressed.connect(_on_buy_card.bind(card, btn, price))
+	add_child(btn)
+	SacredTheme.animate_button(btn)
+	_register_buy_btn(btn, price)
+
 
 func _show_card_hover(node: Control) -> void:
 	if node in _card_tweens:
@@ -232,6 +210,7 @@ func _show_card_hover(node: Control) -> void:
 	var tw := create_tween().set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
 	tw.tween_property(node, "scale", GameSettings.get_card_scale(1.5), 0.22)
 	_card_tweens[node] = tw
+
 
 func _clear_card_hover(node: Control) -> void:
 	if node in _card_tweens:
@@ -244,315 +223,254 @@ func _clear_card_hover(node: Control) -> void:
 	)
 	_card_tweens[node] = tw
 
+
 # ── 렐릭 섹션 ─────────────────────────────────────────────
 func _build_relic_section() -> void:
-	var P            := SacredPalette
-	var relics: Array    = _inventory.get("relics",       [])
-	var relic_price: int = _inventory.get("relic_price", 150)
-
-	var sec_lbl := Label.new()
-	sec_lbl.theme_type_variation = "EyebrowLabel"
-	sec_lbl.text                 = "— " + tr("ui.shop.sec_relics") + " —"
-	sec_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	sec_lbl.position             = Vector2(460, 484)
-	sec_lbl.size                 = Vector2(1000, 26)
-	add_child(sec_lbl)
+	var relics: Array = _inventory.get("relics", [])
+	var price: int = _inventory.get("relic_price", 150)
+	_add_section_label(tr("ui.shop.sec_relics"), 484.0)
 
 	if relics.is_empty():
 		var empty_lbl := Label.new()
 		empty_lbl.theme_type_variation = "SubLabel"
-		empty_lbl.text                 = tr("ui.shop.relic_empty")
-		empty_lbl.position             = Vector2(660, 480)
+		empty_lbl.text = tr("ui.shop.relic_empty")
+		empty_lbl.position = Vector2(660, 480)
 		empty_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		empty_lbl.size                 = Vector2(600, 40)
+		empty_lbl.size = Vector2(600, 40)
 		add_child(empty_lbl)
 		return
 
-	var n := relics.size()
-	var total_w := n * RELIC_PANEL_W + (n - 1) * RELIC_PANEL_GAP
-	var start_x: int = int((1920 - total_w) / 2.0)
-
-	for i in range(n):
-		var relic: Resource = relics[i]
-		var px := start_x + i * (RELIC_PANEL_W + RELIC_PANEL_GAP)
-		var py := 510
-		var hero_col: Color = _hero_color(relic.owner_hero_id)
-
+	for i in relics.size():
 		# 도감 — 상점 진열 = 관측(발견)
-		var _pm := get_node_or_null("/root/ProgressManager")
-		if _pm != null:
-			_pm.observe_relic(relic.relic_name)
+		ProgressManager.observe_relic(relics[i].relic_name)
+		var x := _slot_x(i, relics.size(), RELIC_PANEL_W, RELIC_PANEL_GAP)
+		_build_relic_panel(relics[i], price, x)
 
-		# 패널 (INK_900 배경)
-		var panel := Panel.new()
-		panel.position = Vector2(px, py)
-		panel.size     = Vector2(RELIC_PANEL_W, RELIC_PANEL_H)
-		var sb_panel := StyleBoxFlat.new()
-		sb_panel.bg_color = P.INK_900
-		panel.add_theme_stylebox_override("panel", sb_panel)
-		add_child(panel)
 
-		# 원형 아이콘: 영웅 색상 링 + 어두운 내부
-		var ring := Panel.new()
-		ring.position = Vector2(12, 12)
-		ring.size     = Vector2(76, 76)
-		var sb_ring := StyleBoxFlat.new()
-		sb_ring.bg_color = hero_col
-		sb_ring.set_corner_radius_all(38)
-		ring.add_theme_stylebox_override("panel", sb_ring)
-		panel.add_child(ring)
+func _build_relic_panel(relic: Resource, price: int, x: int) -> void:
+	var hero_col: Color = _hero_color(relic.owner_hero_id)
+	var panel := Panel.new()
+	panel.position = Vector2(x, 510)
+	panel.size = Vector2(RELIC_PANEL_W, RELIC_PANEL_H)
+	var style := StyleBoxFlat.new()
+	style.bg_color = SacredPalette.INK_900
+	panel.add_theme_stylebox_override("panel", style)
+	add_child(panel)
 
-		var inner_bg := Panel.new()
-		inner_bg.position = Vector2(4, 4)
-		inner_bg.size     = Vector2(68, 68)
-		var sb_inner := StyleBoxFlat.new()
-		sb_inner.bg_color = P.INK_900
-		sb_inner.set_corner_radius_all(34)
-		inner_bg.add_theme_stylebox_override("panel", sb_inner)
-		ring.add_child(inner_bg)
+	_add_relic_icon(panel, relic, hero_col)
 
-		var tex: Texture2D = IconUtils.get_relic_icon(relic.relic_name)
-		if tex:
-			var icon_rect := TextureRect.new()
-			icon_rect.texture      = tex
-			icon_rect.expand_mode  = TextureRect.EXPAND_IGNORE_SIZE
-			icon_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-			IconUtils.fit_icon(icon_rect, 60.0, 48.0)  # 픽셀 아이콘은 네모라 원 안에 들어가는 48
-			icon_rect.size         = icon_rect.custom_minimum_size
-			icon_rect.position     = (inner_bg.size - icon_rect.size) * 0.5
-			inner_bg.add_child(icon_rect)
-		else:
-			var fb := Label.new()
-			fb.text                 = "⚙"
-			fb.add_theme_font_size_override("font_size", 28)
-			fb.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-			fb.vertical_alignment   = VERTICAL_ALIGNMENT_CENTER
-			fb.position             = Vector2.ZERO
-			fb.size                 = Vector2(68, 68)
-			inner_bg.add_child(fb)
+	var name_lbl := Label.new()
+	name_lbl.theme_type_variation = "AccentLabel"
+	name_lbl.text = tr(relic.relic_name)
+	name_lbl.position = Vector2(100, 12)
+	name_lbl.size = Vector2(RELIC_TEXT_W, 30)
+	panel.add_child(name_lbl)
+	LabelUtils.fit_text(
+		name_lbl, 22, SacredTheme.FS_SMALL, RELIC_TEXT_W if IconUtils.PixelSprite.enabled else -1.0
+	)
 
-		# 이름
-		var name_lbl := Label.new()
-		name_lbl.theme_type_variation = "AccentLabel"
-		name_lbl.text     = tr(relic.relic_name)
-		name_lbl.position = Vector2(100, 12)
-		name_lbl.size     = Vector2(288, 30)
-		panel.add_child(name_lbl)
-		LabelUtils.fit_text(name_lbl, 22, SacredTheme.FS_SMALL, 288.0 if IconUtils.PixelSprite.enabled else -1.0)
+	var desc_top := 64.0
+	if relic.owner_hero_id != "":
+		desc_top = _add_owner_tag(panel, relic.owner_hero_id, hero_col)
+	var desc_box := _add_description(
+		panel,
+		relic.format_description(tr(relic.display_description_key())),
+		Rect2(100.0, desc_top, RELIC_TEXT_W, 140.0 - desc_top)
+	)
+	desc_box.name = "Desc"
 
-		# 영웅 전용 태그
-		var desc_top := 64.0
-		if relic.owner_hero_id != "":
-			var bound_lbl := Label.new()
-			bound_lbl.theme_type_variation = "EyebrowLabel"
-			bound_lbl.text    = hero_only_text(relic.owner_hero_id)
-			bound_lbl.modulate = Color(hero_col.r, hero_col.g, hero_col.b, 0.85)
-			bound_lbl.add_theme_font_size_override("font_size", SacredTheme.FS_SMALL)
-			bound_lbl.position = Vector2(100, 40)
-			bound_lbl.name     = "OwnerTag"
-			# 별칭이 긴 언어(독일어·프랑스어 등)에서는 두 줄로 놓고 설명을 그만큼 내린다. 먼저 줄바꿈을 켜야 칸이 글자 폭만큼 늘어나지 않는다
-			bound_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-			bound_lbl.max_lines_visible = 2
-			panel.add_child(bound_lbl)
-			if hero_only_width(bound_lbl) > 288.0:
-				bound_lbl.position.y = 36.0
-				desc_top = bound_lbl.position.y + 2.0 * bound_lbl.get_line_height()
-			bound_lbl.size = Vector2(288, desc_top - bound_lbl.position.y)
+	var price_lbl := _make_price_label(18, Vector2(100, 150), Vector2(120, 34))
+	panel.add_child(price_lbl)
+	IconUtils.set_gold_text(price_lbl, price)
 
-		# 설명
-		var desc_box := Control.new()
-		desc_box.name               = "Desc"
-		desc_box.position           = Vector2(100, desc_top)
-		desc_box.size               = Vector2(288, 140.0 - desc_top)
-		desc_box.custom_minimum_size= desc_box.size
-		desc_box.clip_children      = Control.CLIP_CHILDREN_AND_DRAW
-		desc_box.mouse_filter       = Control.MOUSE_FILTER_IGNORE
-		panel.add_child(desc_box)
+	var btn := _make_buy_button(Vector2(260, 140), Vector2(124, 38))
+	btn.pressed.connect(_on_buy_relic.bind(relic, btn, price))
+	panel.add_child(btn)
+	SacredTheme.animate_button(btn)
+	_register_buy_btn(btn, price)
 
-		var desc_lbl := Label.new()
-		desc_lbl.theme_type_variation = "SubLabel"
-		desc_lbl.text                 = relic.format_description(tr(relic.display_description_key()))
-		desc_lbl.autowrap_mode        = TextServer.AUTOWRAP_WORD_SMART
-		desc_lbl.add_theme_font_size_override("font_size", SacredTheme.FS_TEXT)
-		desc_box.add_child(desc_lbl)
-		desc_lbl.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		LabelUtils.fit_text(desc_lbl, SacredTheme.FS_TEXT, SacredTheme.FS_SMALL, -1.0, desc_box.size.y)
+	# 코너 브라켓 (마지막에 추가해서 가장 위에 렌더)
+	SacredTheme.add_corner_brackets(panel, SacredPalette.BRASS_700)
 
-		# 가격
-		var price_lbl := Label.new()
-		price_lbl.theme_type_variation = "EyebrowLabel"
-		price_lbl.add_theme_font_size_override("font_size", 18)
-		price_lbl.position = Vector2(100, 150)
-		price_lbl.size     = Vector2(120, 34)
-		panel.add_child(price_lbl)
-		IconUtils.set_gold_text(price_lbl, relic_price)
 
-		# 구매 버튼
-		var btn := Button.new()
-		btn.text     = tr("ui.shop.btn_buy_simple")
-		btn.position = Vector2(260, 140)
-		btn.size     = Vector2(124, 38)
-		btn.add_theme_font_size_override("font_size", SacredTheme.FS_TEXT)
-		var captured_relic := relic
-		var captured_btn   := btn
-		btn.pressed.connect(func(): _on_buy_relic(captured_relic, captured_btn, relic_price))
-		panel.add_child(btn)
-		SacredTheme.animate_button(btn)
-		_register_buy_btn(btn, relic_price)
+# 원형 아이콘: 영웅 색상 링 + 어두운 내부
+func _add_relic_icon(panel: Panel, relic: Resource, hero_col: Color) -> void:
+	var ring := _add_disc(panel, Vector2(12, 12), 38, hero_col)
+	var inner := _add_disc(ring, Vector2(4, 4), 34, SacredPalette.INK_900)
 
-		# 코너 브라켓 (마지막에 추가해서 가장 위에 렌더)
-		SacredTheme.add_corner_brackets(panel, P.BRASS_700)
+	var tex: Texture2D = IconUtils.get_relic_icon(relic.relic_name)
+	if tex:
+		var icon := TextureRect.new()
+		icon.texture = tex
+		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		IconUtils.fit_icon(icon, 60.0, 48.0)  # 픽셀 아이콘은 네모라 원 안에 들어가는 48
+		icon.size = icon.custom_minimum_size
+		icon.position = (inner.size - icon.size) * 0.5
+		inner.add_child(icon)
+	else:
+		var fallback := Label.new()
+		fallback.text = "⚙"
+		fallback.add_theme_font_size_override("font_size", 28)
+		fallback.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		fallback.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		fallback.position = Vector2.ZERO
+		fallback.size = inner.size
+		inner.add_child(fallback)
+
+
+func _add_disc(parent: Control, pos: Vector2, radius: int, color: Color) -> Panel:
+	var disc := Panel.new()
+	disc.position = pos
+	disc.size = Vector2.ONE * radius * 2.0
+	var style := StyleBoxFlat.new()
+	style.bg_color = color
+	style.set_corner_radius_all(radius)
+	disc.add_theme_stylebox_override("panel", style)
+	parent.add_child(disc)
+	return disc
+
+
+# 영웅 전용 태그. 태그 아래에서 설명이 시작될 y를 돌려준다.
+func _add_owner_tag(panel: Panel, hero_id: String, hero_col: Color) -> float:
+	var desc_top := 64.0
+	var tag := Label.new()
+	tag.theme_type_variation = "EyebrowLabel"
+	tag.text = hero_only_text(hero_id)
+	tag.modulate = Color(hero_col, 0.85)
+	tag.add_theme_font_size_override("font_size", SacredTheme.FS_SMALL)
+	tag.position = Vector2(100, 40)
+	tag.name = "OwnerTag"
+	# 별칭이 긴 언어(독일어·프랑스어 등)에서는 두 줄로 놓고 설명을 그만큼 내린다.
+	# 먼저 줄바꿈을 켜야 칸이 글자 폭만큼 늘어나지 않는다
+	tag.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	tag.max_lines_visible = 2
+	panel.add_child(tag)
+	if hero_only_width(tag) > RELIC_TEXT_W:
+		tag.position.y = 36.0
+		desc_top = tag.position.y + 2.0 * tag.get_line_height()
+	tag.size = Vector2(RELIC_TEXT_W, desc_top - tag.position.y)
+	return desc_top
+
 
 # ── 서비스 섹션 ───────────────────────────────────────────
 func _build_service_section() -> void:
-	var P := SacredPalette
+	_add_section_label(tr("ui.shop.sec_service"), 750.0)
+	var services := _services()
+	for i in services.size():
+		var btn := _build_service_panel(
+			services[i], _slot_x(i, services.size(), SVC_PANEL_W, SVC_PANEL_GAP)
+		)
+		if services[i]["icon"] == "svc_upgrade":
+			_upgrade_btn_ref = btn
 
-	var sec_lbl := Label.new()
-	sec_lbl.theme_type_variation = "EyebrowLabel"
-	sec_lbl.text                 = "— " + tr("ui.shop.sec_service") + " —"
-	sec_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	sec_lbl.position             = Vector2(460, 750)
-	sec_lbl.size                 = Vector2(1000, 26)
-	add_child(sec_lbl)
 
-	var heal_price:    int = _inventory.get("heal_price",    30)
-	var heal_amount:   int = _inventory.get("heal_amount",   20)
-	var remove_price:  int = _inventory.get("remove_price",  100)
+func _services() -> Array:
+	var heal_price: int = _inventory.get("heal_price", 30)
+	var heal_amount: int = _inventory.get("heal_amount", 20)
+	var remove_price: int = _inventory.get("remove_price", 100)
 	var upgrade_price: int = _inventory.get("upgrade_price", 150)
-
-	var services := [
+	return [
 		{
-			"glyph":    "♥",
-			"icon":     "svc_heal",
-			"name":     tr("ui.shop.svc_heal_name"),
-			"desc":     tr("ui.shop.svc_heal_desc") % heal_amount,
-			"price":    heal_price,
-			"accent":   P.EMERALD_400,
-			"callback": func(): _on_heal(heal_amount, heal_price),
-			"enabled":  true,
+			"glyph": "♥",
+			"icon": "svc_heal",
+			"name": tr("ui.shop.svc_heal_name"),
+			"desc": tr("ui.shop.svc_heal_desc") % heal_amount,
+			"price": heal_price,
+			"accent": SacredPalette.EMERALD_400,
+			"callback": _on_heal.bind(heal_amount, heal_price),
+			"enabled": true,
 		},
 		{
-			"glyph":    "✕",
-			"icon":     "svc_remove",
-			"name":     tr("ui.shop.svc_remove_name"),
-			"desc":     tr("ui.shop.svc_remove_desc"),
-			"price":    remove_price,
-			"accent":   P.BLOOD_400,
-			"callback": func(): _open_removal(remove_price),
-			"enabled":  not _card_removed and not DeckManager.get_full_deck().is_empty(),
+			"glyph": "✕",
+			"icon": "svc_remove",
+			"name": tr("ui.shop.svc_remove_name"),
+			"desc": tr("ui.shop.svc_remove_desc"),
+			"price": remove_price,
+			"accent": SacredPalette.BLOOD_400,
+			"callback": _open_removal.bind(remove_price),
+			"enabled": not _card_removed and not DeckManager.get_full_deck().is_empty(),
 		},
 		{
-			"glyph":    "✦",
-			"icon":     "svc_upgrade",
-			"name":     tr("ui.shop.svc_upgrade_name"),
-			"desc":     tr("ui.shop.svc_upgrade_desc"),
-			"price":    upgrade_price,
-			"accent":   P.AMETHYST_400,
-			"callback": func(): _on_upgrade_card(upgrade_price),
-			"enabled":  _has_upgradeable_cards(),
+			"glyph": "✦",
+			"icon": "svc_upgrade",
+			"name": tr("ui.shop.svc_upgrade_name"),
+			"desc": tr("ui.shop.svc_upgrade_desc"),
+			"price": upgrade_price,
+			"accent": SacredPalette.AMETHYST_400,
+			"callback": _show_upgrade_panel.bind(upgrade_price),
+			"enabled": not DeckManager.get_first_hero_upgradeable_cards().is_empty(),
 		},
 	]
 
-	var n := services.size()
-	var total_w := n * SVC_PANEL_W + (n - 1) * SVC_PANEL_GAP
-	var start_x: int = int((1920 - total_w) / 2.0)
-	var sy      := 778
 
-	for i in range(n):
-		var svc:    Dictionary = services[i]
-		var sx:     int        = start_x + i * (SVC_PANEL_W + SVC_PANEL_GAP)
-		var accent: Color      = svc["accent"]
+func _build_service_panel(svc: Dictionary, x: int) -> Button:
+	var accent: Color = svc["accent"]
+	var panel := Panel.new()
+	panel.position = Vector2(x, 778)
+	panel.size = Vector2(SVC_PANEL_W, SVC_PANEL_H)
+	var style := StyleBoxFlat.new()
+	style.bg_color = SacredPalette.INK_900
+	style.border_color = Color(accent, 0.35)
+	style.set_border_width_all(1)
+	panel.add_theme_stylebox_override("panel", style)
+	add_child(panel)
 
-		var panel := Panel.new()
-		panel.position = Vector2(sx, sy)
-		panel.size     = Vector2(SVC_PANEL_W, SVC_PANEL_H)
-		var sb := StyleBoxFlat.new()
-		sb.bg_color     = P.INK_900
-		sb.border_color = Color(accent.r, accent.g, accent.b, 0.35)
-		sb.set_border_width_all(1)
-		panel.add_theme_stylebox_override("panel", sb)
-		add_child(panel)
+	# 왼쪽 강조 줄
+	var stripe := ColorRect.new()
+	stripe.color = Color(accent, 0.7)
+	stripe.position = Vector2.ZERO
+	stripe.size = Vector2(4, SVC_PANEL_H)
+	panel.add_child(stripe)
 
-		# 왼쪽 강조 줄
-		var stripe := ColorRect.new()
-		stripe.color    = Color(accent.r, accent.g, accent.b, 0.7)
-		stripe.position = Vector2.ZERO
-		stripe.size     = Vector2(4, SVC_PANEL_H)
-		panel.add_child(stripe)
+	_add_service_glyph(panel, svc)
 
-		# 글리프 아이콘
-		var glyph_lbl := Label.new()
-		glyph_lbl.text = svc["glyph"]
-		glyph_lbl.add_theme_font_size_override("font_size", 30)
-		glyph_lbl.modulate             = accent
-		glyph_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		glyph_lbl.vertical_alignment   = VERTICAL_ALIGNMENT_CENTER
-		glyph_lbl.position = Vector2(12, int((SVC_PANEL_H - 40) / 2.0))
-		glyph_lbl.size     = Vector2(48, 40)
-		panel.add_child(glyph_lbl)
-		if IconUtils.PixelSprite.enabled:
-			var svc_icon := TextureRect.new()
-			svc_icon.texture = IconUtils.get_ui_icon(svc["icon"])
-			svc_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-			svc_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-			svc_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			IconUtils.place_icon(svc_icon, Rect2(glyph_lbl.position, glyph_lbl.size), 32.0)
-			panel.add_child(svc_icon)
-			glyph_lbl.hide()
+	var name_lbl := Label.new()
+	name_lbl.theme_type_variation = "AccentLabel"
+	name_lbl.text = svc["name"]
+	name_lbl.add_theme_font_size_override("font_size", SacredTheme.FS_TEXT)
+	name_lbl.position = Vector2(68, 14)
+	name_lbl.size = Vector2(184, 26)
+	panel.add_child(name_lbl)
+	LabelUtils.fit_text(name_lbl, SacredTheme.FS_TEXT, SacredTheme.FS_SMALL)
 
-		# 이름
-		var name_lbl := Label.new()
-		name_lbl.theme_type_variation = "AccentLabel"
-		name_lbl.text = svc["name"]
-		name_lbl.add_theme_font_size_override("font_size", SacredTheme.FS_TEXT)
-		name_lbl.position = Vector2(68, 14)
-		name_lbl.size     = Vector2(184, 26)
-		panel.add_child(name_lbl)
-		LabelUtils.fit_text(name_lbl, SacredTheme.FS_TEXT, SacredTheme.FS_SMALL)
+	_add_description(panel, svc["desc"], Rect2(68.0, 42.0, 184.0, 54.0))
 
-		# 설명
-		var desc_box := Control.new()
-		desc_box.position           = Vector2(68, 42)
-		desc_box.size               = Vector2(184, 54)
-		desc_box.custom_minimum_size= Vector2(184, 54)
-		desc_box.clip_children      = Control.CLIP_CHILDREN_AND_DRAW
-		desc_box.mouse_filter       = Control.MOUSE_FILTER_IGNORE
-		panel.add_child(desc_box)
+	var price_lbl := _make_price_label(16, Vector2(260, 14), Vector2(108, 26))
+	price_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	panel.add_child(price_lbl)
+	IconUtils.set_gold_text(price_lbl, svc["price"])
 
-		var desc_lbl := Label.new()
-		desc_lbl.theme_type_variation = "SubLabel"
-		desc_lbl.text                 = svc["desc"]
-		desc_lbl.autowrap_mode        = TextServer.AUTOWRAP_WORD_SMART
-		desc_lbl.add_theme_font_size_override("font_size", SacredTheme.FS_TEXT)
-		desc_box.add_child(desc_lbl)
-		desc_lbl.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		LabelUtils.fit_text(desc_lbl, SacredTheme.FS_TEXT, SacredTheme.FS_SMALL, -1.0, 54.0)
+	var btn := _make_buy_button(Vector2(260, 60), Vector2(108, 35))
+	btn.pressed.connect(svc["callback"])
+	panel.add_child(btn)
+	_register_buy_btn(btn, svc["price"], not svc["enabled"])
+	if not btn.disabled:
+		SacredTheme.animate_button(btn)
+	return btn
 
-		# 가격
-		var price_lbl := Label.new()
-		price_lbl.theme_type_variation = "EyebrowLabel"
-		price_lbl.add_theme_font_size_override("font_size", 16)
-		price_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		price_lbl.position             = Vector2(260, 14)
-		price_lbl.size                 = Vector2(108, 26)
-		panel.add_child(price_lbl)
-		IconUtils.set_gold_text(price_lbl, svc["price"])
 
-		# 구매 버튼
-		var btn := Button.new()
-		btn.text     = tr("ui.shop.btn_buy_simple")
-		btn.position = Vector2(260, 60)
-		btn.size     = Vector2(108, 35)
-		btn.add_theme_font_size_override("font_size", SacredTheme.FS_TEXT)
-		var captured_cb: Callable = svc["callback"]
-		btn.pressed.connect(captured_cb)
-		panel.add_child(btn)
-		_register_buy_btn(btn, svc["price"], not svc["enabled"])
-		if not btn.disabled:
-			SacredTheme.animate_button(btn)
-		if i == 2:
-			_upgrade_btn_ref  = btn
-			_upgrade_price    = upgrade_price
+# 글리프 아이콘. 도트 화면에서는 같은 자리에 도트 아이콘을 놓고 글자는 숨긴다.
+func _add_service_glyph(panel: Panel, svc: Dictionary) -> void:
+	var glyph := Label.new()
+	glyph.text = svc["glyph"]
+	glyph.add_theme_font_size_override("font_size", 30)
+	glyph.modulate = svc["accent"]
+	glyph.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	glyph.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	glyph.position = Vector2(12, int((SVC_PANEL_H - 40) / 2.0))
+	glyph.size = Vector2(48, 40)
+	panel.add_child(glyph)
+	if IconUtils.PixelSprite.enabled:
+		var icon := TextureRect.new()
+		icon.texture = IconUtils.get_ui_icon(svc["icon"])
+		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		IconUtils.place_icon(icon, Rect2(glyph.position, glyph.size), 32.0)
+		panel.add_child(icon)
+		glyph.hide()
+
 
 # ── 헬퍼 ──────────────────────────────────────────────────
 ## 영웅 전용 유물 표시 — 예: "— 초원의 정복자 전용 —".
@@ -566,27 +484,27 @@ static func hero_only_text(hero_id: String) -> String:
 
 
 static func hero_only_width(lbl: Label) -> float:
-	return lbl.get_theme_font("font").get_string_size(lbl.text, HORIZONTAL_ALIGNMENT_LEFT, -1, lbl.get_theme_font_size("font_size")).x
+	return lbl.get_theme_font("font").get_string_size(
+			lbl.text, HORIZONTAL_ALIGNMENT_LEFT, -1, lbl.get_theme_font_size("font_size")
+	).x
 
 
 func _hero_color(hero_id: String) -> Color:
 	match hero_id:
-		"napoleon":     return Color("#c9a84c")
-		"cleopatra":    return Color("#f0d870")
-		"yi_sun_sin":   return Color("#4cb870")
-		"joan_of_arc":  return Color("#ebe3d2")
-		"genghis_khan": return Color("#d94a50")
-		"musashi":      return Color("#d8cfb9")
+		"napoleon":
+			return Color("#c9a84c")
+		"cleopatra":
+			return Color("#f0d870")
+		"yi_sun_sin":
+			return Color("#4cb870")
+		"joan_of_arc":
+			return Color("#ebe3d2")
+		"genghis_khan":
+			return Color("#d94a50")
+		"musashi":
+			return Color("#d8cfb9")
 	return SacredPalette.BRASS_700
 
-func _has_upgradeable_cards() -> bool:
-	var all: Array = DeckManager.draw_pile.duplicate()
-	all.append_array(DeckManager.discard_pile)
-	all.append_array(DeckManager.hand)
-	for card in all:
-		if card.upgrade_level < card.max_upgrade_level():
-			return true
-	return false
 
 # ── 구매 콜백 ─────────────────────────────────────────────
 func _on_buy_card(card: Resource, btn: Button, price: int) -> void:
@@ -599,6 +517,7 @@ func _on_buy_card(card: Resource, btn: Button, price: int) -> void:
 	_refresh_gold_label()
 	_refresh_upgrade_btn()
 
+
 func _on_buy_relic(relic: Resource, btn: Button, price: int) -> void:
 	if not GameManager.spend_gold(price):
 		return
@@ -608,6 +527,7 @@ func _on_buy_relic(relic: Resource, btn: Button, price: int) -> void:
 	_affordable_btns.erase(btn)
 	_refresh_gold_label()
 
+
 func _on_heal(amount: int, price: int) -> void:
 	if not GameManager.spend_gold(price):
 		return
@@ -615,15 +535,13 @@ func _on_heal(amount: int, price: int) -> void:
 		TeamManager.heal(hero.hero_id, amount)
 	_refresh_gold_label()
 
-func _on_upgrade_card(price: int) -> void:
-	_show_upgrade_panel(price)
 
 # ── 카드 제거 패널 ────────────────────────────────────────
 func _open_removal(price: int) -> void:
 	var deck: Array = DeckManager.get_full_deck()
 	if deck.is_empty():
 		return
-	var overlay = CARD_REMOVAL_OVERLAY.new()
+	var overlay := CardChoiceOverlay.new()
 	add_child(overlay)
 	overlay.confirmed.connect(func(card: Resource) -> void:
 		if not GameManager.spend_gold(price):
@@ -634,10 +552,11 @@ func _open_removal(price: int) -> void:
 		_refresh_upgrade_btn()
 	)
 	overlay.open(deck, {
-		"cancelable":   true,
-		"title_text":   tr("ui.shop.remove_prompt") % price,
+		"cancelable": true,
+		"title_text": tr("ui.shop.remove_prompt") % price,
 		"confirm_text": tr("ui.shop.btn_confirm_remove"),
 	})
+
 
 func _refresh_gold_label() -> void:
 	var lbl := get_node_or_null("GoldLabel")
@@ -645,10 +564,11 @@ func _refresh_gold_label() -> void:
 		IconUtils.set_gold_text(lbl, GameManager.gold)
 	_refresh_affordable_btns()
 
+
 func _refresh_upgrade_btn() -> void:
 	if not is_instance_valid(_upgrade_btn_ref):
 		return
-	var can := _has_upgradeable_cards()
+	var can := not DeckManager.get_first_hero_upgradeable_cards().is_empty()
 	if _affordable_btns.has(_upgrade_btn_ref):
 		_affordable_btns[_upgrade_btn_ref]["extra"] = not can
 	var was_disabled: bool = _upgrade_btn_ref.disabled
@@ -656,237 +576,34 @@ func _refresh_upgrade_btn() -> void:
 	if was_disabled and not _upgrade_btn_ref.disabled:
 		SacredTheme.animate_button(_upgrade_btn_ref)
 
+
 # ── 카드 강화 패널 ────────────────────────────────────────
 func _show_upgrade_panel(price: int) -> void:
-	if _upgrade_layer:
-		_hide_upgrade_panel()
+	if _upgrade_overlay:
+		_upgrade_overlay.close()
 		return
-	var full_deck: Array = DeckManager.get_full_deck()
-	var upgradeable: Array = full_deck.filter(func(c): return c.can_upgrade())
+	var upgradeable := DeckManager.get_upgradeable_cards()
 	if upgradeable.is_empty():
 		return
+	_upgrade_overlay = CardChoiceOverlay.new()
+	add_child(_upgrade_overlay)
+	_upgrade_overlay.closing.connect(func() -> void: _upgrade_overlay = null)
+	_upgrade_overlay.confirmed.connect(_on_confirm_upgrade.bind(price))
+	_upgrade_overlay.open(upgradeable, {
+		"title_text": tr("ui.shop.upgrade_prompt") % price,
+		"confirm_text": tr("ui.shop.btn_confirm_upgrade"),
+		"wheel_after_hover": true,
+	})
 
-	_upgrade_layer = CanvasLayer.new()
-	_upgrade_layer.layer = 10
-	add_child(_upgrade_layer)
 
-	var overlay := Control.new()
-	overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_upgrade_layer.add_child(overlay)
-	_upgrade_overlay = overlay
-
-	var dim := ColorRect.new()
-	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
-	dim.color = Color(0.0, 0.0, 0.0, 0.72)
-	dim.gui_input.connect(func(ev: InputEvent) -> void:
-		if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
-			_hide_upgrade_panel()
-	)
-	overlay.add_child(dim)
-
-	var group := Control.new()
-	group.set_anchors_preset(Control.PRESET_FULL_RECT)
-	group.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	group.pivot_offset = Vector2(960, 540)
-	group.scale = Vector2(0.9, 0.9)
-	group.modulate.a = 0.0
-	overlay.add_child(group)
-	_upgrade_group = group
-
-	var panel := PanelContainer.new()
-	panel.custom_minimum_size = Vector2(1300, 600)
-	panel.position = Vector2((1920 - 1300) / 2.0, (1080 - 600) / 2.0)
-	group.add_child(panel)
-
-	var hl := TextureRect.new()
-	hl.texture = SacredTheme.make_top_fade_tex()
-	hl.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	hl.stretch_mode = TextureRect.STRETCH_SCALE
-	hl.position = panel.position
-	hl.size = Vector2(1300, 80)
-	hl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	group.add_child(hl)
-
-	var hdiv := TextureRect.new()
-	hdiv.texture = SacredTheme.make_center_bright_h_tex()
-	hdiv.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	hdiv.stretch_mode = TextureRect.STRETCH_SCALE
-	hdiv.position = Vector2(panel.position.x + 20, panel.position.y + 60)
-	hdiv.size = Vector2(1260, 2)
-	hdiv.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	group.add_child(hdiv)
-
-	var margin := MarginContainer.new()
-	margin.add_theme_constant_override("margin_left",   20)
-	margin.add_theme_constant_override("margin_right",  20)
-	margin.add_theme_constant_override("margin_top",    14)
-	margin.add_theme_constant_override("margin_bottom", 14)
-	margin.clip_children = Control.CLIP_CHILDREN_ONLY
-	panel.add_child(margin)
-
-	var vbox := VBoxContainer.new()
-	vbox.add_theme_constant_override("separation", 10)
-	margin.add_child(vbox)
-
-	var title_lbl := Label.new()
-	title_lbl.theme_type_variation = "TitleLabel"
-	title_lbl.text                 = tr("ui.shop.upgrade_prompt") % price
-	title_lbl.add_theme_font_size_override("font_size", 20)
-	vbox.add_child(title_lbl)
-	LabelUtils.fit_text(title_lbl, 20, 14)
-
-	var close_btn := Button.new()
-	close_btn.theme_type_variation = "IconButton"
-	close_btn.text = "✕"
-	close_btn.add_theme_font_size_override("font_size", 20)
-	close_btn.custom_minimum_size = Vector2(40, 40)
-	close_btn.pressed.connect(_hide_upgrade_panel)
-	group.add_child(close_btn)
-	close_btn.position = Vector2((1920.0 - 1300) / 2.0 + 1300 - 56, (1080.0 - 600) / 2.0 + 12)
-	close_btn.size     = Vector2(40, 40)
-	SacredTheme.animate_button(close_btn)
-
-	var clip_box := Control.new()
-	clip_box.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	vbox.add_child(clip_box)
-
-	var scroll := ScrollContainer.new()
-	scroll.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	scroll.clip_contents = true
-	clip_box.add_child(scroll)
-	_upgrade_scroll = scroll
-	SacredTheme.style_sacred_scrollbar(scroll)
-
-	var margin_c := MarginContainer.new()
-	margin_c.add_theme_constant_override("margin_left", 12)
-	margin_c.add_theme_constant_override("margin_top", 12)
-	margin_c.add_theme_constant_override("margin_right", 12)
-	margin_c.add_theme_constant_override("margin_bottom", 12)
-	scroll.add_child(margin_c)
-
-	var grid := GridContainer.new()
-	grid.columns = 8
-	grid.add_theme_constant_override("h_separation", 10)
-	grid.add_theme_constant_override("v_separation", 10)
-	margin_c.add_child(grid)
-
-	for card in upgradeable:
-		var captured_card: Resource = card
-
-		var wrapper := Control.new()
-		wrapper.custom_minimum_size = Vector2(137, 195)
-		wrapper.mouse_filter = Control.MOUSE_FILTER_PASS
-		grid.add_child(wrapper)
-
-		var card_node: Control = _make_card()
-		GameSettings.apply_card_transform(card_node, Vector2(-1.75, -5.0), Vector2(70.0, 200.0), 0.975)
-		card_node.setup(card, card_node.Mode.REWARD)
-		wrapper.add_child(card_node)
-
-		var captured_node: Control = card_node
-		card_node.card_hovered.connect(func(_c): _show_upgrade_card_hover(captured_node))
-		card_node.card_unhovered.connect(func(_c): _clear_upgrade_card_hover(captured_node))
-		card_node.gui_input.connect(func(ev: InputEvent):
-			if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
-				_on_select_upgrade_card(captured_card, captured_node)
-		)
-
-	var confirm_row := HBoxContainer.new()
-	vbox.add_child(confirm_row)
-	var spc_l := Control.new()
-	spc_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	confirm_row.add_child(spc_l)
-	var confirm_btn := Button.new()
-	confirm_btn.text = tr("ui.shop.btn_confirm_upgrade")
-	confirm_btn.custom_minimum_size = Vector2(200, 44)
-	confirm_btn.add_theme_font_size_override("font_size", 16)
-	confirm_btn.disabled = true
-	confirm_btn.pressed.connect(_on_confirm_upgrade)
-	confirm_row.add_child(confirm_btn)
-	_confirm_upgrade_btn = confirm_btn
-	SacredTheme.animate_button(confirm_btn)
-	var spc_r := Control.new()
-	spc_r.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	confirm_row.add_child(spc_r)
-
-	var tw := create_tween().set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
-	tw.tween_property(group, "scale", Vector2.ONE, 0.15)
-	tw.parallel().tween_property(group, "modulate:a", 1.0, 0.15)
-
-func _show_upgrade_card_hover(node: Control) -> void:
-	if node in _upgrade_card_tweens:
-		_upgrade_card_tweens[node].kill()
-	_active_scroll = _upgrade_scroll
-	if _upgrade_overlay and node.get_parent() != _upgrade_overlay:
-		_upgrade_card_parents[node] = node.get_parent()
-		node.reparent(_upgrade_overlay, true)
-	node.z_index = 50
-	var tw := create_tween().set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
-	tw.tween_property(node, "scale", GameSettings.get_card_scale(1.5), 0.22)
-	_upgrade_card_tweens[node] = tw
-
-func _clear_upgrade_card_hover(node: Control) -> void:
-	if node in _upgrade_card_tweens:
-		_upgrade_card_tweens[node].kill()
-	var tw := create_tween().set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
-	tw.tween_property(node, "scale", GameSettings.get_card_scale(0.975), 0.16)
-	tw.tween_callback(func():
-		if not is_instance_valid(node):
-			return
-		node.z_index = 0
-		if node in _upgrade_card_parents:
-			var orig: Node = _upgrade_card_parents[node]
-			_upgrade_card_parents.erase(node)
-			if is_instance_valid(orig):
-				node.reparent(orig, false)
-				GameSettings.apply_card_transform(node, Vector2(-1.75, -5.0), Vector2(70.0, 200.0), 0.975)
-	)
-	_upgrade_card_tweens[node] = tw
-
-func _hide_upgrade_panel() -> void:
-	if _upgrade_layer:
-		for tw in _upgrade_card_tweens.values():
-			if tw.is_valid():
-				tw.kill()
-		_upgrade_card_tweens.clear()
-		_upgrade_card_parents.clear()
-		_upgrade_overlay = null
-		_upgrade_scroll  = null
-		_active_scroll   = null
-		_selected_upgrade_card = null
-		_selected_upgrade_node = null
-		_confirm_upgrade_btn   = null
-		var layer := _upgrade_layer
-		var group := _upgrade_group
-		_upgrade_layer = null
-		_upgrade_group = null
-		if is_instance_valid(group):
-			var tw := create_tween().set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_CUBIC)
-			tw.tween_property(group, "scale", Vector2(0.9, 0.9), 0.12)
-			tw.parallel().tween_property(group, "modulate:a", 0.0, 0.12)
-			tw.tween_callback(func(): if is_instance_valid(layer): layer.queue_free())
-		else:
-			if is_instance_valid(layer): layer.queue_free()
-
-func _on_select_upgrade_card(card: Resource, node: Control) -> void:
-	if is_instance_valid(_selected_upgrade_node):
-		_selected_upgrade_node.tween_glow(0.0, 0.12)
-	_selected_upgrade_card = card
-	_selected_upgrade_node = node
-	node.tween_glow(1.0, 0.15)
-	if is_instance_valid(_confirm_upgrade_btn):
-		_confirm_upgrade_btn.disabled = false
-
-func _on_confirm_upgrade() -> void:
-	if _selected_upgrade_card == null:
+func _on_confirm_upgrade(card: Resource, price: int) -> void:
+	if not GameManager.spend_gold(price):
 		return
-	if not GameManager.spend_gold(_upgrade_price):
-		return
-	GameManager.upgrade_card(_selected_upgrade_card)
-	_hide_upgrade_panel()
+	GameManager.upgrade_card(card)
 	_refresh_gold_label()
 	if is_instance_valid(_upgrade_btn_ref):
-		_upgrade_btn_ref.disabled = not _has_upgradeable_cards()
+		_upgrade_btn_ref.disabled = DeckManager.get_first_hero_upgradeable_cards().is_empty()
+
 
 func _on_exit() -> void:
 	GameManager.complete_shop()

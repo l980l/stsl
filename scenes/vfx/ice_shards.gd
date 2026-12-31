@@ -7,35 +7,22 @@ extends Node2D
 # 파티클 갯수 — GameSettings.particle_count_scale 적용 (하/중/상 = 0.25/0.5/1.0배)
 var _particle_scale_override: float = -1.0  # vfx_preview 3-way 비교용 (음수=GameSettings)
 
-func _pcount(n: int) -> int:
-	if _particle_scale_override > 0.0:
-		return maxi(1, int(round(n * _particle_scale_override)))
-	var gs := get_node_or_null("/root/GameSettings")
-	return n if gs == null else maxi(1, int(round(n * gs.particle_count_scale())))
-
-# ambient/trail 의 확률 spawn 에 사용 — _pcount 와 동일 스케일
-func _scale() -> float:
-	if _particle_scale_override > 0.0:
-		return _particle_scale_override
-	var gs := get_node_or_null("/root/GameSettings")
-	return 1.0 if gs == null else gs.particle_count_scale()
-
-const COL_HOT  := Color(1, 1, 1)              # 흰 코어
-const COL_MID  := Color(0.749, 0.902, 1.0)    # #bfe6ff
+const COL_HOT := Color(1, 1, 1)  # 흰 코어
+const COL_MID := Color(0.749, 0.902, 1.0)  # #bfe6ff
 const COL_DEEP := Color(0.353, 0.659, 0.902)  # #5aa8e6
-const COL_BODY := Color(0.875, 0.949, 1.0)    # #dff2ff — 파편 바디
-const COL_MIST := Color(0.863, 0.941, 1.0)    # 안개·반짝임
+const COL_BODY := Color(0.875, 0.949, 1.0)  # #dff2ff — 파편 바디
+const COL_MIST := Color(0.863, 0.941, 1.0)  # 안개·반짝임
 
 # 크기/타이밍 — 이 상수만 만지면 된다.
 const ORB_CHARGE_START := 0.12  # 차지 구체 시작
-const ORB_CHARGE_FULL  := 0.36  # 차지 완료
+const ORB_CHARGE_FULL := 0.36  # 차지 완료
 const FROST_FLOOR_SIZE := 1.28  # 바닥 서리 최대 가로 scale
-const CHARGE_TIME      := 0.32  # 차지 시간(s)
-const SHARD_COUNT      := 5     # 파편 개수
-const SHARD_FLIGHT     := 0.32  # 파편 비행 시간(s)
-const IMPACT_DELAY     := CHARGE_TIME + SHARD_FLIGHT  # battle_manager 동기화용
-const FREEZE_TIME      := 2.0   # 명중 후 눈보라·얼음 감옥 지속(s)
-const PSPEED           := 60.0  # HTML(dt*0.06) → Godot(delta*60) 환산 계수
+const CHARGE_TIME := 0.32  # 차지 시간(s)
+const SHARD_COUNT := 5  # 파편 개수
+const SHARD_FLIGHT := 0.32  # 파편 비행 시간(s)
+const IMPACT_DELAY := CHARGE_TIME + SHARD_FLIGHT  # battle_manager 동기화용
+const FREEZE_TIME := 2.0  # 명중 후 눈보라·얼음 감옥 지속(s)
+const PSPEED := 60.0  # HTML(dt*0.06) → Godot(delta*60) 환산 계수
 
 ## 첫 파편 명중 순간 — 화면 플래시·흔들림·SFX·피격 피드백 요청 (battle_scene이 수신)
 signal screen_effect
@@ -46,6 +33,33 @@ var _target := Vector2.ZERO
 var _ground_pos := Vector2.ZERO
 var _has_ground: bool = false
 
+var _charge_orb: Sprite2D
+var _orbits: Node2D
+var _frost_floor: Sprite2D
+var _shards: Array = []  # [{t, ang, len, wid, offset, trail_t}]
+var _particles: Array = []  # [{pos, vel, life, max_life, r, kind, grav, ang, spin}]
+var _impacted := false
+var _shock_life := -1.0  # <0 = 비활성, 0~1 = 충격파 링 진행
+var _frost_life := -1.0  # <0 = 비활성, 0~1 = 바닥 서리 진행
+var _shell_age := -1.0  # <0 = 비활성, 경과 초 (얼음 감옥)
+var _freeze_timer := 0.0  # 눈보라 남은 시간
+
+
+func _pcount(n: int) -> int:
+	if _particle_scale_override > 0.0:
+		return maxi(1, int(round(n * _particle_scale_override)))
+	var gs := get_node_or_null("/root/GameSettings")
+	return n if gs == null else maxi(1, int(round(n * gs.particle_count_scale())))
+
+
+# ambient/trail 의 확률 spawn 에 사용 — _pcount 와 동일 스케일
+func _scale() -> float:
+	if _particle_scale_override > 0.0:
+		return _particle_scale_override
+	var gs := get_node_or_null("/root/GameSettings")
+	return 1.0 if gs == null else gs.particle_count_scale()
+
+
 func set_ground_anchor(pos: Vector2) -> void:
 	_ground_pos = pos
 	_has_ground = true
@@ -53,20 +67,13 @@ func set_ground_anchor(pos: Vector2) -> void:
 	if _frost_floor != null:
 		_frost_floor.z_as_relative = false
 		_frost_floor.z_index = int(pos.y) - 1
-var _charge_orb: Sprite2D
-var _orbits: Node2D
-var _frost_floor: Sprite2D
-var _shards: Array = []     # [{t, ang, len, wid, offset, trail_t}]
-var _particles: Array = []  # [{pos, vel, life, max_life, r, kind, grav, ang, spin}]
-var _impacted := false
-var _shock_life := -1.0     # <0 = 비활성, 0~1 = 충격파 링 진행
-var _frost_life := -1.0     # <0 = 비활성, 0~1 = 바닥 서리 진행
-var _shell_age := -1.0      # <0 = 비활성, 경과 초 (얼음 감옥)
-var _freeze_timer := 0.0    # 눈보라 남은 시간
+
 
 # ── 회전 다이아몬드 4점 (autoload 비의존 static — 단위 테스트 가능) ──
 # center 중심, ang 방향의 마름모: 앞·옆·뒤·옆 순서.
-static func diamond(center: Vector2, ang: float, half_len: float, half_wid: float) -> PackedVector2Array:
+static func diamond(
+		center: Vector2, ang: float, half_len: float, half_wid: float
+) -> PackedVector2Array:
 	var fwd := Vector2(cos(ang), sin(ang))
 	var side := Vector2(-fwd.y, fwd.x)
 	return PackedVector2Array([
@@ -76,11 +83,14 @@ static func diamond(center: Vector2, ang: float, half_len: float, half_wid: floa
 		center + side * half_wid,
 	])
 
+
 # 라디얼 그라데이션 구체 텍스처 — orb.png는 배경이 불투명해 검은 박스로 보이므로 코드 생성.
 static func _make_orb_tex(c_core: Color, c_mid: Color, c_edge: Color) -> GradientTexture2D:
 	var grad := Gradient.new()
 	grad.offsets = PackedFloat32Array([0.0, 0.42, 0.72, 1.0])
-	grad.colors = PackedColorArray([c_core, c_mid, c_edge, Color(c_edge.r, c_edge.g, c_edge.b, 0.0)])
+	grad.colors = PackedColorArray(
+			[c_core, c_mid, c_edge, Color(c_edge.r, c_edge.g, c_edge.b, 0.0)]
+	)
 	var tex := GradientTexture2D.new()
 	tex.gradient = grad
 	tex.fill = GradientTexture2D.FILL_RADIAL
@@ -89,6 +99,7 @@ static func _make_orb_tex(c_core: Color, c_mid: Color, c_edge: Color) -> Gradien
 	tex.width = 256
 	tex.height = 256
 	return tex
+
 
 func _ready() -> void:
 	# _draw() 레이어는 가산 블렌드 — 굵은 반투명 + 가산으로 글로우 근사
@@ -126,6 +137,7 @@ func _ready() -> void:
 		crystal.position = Vector2(cos(ang), sin(ang)) * 32.0
 		_orbits.add_child(crystal)
 
+
 # caster_pos / target_pos 는 global 좌표 (노드가 (0,0)에 있다는 전제)
 func play(caster_pos: Vector2, target_pos: Vector2) -> void:
 	_caster = caster_pos
@@ -135,12 +147,15 @@ func play(caster_pos: Vector2, target_pos: Vector2) -> void:
 	_frost_floor.position = _ground_pos if _has_ground else target_pos + Vector2(0.0, 64.0)
 	_run()
 
+
 func _run() -> void:
 	# 1) 차지 — 시전자 손의 구체 + 6 크리스탈 공전 (0.65s)
 	_orbits.visible = true
 	var tw := create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	tw.tween_property(_charge_orb, "modulate:a", 1.0, 0.18)
-	tw.parallel().tween_property(_charge_orb, "scale", Vector2(ORB_CHARGE_FULL, ORB_CHARGE_FULL), CHARGE_TIME)
+	tw.parallel().tween_property(
+			_charge_orb, "scale", Vector2(ORB_CHARGE_FULL, ORB_CHARGE_FULL), CHARGE_TIME
+	)
 	set_process(true)
 	await get_tree().create_timer(CHARGE_TIME).timeout
 	if not is_inside_tree():
@@ -155,6 +170,7 @@ func _run() -> void:
 	if is_inside_tree():
 		queue_free()
 
+
 func _spawn_shards() -> void:
 	var base_ang := (_target - _caster).angle()
 	for i in range(SHARD_COUNT):
@@ -166,6 +182,7 @@ func _spawn_shards() -> void:
 			"offset": Vector2(0.0, randf_range(-14.0, 6.0)),
 			"trail_t": 0.0,
 		})
+
 
 # 비행 중 파편 꽁무니의 서리 안개 + 작은 반짝임
 func _spawn_frost_mist(pos: Vector2, intensity: float) -> void:
@@ -185,6 +202,7 @@ func _spawn_frost_mist(pos: Vector2, intensity: float) -> void:
 			"r": 1.2 + randf() * 1.2, "kind": "sparkle", "grav": 0.005,
 			"ang": 0.0, "spin": 0.0,
 		})
+
 
 # 명중 순간 — 회전 파편(chunk) + 큰 서리 안개(mist) + 십자 반짝임(sparkle)
 func _spawn_impact_shatter(pos: Vector2) -> void:
@@ -219,6 +237,7 @@ func _spawn_impact_shatter(pos: Vector2) -> void:
 			"ang": 0.0, "spin": 0.0,
 		})
 
+
 # 눈보라 — 명중 후 타겟 주위에 천천히 흩날리는 눈
 func _spawn_snow() -> void:
 	_particles.append({
@@ -229,10 +248,12 @@ func _spawn_snow() -> void:
 		"ang": 0.0, "spin": 0.0,
 	})
 
+
 func _shard_pos(s: Dictionary) -> Vector2:
 	var t: float = clampf(s["t"], 0.0, 1.0)
 	var e: float = 1.0 - pow(1.0 - t, 2.0)  # ease-out
 	return _caster.lerp(_target + s["offset"], e)
+
 
 func _process(delta: float) -> void:
 	# 차지 중 크리스탈 공전
@@ -295,6 +316,7 @@ func _process(delta: float) -> void:
 
 	queue_redraw()
 
+
 func _on_impact() -> void:
 	_impacted = true
 	_spawn_impact_shatter(_target)
@@ -303,6 +325,7 @@ func _on_impact() -> void:
 	_shell_age = 0.0
 	_freeze_timer = FREEZE_TIME
 	screen_effect.emit()
+
 
 func _draw() -> void:
 	# 1) 서리 안개 (큰 반투명 원)
@@ -345,7 +368,16 @@ func _draw() -> void:
 	if _shock_life >= 0.0 and _shock_life <= 1.0:
 		var rad: float = 14.0 + _shock_life * 320.0
 		var sa: float = (1.0 - _shock_life) * 0.8
-		draw_arc(_target, rad, 0.0, TAU, 48, Color(COL_MID, sa), 1.0 + 3.0 * (1.0 - _shock_life), true)
+		draw_arc(
+				_target,
+				rad,
+				0.0,
+				TAU,
+				48,
+				Color(COL_MID, sa),
+				1.0 + 3.0 * (1.0 - _shock_life),
+				true
+		)
 
 	# 6) 파편 발사체 — 외곽 글로우 + 다이아몬드 바디 + 내부 하이라이트
 	for s in _shards:
@@ -364,6 +396,7 @@ func _draw() -> void:
 	# 7) 얼음 감옥 — 타겟을 감싸는 바닥 고드름 + 몸 윤곽
 	if _shell_age >= 0.0:
 		_draw_ice_shell()
+
 
 # 명중 후 타겟 주위에 솟는 얼음 결정 (HTML .ice-shell SVG 근사)
 func _draw_ice_shell() -> void:

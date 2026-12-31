@@ -9,21 +9,15 @@ extends Node2D
 # 파티클 갯수 / ambient 확률 — GameSettings.particle_count_scale 적용 (override 우선)
 var _particle_scale_override: float = -1.0  # vfx_preview 3-way 비교용 (음수=GameSettings)
 
-func _scale() -> float:
-	if _particle_scale_override > 0.0:
-		return _particle_scale_override
-	var gs := get_node_or_null("/root/GameSettings")
-	return 1.0 if gs == null else gs.particle_count_scale()
-
-const COL_SOUL      := Color(0.549, 0.561, 0.596) # 잿빛 영혼 — 외곽 글로우
-const COL_SOUL_HOT  := Color(0.784, 0.792, 0.820) # 잿빛 영혼 — 중심 글로우
-const COL_BLOOD     := Color(0.431, 0.078, 0.078) # rgba(110,20,20) — 핏물
+const COL_SOUL := Color(0.549, 0.561, 0.596)  # 잿빛 영혼 — 외곽 글로우
+const COL_SOUL_HOT := Color(0.784, 0.792, 0.820)  # 잿빛 영혼 — 중심 글로우
+const COL_BLOOD := Color(0.431, 0.078, 0.078)  # rgba(110,20,20) — 핏물
 
 # 타이밍/크기 — 이 상수만 만지면 된다.
-const DISSOLVE_TIME := 1.8   # 재·영혼 분출 지속(s)
-const POOL_GROW     := 1.6   # 핏물 웅덩이 확장 시간(s)
-const POOL_RADIUS   := 84.0  # 핏물 웅덩이 최대 가로 반경(px)
-const PSPEED        := 60.0  # HTML(dt*0.06) → Godot(delta*60) 환산 계수
+const DISSOLVE_TIME := 1.8  # 재·영혼 분출 지속(s)
+const POOL_GROW := 1.6  # 핏물 웅덩이 확장 시간(s)
+const POOL_RADIUS := 84.0  # 핏물 웅덩이 최대 가로 반경(px)
+const PSPEED := 60.0  # HTML(dt*0.06) → Godot(delta*60) 환산 계수
 
 ## 빔 VFX와 인터페이스 통일용 — 사망 VFX는 emit하지 않는다.
 @warning_ignore("unused_signal")
@@ -34,6 +28,21 @@ var _target := Vector2.ZERO
 var _ground_pos := Vector2.ZERO
 var _has_ground: bool = false
 
+var _smoke_layer: Node2D  # 일반 블렌드 — 회색 재
+var _glow_layer: Node2D  # 가산 블렌드 — 푸른 영혼
+var _ground_layer: Node2D  # 핏물 웅덩이 (캐릭터 뒤로 z set)
+var _particles: Array = []  # [{pos, vel, life, max_life, r, kind, grav, rot, spin, sway}]
+var _pool_age := -1.0  # <0 = 비활성, 경과 초 (핏물 웅덩이)
+var _emit_timer := 0.0  # 재·영혼 분출 남은 시간
+
+
+func _scale() -> float:
+	if _particle_scale_override > 0.0:
+		return _particle_scale_override
+	var gs := get_node_or_null("/root/GameSettings")
+	return 1.0 if gs == null else gs.particle_count_scale()
+
+
 func set_ground_anchor(pos: Vector2) -> void:
 	_ground_pos = pos
 	_has_ground = true
@@ -41,15 +50,11 @@ func set_ground_anchor(pos: Vector2) -> void:
 		_ground_layer.z_as_relative = false
 		_ground_layer.z_index = int(pos.y) - 1
 
-var _smoke_layer: Node2D  # 일반 블렌드 — 회색 재
-var _glow_layer: Node2D   # 가산 블렌드 — 푸른 영혼
-var _ground_layer: Node2D # 핏물 웅덩이 (캐릭터 뒤로 z set)
-var _particles: Array = []  # [{pos, vel, life, max_life, r, kind, grav, rot, spin, sway}]
-var _pool_age := -1.0     # <0 = 비활성, 경과 초 (핏물 웅덩이)
-var _emit_timer := 0.0    # 재·영혼 분출 남은 시간
 
 # ── 회전 사각형 4점 (autoload 비의존 static — 단위 테스트 가능) ──
-static func ash_quad(center: Vector2, half_w: float, half_h: float, rot: float) -> PackedVector2Array:
+static func ash_quad(
+		center: Vector2, half_w: float, half_h: float, rot: float
+) -> PackedVector2Array:
 	var local := [
 		Vector2(-half_w, -half_h), Vector2(half_w, -half_h),
 		Vector2(half_w, half_h), Vector2(-half_w, half_h),
@@ -58,6 +63,7 @@ static func ash_quad(center: Vector2, half_w: float, half_h: float, rot: float) 
 	for v in local:
 		out.append(center + (v as Vector2).rotated(rot))
 	return out
+
 
 func _ready() -> void:
 	set_process(false)
@@ -74,10 +80,12 @@ func _ready() -> void:
 	_glow_layer.setup(self, true)
 	add_child(_glow_layer)
 
+
 # 첫 인자(caster)는 무시 — 사망 VFX는 죽는 대상 위치에서만 발동
 func play(_caster_pos: Vector2, target_pos: Vector2) -> void:
 	_target = target_pos
 	_run()
+
 
 func _run() -> void:
 	_pool_age = 0.0
@@ -86,6 +94,7 @@ func _run() -> void:
 	await get_tree().create_timer(DISSOLVE_TIME + 2.5).timeout
 	if is_inside_tree():
 		queue_free()
+
 
 func _spawn_ash() -> void:
 	_particles.append({
@@ -96,6 +105,7 @@ func _spawn_ash() -> void:
 		"rot": randf() * TAU, "spin": randf_range(-0.04, 0.04), "sway": 0.0,
 	})
 
+
 func _spawn_soul() -> void:
 	_particles.append({
 		"pos": _target + Vector2(randf_range(-15.0, 15.0), randf_range(-20.0, 20.0)),
@@ -104,6 +114,7 @@ func _spawn_soul() -> void:
 		"r": 3.0 + randf() * 4.0, "kind": "soul", "grav": -0.012,
 		"rot": 0.0, "spin": 0.0, "sway": randf() * TAU,
 	})
+
 
 func _process(delta: float) -> void:
 	# 재·영혼 분출 — DISSOLVE_TIME 동안
@@ -140,6 +151,7 @@ func _process(delta: float) -> void:
 	if _ground_layer:
 		_ground_layer.queue_redraw()
 
+
 # ── 핏물 웅덩이 (캐릭터 뒤) — _ground_layer 가 z 캐릭터 아래로 set ──
 func _draw_ground_pass(canvas: CanvasItem) -> void:
 	if _pool_age >= 0.0:
@@ -150,6 +162,7 @@ func _draw_ground_pass(canvas: CanvasItem) -> void:
 			var ang := TAU * float(i) / 24.0
 			pool.append(pc + Vector2(cos(ang) * POOL_RADIUS * grow, sin(ang) * 16.0))
 		canvas.draw_colored_polygon(pool, Color(COL_BLOOD, 0.82))
+
 
 # ── 그리기 패스 — _DrawLayer 가 블렌드 모드별로 호출 (웅덩이는 ground_layer 분리) ──
 func _draw_smoke_pass(canvas: CanvasItem) -> void:
@@ -163,6 +176,7 @@ func _draw_smoke_pass(canvas: CanvasItem) -> void:
 		var quad := ash_quad(p["pos"], p["r"], p["r"] * 0.4, p["rot"])
 		canvas.draw_colored_polygon(quad, Color(g, g, g + 0.04, a))
 
+
 func _draw_glow_pass(canvas: CanvasItem) -> void:
 	# 푸른 영혼 (글로우 헤일로 + 순백 코어) — HTML: 가장자리 진파랑 → 중심 흰하늘, 코어 순백
 	for p in _particles:
@@ -173,6 +187,7 @@ func _draw_glow_pass(canvas: CanvasItem) -> void:
 		canvas.draw_circle(p["pos"], p["r"] * 4.0, Color(COL_SOUL, 0.2 * a))
 		canvas.draw_circle(p["pos"], p["r"] * 2.0, Color(COL_SOUL_HOT, 0.32 * a))
 		canvas.draw_circle(p["pos"], p["r"] * 0.8, Color(1, 1, 1, a))
+
 
 # ── 블렌드 모드가 다른 두 그리기 레이어 ──
 # 회색 재는 가산이면 안 보이므로 일반 블렌드, 영혼은 글로우용 가산 블렌드.
@@ -194,6 +209,7 @@ class _DrawLayer:
 			_fx._draw_glow_pass(self)
 		else:
 			_fx._draw_smoke_pass(self)
+
 
 # 핏물 웅덩이 전용 레이어 — 일반 블렌드. z_index 캐릭터 아래로.
 class _GroundLayer:

@@ -1,9 +1,15 @@
 extends SceneTree
 var d: RefCounted
-func _initialize() -> void: _run.call_deferred()
+
+
+func _initialize() -> void:
+	_run.call_deferred()
+
+
 func _run() -> void:
 	d = load("res://tools/video/director.gd").new(self)
-	if not d.start(2): return
+	if not d.start(2):
+		return
 	await d.boss("egyptian.osiris", 2, 1, "이집트 2막. 처음 쓰러뜨리면 *초원의 정복자*가 열려요.", 1)
 	await d.boss("norse.surtr", 2, 1, "북유럽 2막. 불타는 검을 든 *거인*이에요.", 1)
 	await d.boss("greek.kronos", 3, 1, "그리스 3막. 제우스의 아버지, *티탄의 왕*이에요.", 1)

@@ -10,6 +10,7 @@ var _burst_made: bool = false
 var _gpu_pillar: GPUParticles2D
 var _pillar_made: bool = false
 
+
 func _spawn_burst() -> void:
 	if _burst_made:
 		return
@@ -56,6 +57,7 @@ func _spawn_burst() -> void:
 	})
 	haze.position = origin
 	add_child(haze)
+
 
 func _spawn_pillar_mote() -> void:
 	if _pillar_made:

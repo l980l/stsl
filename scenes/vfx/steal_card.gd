@@ -10,11 +10,47 @@ extends Node2D
 # 파티클 갯수 — GameSettings.particle_count_scale 적용
 var _particle_scale_override: float = -1.0
 
+const COL_HOT := Color(1.0, 1.0, 1.0)
+const COL_SHADOW := Color(0.486, 0.290, 0.850)  # #7c4ad9
+const COL_SHADOW_HOT := Color(0.784, 0.627, 1.0)  # #c8a0ff
+const COL_SHADOW_MID := Color(0.290, 0.125, 0.564)  # #4a2090
+const COL_SHADOW_DEEP := Color(0.133, 0.062, 0.290)  # #22104a
+const COL_BLOOD := Color(0.850, 0.290, 0.313)  # #d94a50
+const COL_BRASS := Color(0.909, 0.784, 0.470)  # #e8c878
+
+const CHARGE_TIME := 0.4  # 영웅 mark pulse
+const FLIGHT_TIME := 0.5  # 카드 비행 (영웅→적)
+const IMPACT_DELAY := CHARGE_TIME + FLIGHT_TIME  # = 0.9s
+const HOLD_TIME := 0.4  # hook sigil + catch burst 잔존
+const FADE_TIME := 0.4
+const CARD_W := 38.0
+const CARD_H := 56.0
+const MARK_R := 32.0  # 영웅 위 mark ring 반경
+const HOOK_R := 24.0  # 적 측 hook sigil 반경
+const HEAD_Y_OFFSET := -40.0  # 손 부근 (캐릭터 위쪽 살짝)
+const PSPEED := 60.0
+
+## 화면 플래시 + SFX (peak = catch burst 시점)
+signal screen_effect
+
+var _caster := Vector2.ZERO  # 적
+var _target := Vector2.ZERO  # 영웅
+var _ground_pos := Vector2.ZERO
+var _has_ground: bool = false
+
+var _age := -1.0
+var _impact_emitted := false
+var _particles: Array = []
+var _ground_layer: Node2D
+var _glow_layer: Node2D
+
+
 func _pcount(n: int) -> int:
 	if _particle_scale_override > 0.0:
 		return maxi(1, int(round(n * _particle_scale_override)))
 	var gs := get_node_or_null("/root/GameSettings")
 	return n if gs == null else maxi(1, int(round(n * gs.particle_count_scale())))
+
 
 func _scale() -> float:
 	if _particle_scale_override > 0.0:
@@ -23,34 +59,6 @@ func _scale() -> float:
 	return 1.0 if gs == null else gs.particle_count_scale()
 
 
-const COL_HOT          := Color(1.0, 1.0, 1.0)
-const COL_SHADOW       := Color(0.486, 0.290, 0.850)         # #7c4ad9
-const COL_SHADOW_HOT   := Color(0.784, 0.627, 1.0)           # #c8a0ff
-const COL_SHADOW_MID   := Color(0.290, 0.125, 0.564)         # #4a2090
-const COL_SHADOW_DEEP  := Color(0.133, 0.062, 0.290)         # #22104a
-const COL_BLOOD        := Color(0.850, 0.290, 0.313)         # #d94a50
-const COL_BRASS        := Color(0.909, 0.784, 0.470)         # #e8c878
-
-const CHARGE_TIME      := 0.4    # 영웅 mark pulse
-const FLIGHT_TIME      := 0.5    # 카드 비행 (영웅→적)
-const IMPACT_DELAY     := CHARGE_TIME + FLIGHT_TIME  # = 0.9s
-const HOLD_TIME        := 0.4    # hook sigil + catch burst 잔존
-const FADE_TIME        := 0.4
-const CARD_W           := 38.0
-const CARD_H           := 56.0
-const MARK_R           := 32.0   # 영웅 위 mark ring 반경
-const HOOK_R           := 24.0   # 적 측 hook sigil 반경
-const HEAD_Y_OFFSET    := -40.0  # 손 부근 (캐릭터 위쪽 살짝)
-const PSPEED           := 60.0
-
-## 화면 플래시 + SFX (peak = catch burst 시점)
-signal screen_effect
-
-var _caster := Vector2.ZERO    # 적
-var _target := Vector2.ZERO    # 영웅
-var _ground_pos := Vector2.ZERO
-var _has_ground: bool = false
-
 func set_ground_anchor(pos: Vector2) -> void:
 	_ground_pos = pos
 	_has_ground = true
@@ -58,11 +66,6 @@ func set_ground_anchor(pos: Vector2) -> void:
 		_ground_layer.z_as_relative = false
 		_ground_layer.z_index = int(pos.y) - 1
 
-var _age := -1.0
-var _impact_emitted := false
-var _particles: Array = []
-var _ground_layer: Node2D
-var _glow_layer: Node2D
 
 func _ready() -> void:
 	set_process(false)
@@ -75,6 +78,7 @@ func _ready() -> void:
 	add_child(_glow_layer)
 	_glow_layer.set_meta("pass", "glow")
 
+
 func play(caster_pos: Vector2, target_pos: Vector2) -> void:
 	_caster = caster_pos
 	_target = target_pos
@@ -83,6 +87,7 @@ func play(caster_pos: Vector2, target_pos: Vector2) -> void:
 	await get_tree().create_timer(IMPACT_DELAY + HOLD_TIME + FADE_TIME + 0.1).timeout
 	if is_inside_tree():
 		queue_free()
+
 
 # peak (catch) 시점 — 적 위치 황동 sparks burst
 func _spawn_catch_burst() -> void:
@@ -99,6 +104,7 @@ func _spawn_catch_burst() -> void:
 			"tint": "brass" if randf() < 0.7 else "shadow",
 			"grav": 0.015,
 		})
+
 
 func _process(delta: float) -> void:
 	_age += delta
@@ -121,19 +127,23 @@ func _process(delta: float) -> void:
 	_ground_layer.queue_redraw()
 	_glow_layer.queue_redraw()
 
+
 func _global_alpha() -> float:
 	if _age < IMPACT_DELAY + HOLD_TIME:
 		return clampf(_age / 0.15, 0.0, 1.0)
 	var t: float = (_age - (IMPACT_DELAY + HOLD_TIME)) / FADE_TIME
 	return clampf(1.0 - t, 0.0, 1.0)
 
+
 # 영웅 손(머리 위 살짝) 위치
 func _target_hand() -> Vector2:
 	return _target + Vector2(0.0, HEAD_Y_OFFSET)
 
+
 # 적 손(머리 위 살짝) 위치
 func _caster_hand() -> Vector2:
 	return _caster + Vector2(0.0, HEAD_Y_OFFSET)
+
 
 # 곡선 위 점 — t=0 (target/영웅) ~ 1 (caster/적), 위로 sag
 func _flight_point(t: float) -> Vector2:
@@ -141,6 +151,7 @@ func _flight_point(t: float) -> Vector2:
 	var dist: float = _target_hand().distance_to(_caster_hand())
 	var sag: float = -4.0 * t * (1.0 - t) * dist * 0.15  # 위로 호
 	return base + Vector2(0.0, sag)
+
 
 # ── ground (가산, 캐릭터 뒤) — shadow tether (보라 dashed bezier) + 양측 wash ──
 func _draw_ground_pass(canvas: CanvasItem) -> void:
@@ -158,6 +169,7 @@ func _draw_ground_pass(canvas: CanvasItem) -> void:
 			alpha *= clampf(1.0 - (_age - IMPACT_DELAY - HOLD_TIME) / FADE_TIME, 0.0, 1.0)
 		_draw_wash(canvas, _caster, COL_SHADOW_MID, alpha)
 
+
 func _draw_wash(canvas: CanvasItem, ctr: Vector2, col: Color, alpha: float) -> void:
 	if alpha <= 0.0:
 		return
@@ -167,6 +179,7 @@ func _draw_wash(canvas: CanvasItem, ctr: Vector2, col: Color, alpha: float) -> v
 		var a: float = TAU * float(i) / float(seg)
 		pts.append(ctr + Vector2(cos(a) * 140.0, sin(a) * 100.0))
 	canvas.draw_colored_polygon(pts, Color(col, alpha))
+
 
 # shadow tether — 두 위치 잇는 보라 dashed bezier (위/아래 이중 곡선)
 func _draw_tether(canvas: CanvasItem, ga: float) -> void:
@@ -214,10 +227,12 @@ func _draw_tether(canvas: CanvasItem, ga: float) -> void:
 		var p1 := ch.lerp(th, t1)
 		canvas.draw_line(p0, p1, Color(COL_BLOOD, alpha * 0.7), 1.0, true)
 
+
 # 2차 베지어
 func _bezier(p0: Vector2, p1: Vector2, p2: Vector2, t: float) -> Vector2:
 	var u: float = 1.0 - t
 	return u * u * p0 + 2.0 * u * t * p1 + t * t * p2
+
 
 # ── glow (가산, 캐릭터 앞) — 영웅 mark + 비행 카드 + 적 catch + hook + sparks ──
 func _draw_glow_pass(canvas: CanvasItem) -> void:
@@ -244,10 +259,14 @@ func _draw_glow_pass(canvas: CanvasItem) -> void:
 		canvas.draw_circle(p["pos"], pr, col)
 		canvas.draw_rect(Rect2(p["pos"].x - pr * 2.2, p["pos"].y - 0.3, pr * 4.4, 0.6), col)
 
+
 func _spark_color(tint: String, a: float) -> Color:
 	match tint:
-		"shadow": return Color(COL_SHADOW_HOT.r, COL_SHADOW_HOT.g, COL_SHADOW_HOT.b, a)
-		_:        return Color(COL_BRASS.r, COL_BRASS.g, COL_BRASS.b, a)
+		"shadow":
+			return Color(COL_SHADOW_HOT.r, COL_SHADOW_HOT.g, COL_SHADOW_HOT.b, a)
+		_:
+			return Color(COL_BRASS.r, COL_BRASS.g, COL_BRASS.b, a)
+
 
 # 영웅 손 위 mark — 빨간 카드 윤곽 + pulse ring (CHARGE_TIME 동안)
 func _draw_target_mark(canvas: CanvasItem, ga: float) -> void:
@@ -276,6 +295,7 @@ func _draw_target_mark(canvas: CanvasItem, ga: float) -> void:
 		ctr + Vector2(-CARD_W * 0.5, -CARD_H * 0.5),
 	])
 	canvas.draw_polyline(pts, Color(COL_BLOOD, alpha * 0.95), 1.5, true)
+
 
 # 비행 카드 — CHARGE_TIME~IMPACT_DELAY 동안 영웅→적 호 그리며 이동
 @warning_ignore("shadowed_variable_base_class")
@@ -306,9 +326,13 @@ func _draw_flying_card(canvas: CanvasItem, ga: float) -> void:
 	var c2: Vector2 = pos + rotate.call(Vector2(w_half, h_half))
 	var c3: Vector2 = pos + rotate.call(Vector2(-w_half, h_half))
 	# 카드 body (어두운 보라)
-	canvas.draw_colored_polygon(PackedVector2Array([c0, c1, c2, c3]), Color(COL_SHADOW_DEEP, alpha * 0.85))
+	canvas.draw_colored_polygon(
+			PackedVector2Array([c0, c1, c2, c3]), Color(COL_SHADOW_DEEP, alpha * 0.85)
+	)
 	# 빨간 윤곽 (도난된 카드)
-	canvas.draw_polyline(PackedVector2Array([c0, c1, c2, c3, c0]), Color(COL_BLOOD, alpha), 1.5, true)
+	canvas.draw_polyline(
+			PackedVector2Array([c0, c1, c2, c3, c0]), Color(COL_BLOOD, alpha), 1.5, true
+	)
 	# 중심 글리프 — 작은 다이아 (✦ 대용)
 	var dsz: float = 6.0 * sc
 	canvas.draw_colored_polygon(PackedVector2Array([
@@ -317,6 +341,7 @@ func _draw_flying_card(canvas: CanvasItem, ga: float) -> void:
 		pos + rotate.call(Vector2(0, dsz)),
 		pos + rotate.call(Vector2(-dsz, 0)),
 	]), Color(COL_HOT, alpha * 0.95))
+
 
 # 적 catch burst — 황동 ring + 흰 코어
 func _draw_catch_burst(canvas: CanvasItem, ga: float) -> void:
@@ -337,6 +362,7 @@ func _draw_catch_burst(canvas: CanvasItem, ga: float) -> void:
 	var thick: float = lerpf(3.5, 0.5, t)
 	canvas.draw_arc(ctr, rad, 0.0, TAU, 48, Color(COL_BRASS, alpha), thick, true)
 	canvas.draw_arc(ctr, rad * 0.85, 0.0, TAU, 36, Color(COL_HOT, alpha * 0.7), thick * 0.5, true)
+
 
 # 적 손 hook sigil — 보라 ring + 갈고리 곡선 + 빨간 중심점
 func _draw_hook_sigil(canvas: CanvasItem, ga: float) -> void:
@@ -372,6 +398,7 @@ func _draw_hook_sigil(canvas: CanvasItem, ga: float) -> void:
 	canvas.draw_line(tail_start, tail_end, Color(COL_HOT, alpha), 1.8, true)
 	# 빨간 중심점
 	canvas.draw_circle(ctr, 2.5, Color(COL_BLOOD, alpha))
+
 
 # ── 블렌드 분리 레이어 ──
 class _DrawLayer:

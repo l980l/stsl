@@ -13,18 +13,21 @@ const INTENT_PREFIX := "mech:"
 const GLOBAL_IDS: Array[String] = ["hero_weakness", "shared_mark"]
 # 신화 시그니처 → 장치 id. signatures_enabled 인 적에게만 붙는다.
 const SIGNATURE_IDS := {
-	"greek": "sig_greek", "daoist": "sig_daoist", "japanese": "sig_japanese", "buddhist": "sig_buddhist",
+	"greek": "sig_greek", "daoist": "sig_daoist", "japanese": "sig_japanese",
+	"buddhist": "sig_buddhist",
 }
 const HOOKS: Array[StringName] = [
-	&"on_attach", &"enemy_turn_start", &"before_intent", &"special", &"enemy_outgoing", &"enemy_incoming",
-	&"enemy_damaged", &"enemy_lethal", &"enemy_death", &"enemy_turn_end", &"hero_incoming", &"hero_damaged",
+	&"on_attach", &"enemy_turn_start", &"before_intent", &"special", &"enemy_outgoing",
+	&"enemy_incoming",
+	&"enemy_damaged", &"enemy_lethal", &"enemy_death", &"enemy_turn_end", &"hero_incoming",
+	&"hero_damaged",
 	&"card_played", &"cards_stolen", &"hero_turn_start", &"hero_turn_end", &"battle_end",
 	&"readouts", &"hero_readouts", &"intent_info", &"describe",
 ]
 
 static var _scripts: Dictionary = {}  # id → GDScript, 파일이 없으면 null
-static var _hooks: Dictionary = {}    # id → {훅 이름: true}
-static var _flags: Dictionary = {}    # GDScript → 그 파일의 const FLAGS (없으면 [])
+static var _hooks: Dictionary = {}  # id → {훅 이름: true}
+static var _flags: Dictionary = {}  # GDScript → 그 파일의 const FLAGS (없으면 [])
 
 # ─── 장치 파일 찾기 ───
 
@@ -43,9 +46,11 @@ static func script_for(id: String) -> GDScript:
 		_hooks[id] = hooks
 	return _scripts[id]
 
+
 static func hooks_of(id: String) -> Dictionary:
 	script_for(id)
 	return _hooks[id]
+
 
 # 이 전투에 깃발을 든 장치가 있는가: 전역 + 살아 있는 적의 장치 파일에 적힌 const FLAGS := ["no_mark_crit", ...].
 # 파일을 읽는 것만 기억하고 누가 살아 있는지는 매번 본다 — 사망·퇴장·소환·새 전투에 저절로 맞는다.
@@ -60,6 +65,7 @@ static func has_flag(bm: Object, flag: String) -> bool:
 					return true
 	return false
 
+
 static func _flags_of(id: String) -> Array:
 	var script := script_for(id)
 	if script == null:
@@ -68,8 +74,10 @@ static func _flags_of(id: String) -> Array:
 		_flags[script] = script.get_script_constant_map().get("FLAGS", [])
 	return _flags[script]
 
+
 static func global_ids() -> Array:
 	return GLOBAL_IDS.filter(func(id: String) -> bool: return script_for(id) != null)
+
 
 # ─── 적이 갖는 장치 ───
 
@@ -92,6 +100,7 @@ static func ids_for(enemy: Resource) -> Array:
 			out.append(explicit[id].duplicate(true))
 	return out
 
+
 # BattleManager._mech 의 한 칸.
 static func entry_for(enemy: Resource) -> Dictionary:
 	var entry := {"ids": [], "p": {}, "s": {}}
@@ -99,6 +108,7 @@ static func entry_for(enemy: Resource) -> Dictionary:
 		entry["ids"].append(item["id"])
 		entry["p"][item["id"]] = item
 	return entry
+
 
 # 적 데이터만 보고 저절로 붙는 장치. 파일이 아직 없는 장치는 조건을 따져 보지도 않는다.
 static func _implied_ids(enemy: Resource) -> Array:
@@ -109,25 +119,36 @@ static func _implied_ids(enemy: Resource) -> Array:
 		out.append("card_thief")
 	if script_for("stance_readout") != null and not _array_of(enemy, "turn_modes").is_empty():
 		out.append("stance_readout")
-	if script_for("time_limit_readout") != null and int(_value_of(enemy, "time_limit_turns", 0)) > 0:
+	if (
+			script_for("time_limit_readout") != null
+			and int(_value_of(enemy, "time_limit_turns", 0)) > 0
+	):
 		out.append("time_limit_readout")
 	var sig: String = SIGNATURE_IDS.get(str(_value_of(enemy, "mythology", "")), "")
 	if sig != "" and bool(_value_of(enemy, "signatures_enabled", true)) and script_for(sig) != null:
 		out.append(sig)
 	return out
 
+
 static func _value_of(enemy: Resource, key: String, fallback: Variant) -> Variant:
 	var value: Variant = enemy.get(key)
 	return fallback if value == null else value
 
+
 static func _array_of(enemy: Resource, key: String) -> Array:
 	return _value_of(enemy, key, [])
+
 
 static func _is_charge(intent: Resource) -> bool:
 	return intent.action_type == IntentRes.ActionType.CHARGE_UP
 
+
 static func _is_theft(intent: Resource) -> bool:
-	return intent.action_type == IntentRes.ActionType.SPECIAL and intent.status_type in ["", "weak", "remove_card"]
+	return (
+			intent.action_type == IntentRes.ActionType.SPECIAL
+			and intent.status_type in ["", "weak", "remove_card"]
+	)
+
 
 # 기본·페이즈 패턴, 충전 뒤 행동, 단말마, 카드 카운터 행동을 모두 훑는다.
 static func _has_intent(enemy: Resource, test: Callable) -> bool:
@@ -148,6 +169,7 @@ static func _has_intent(enemy: Resource, test: Callable) -> bool:
 		pending.append_array(intent.payoff_intents)
 	return false
 
+
 # ─── 훅 부르기 ───
 
 # 주인 적의 장치에게만. 장치가 true 를 돌려주면 거기서 멈추고 true (before_intent·enemy_lethal 용).
@@ -161,13 +183,17 @@ static func fire_owner(bm: Object, hook: StringName, me: int, ev: Dictionary) ->
 				return true
 	return false
 
+
 static func fire_global(bm: Object, hook: StringName, ev: Dictionary) -> void:
 	for id: String in bm._mech_global:
 		if hooks_of(id).has(hook):
 			script_for(id).call(hook, bm, -1, ev)
 
+
 # 전역 → 살아 있는 적(번호 순서). dead 는 죽었어도 부를 적, with_dead 는 죽은 적까지 전부.
-static func fire_all(bm: Object, hook: StringName, ev: Dictionary, dead: int = -1, with_dead: bool = false) -> void:
+static func fire_all(
+		bm: Object, hook: StringName, ev: Dictionary, dead: int = -1, with_dead: bool = false
+) -> void:
 	fire_global(bm, hook, ev)
 	for me in range(bm._mech.size()):
 		if with_dead or me == dead or bm.is_enemy_alive(me):
@@ -175,13 +201,23 @@ static func fire_all(bm: Object, hook: StringName, ev: Dictionary, dead: int = -
 				if hooks_of(id).has(hook):
 					script_for(id).call(hook, bm, me, ev)
 
+
 # "mech:<id>" 또는 "mech:<id>:<arg>" → {"id", "arg"}. 장치 행동이 아니면 빈 Dictionary.
 static func parse_intent(intent: Resource) -> Dictionary:
-	if intent == null or intent.action_type != IntentRes.ActionType.SPECIAL or not intent.status_type.begins_with(INTENT_PREFIX):
+	if (
+			intent == null
+			or intent.action_type != IntentRes.ActionType.SPECIAL
+			or not intent.status_type.begins_with(INTENT_PREFIX)
+	):
 		return {}
 	var body: String = intent.status_type.trim_prefix(INTENT_PREFIX)
 	var cut: int = body.find(":", 6 if body.begins_with("res://") else 0)
-	return {"id": body, "arg": ""} if cut < 0 else {"id": body.left(cut), "arg": body.substr(cut + 1)}
+	return (
+			{"id": body, "arg": ""}
+			if cut < 0
+			else {"id": body.left(cut), "arg": body.substr(cut + 1)}
+	)
+
 
 # 새 행동 실행. 그 id 의 장치 파일만 부른다(적에게 붙어 있지 않아도 된다). 장치가 없으면 false.
 static func fire_special(bm: Object, me: int, intent: Resource) -> bool:
@@ -191,6 +227,7 @@ static func fire_special(bm: Object, me: int, intent: Resource) -> bool:
 	script_for(parsed["id"]).call(&"special", bm, me, {"intent": intent, "arg": parsed["arg"]})
 	return true
 
+
 # ─── 화면이 읽는 값 ───
 
 static func enemy_readouts(bm: Object, me: int) -> Array:
@@ -199,6 +236,7 @@ static func enemy_readouts(bm: Object, me: int) -> Array:
 		if hooks_of(id).has(&"readouts"):
 			out.append_array(script_for(id).call(&"readouts", bm, me))
 	return out
+
 
 static func hero_readouts(bm: Object, hero_id: String) -> Array:
 	var out: Array = []
@@ -211,6 +249,7 @@ static func hero_readouts(bm: Object, hero_id: String) -> Array:
 				if hooks_of(id).has(&"hero_readouts"):
 					out.append_array(script_for(id).call(&"hero_readouts", bm, me, hero_id))
 	return out
+
 
 # 의도 표시. 가리는 답(hidden)이 가장 먼저이고, 그다음은 그 행동의 장치 → 전역 → 적 번호 순서의 첫 답.
 static func intent_info(bm: Object, index: int, intent: Resource) -> Dictionary:
@@ -236,6 +275,7 @@ static func intent_info(bm: Object, index: int, intent: Resource) -> Dictionary:
 		if first.is_empty():
 			first = info
 	return first
+
 
 # 도감·카탈로그용(전투 밖): 이 적이 가진 장치들의 설명 [{"id", "name_key", "desc_key", "desc_args"}].
 static func describe(enemy: Resource) -> Array:

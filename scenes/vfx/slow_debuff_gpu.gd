@@ -15,6 +15,7 @@ var _gpu_amb_mist: GPUParticles2D
 var _gpu_amb_bubble: GPUParticles2D
 var _amb_made: bool = false
 
+
 func _process(delta: float) -> void:
 	super._process(delta)
 	var ga: float = _global_alpha()
@@ -22,12 +23,14 @@ func _process(delta: float) -> void:
 		if child is GPUParticles2D:
 			child.modulate.a = ga
 
+
 # 시간 따라 크기 확장 Curve (mist 의 r = size × (1 + k × 1.3))
 static func _mist_scale_curve() -> Curve:
 	var c := Curve.new()
 	c.add_point(Vector2(0.0, 1.0))
 	c.add_point(Vector2(1.0, 2.3))
 	return c
+
 
 # _spawn_peak_burst: spiral 20 CPU (외곽→수렴) + mist 14 GPU
 func _spawn_peak_burst() -> void:
@@ -78,6 +81,7 @@ func _spawn_peak_burst() -> void:
 			"start_ang": ang,
 			"start_dist": dist,
 		})
+
 
 # _spawn_ambient: drip + mist + bubble GPU continuous
 func _spawn_ambient() -> void:

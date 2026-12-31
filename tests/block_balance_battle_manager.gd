@@ -6,6 +6,7 @@ var keep_block := false
 var expired_block := 0
 var attacked_actions := 0
 
+
 func _execute_intent(enemy_index: int, intent: Resource, dying: bool = false) -> void:
 	var action_block: Dictionary = {}
 	_begin_enemy_action()

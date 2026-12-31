@@ -15,6 +15,7 @@ var passed: int = 0
 var failed: int = 0
 var _to_free: Array = []
 
+
 func run_all() -> Dictionary:
 	test_setup_battle()
 	test_play_card_damage()
@@ -70,6 +71,7 @@ func run_all() -> Dictionary:
 	_to_free.clear()
 	return { "passed": passed, "failed": failed }
 
+
 func _assert(condition: bool, msg: String) -> void:
 	if condition:
 		print("  PASS: " + msg)
@@ -77,6 +79,7 @@ func _assert(condition: bool, msg: String) -> void:
 	else:
 		print("  FAIL: " + msg)
 		failed += 1
+
 
 func _make_bm() -> BattleManagerClass:
 	var bm := BattleManagerClass.new()
@@ -88,17 +91,20 @@ func _make_bm() -> BattleManagerClass:
 	_to_free.append(bm.deck_mgr)
 	return bm
 
+
 func _make_hero(id: String, hp: int) -> Resource:
 	var h := HeroRes.new()
 	h.hero_id = id
 	h.max_hp = hp
 	return h
 
+
 func _make_enemy(hp: int, intents: Array) -> Resource:
 	var e := EnemyRes.new()
 	e.max_hp = hp
 	e.intent_pattern = intents
 	return e
+
 
 func _make_intent(action_type: int, value: int, target: int) -> Resource:
 	var i := IntentRes.new()
@@ -107,6 +113,7 @@ func _make_intent(action_type: int, value: int, target: int) -> Resource:
 	i.target = target
 	return i
 
+
 func _make_card(owner_id: String, cost: int, effects: Array) -> Resource:
 	var c := CardRes.new()
 	c.owner_id = owner_id
@@ -114,12 +121,14 @@ func _make_card(owner_id: String, cost: int, effects: Array) -> Resource:
 	c.effects = effects
 	return c
 
+
 func _make_effect(effect_type: int, value: int, target: String) -> Resource:
 	var e := EffectRes.new()
 	e.effect_type = effect_type
 	e.value = value
 	e.target = target
 	return e
+
 
 func test_setup_battle() -> void:
 	print("[TestBattleManager] test_setup_battle")
@@ -130,6 +139,7 @@ func test_setup_battle() -> void:
 	_assert(bm.is_enemy_alive(0), "셋업 후 적 생존")
 	_assert(bm.is_battle_active, "배틀 활성")
 	_assert(bm.get_enemy_block(0) == 0, "초기 블록 0")
+
 
 func test_play_card_damage() -> void:
 	print("[TestBattleManager] test_play_card_damage")
@@ -147,6 +157,7 @@ func test_play_card_damage() -> void:
 	_assert(result, "카드 플레이 성공 반환")
 	_assert(bm.get_enemy_hp(0) == 20, "피해 10 적용 → HP 30 → 20")
 
+
 func test_play_card_block() -> void:
 	print("[TestBattleManager] test_play_card_block")
 	var bm := _make_bm()
@@ -162,6 +173,7 @@ func test_play_card_block() -> void:
 	bm.play_card(card, 0)
 	_assert(bm._hero_block.get("napoleon", 0) == 8, "블록 8 추가")
 
+
 func test_block_absorbs_damage() -> void:
 	print("[TestBattleManager] test_block_absorbs_damage")
 	var bm := _make_bm()
@@ -173,6 +185,7 @@ func test_block_absorbs_damage() -> void:
 	_assert(bm._hero_block.get("napoleon", -1) == 0, "블록 10 전부 소진")
 	_assert(bm.team_mgr.get_current_hp("napoleon") == 65, "HP 70 → 65 (블록 10 흡수, 나머지 5 피해)")
 
+
 func test_block_persists_on_player_turn() -> void:
 	print("[TestBattleManager] test_block_persists_on_player_turn")
 	var bm := _make_bm()
@@ -183,6 +196,7 @@ func test_block_persists_on_player_turn() -> void:
 
 	bm.start_player_turn()
 	_assert(bm._hero_block.get("napoleon", -1) == 5, "턴 시작 시 블록 유지 (리셋 안 함)")
+
 
 func test_weak_reduces_damage() -> void:
 	print("[TestBattleManager] test_weak_reduces_damage")
@@ -200,6 +214,7 @@ func test_weak_reduces_damage() -> void:
 	bm.play_card(card, 0)
 	_assert(bm.get_enemy_hp(0) == 23, "약화 적용 → 피해 10 → 7 (HP 30 → 23)")
 
+
 func test_vulnerable_increases_damage() -> void:
 	print("[TestBattleManager] test_vulnerable_increases_damage")
 	var bm := _make_bm()
@@ -216,6 +231,7 @@ func test_vulnerable_increases_damage() -> void:
 	bm.play_card(card, 0)
 	_assert(bm.get_enemy_hp(0) == 15, "취약 적용 → 피해 10 → 15 (HP 30 → 15)")
 
+
 func test_poison_tick_enemy() -> void:
 	print("[TestBattleManager] test_poison_tick_enemy")
 	var bm := _make_bm()
@@ -231,6 +247,7 @@ func test_poison_tick_enemy() -> void:
 	_assert(bm.get_enemy_hp(0) == 197, "독 3dmg 틱 → HP 200 → 197")
 	_assert(bm._enemy_status[0].get("poison_dur", -1) == 2, "독 지속 3 → 2")
 
+
 func test_poison_tick_hero() -> void:
 	print("[TestBattleManager] test_poison_tick_hero")
 	var bm := _make_bm()
@@ -244,6 +261,7 @@ func test_poison_tick_hero() -> void:
 	_assert(bm.team_mgr.get_current_hp("napoleon") == 66, "독 4dmg 틱 → HP 70 → 66")
 	_assert(bm._hero_status["napoleon"].get("poison_dur", -1) == 2, "독 지속 3 → 2")
 
+
 func test_enemy_turn_attacks_hero() -> void:
 	print("[TestBattleManager] test_enemy_turn_attacks_hero")
 	var bm := _make_bm()
@@ -253,6 +271,7 @@ func test_enemy_turn_attacks_hero() -> void:
 
 	bm._execute_enemy_turn()
 	_assert(bm.team_mgr.get_current_hp("napoleon") == 64, "적 공격 6 → HP 70 → 64")
+
 
 func test_enemy_intent_advances() -> void:
 	print("[TestBattleManager] test_enemy_intent_advances")
@@ -267,6 +286,7 @@ func test_enemy_intent_advances() -> void:
 	_assert(bm._enemy_intent_index[0] == 1, "1회 후 인덱스 1")
 	bm._execute_enemy_turn()
 	_assert(bm._enemy_intent_index[0] == 0, "2회 후 인덱스 0 (순환)")
+
 
 func test_win_condition() -> void:
 	print("[TestBattleManager] test_win_condition")
@@ -283,6 +303,7 @@ func test_win_condition() -> void:
 	_assert(signal_received["won"], "모든 적 처치 → battle_won 발동")
 	_assert(not bm.is_battle_active, "배틀 비활성")
 
+
 func test_lose_condition() -> void:
 	print("[TestBattleManager] test_lose_condition")
 	var bm := _make_bm()
@@ -297,6 +318,7 @@ func test_lose_condition() -> void:
 	bm._deal_damage_to_hero("napoleon", 10)
 	_assert(signal_received["lost"], "모든 영웅 사망 → battle_lost 발동")
 	_assert(not bm.is_battle_active, "배틀 비활성")
+
 
 func test_enemy_all_attack_hits_all_heroes() -> void:
 	print("[TestBattleManager] test_enemy_all_attack_hits_all_heroes")
@@ -316,6 +338,7 @@ func test_enemy_all_attack_hits_all_heroes() -> void:
 	_assert(bm.team_mgr.get_current_hp("napoleon") == 60, "ALL 공격 → napoleon HP 70→60")
 	_assert(bm.team_mgr.get_current_hp("cleopatra") == 50, "ALL 공격 → cleopatra HP 60→50")
 
+
 func test_hero_damaged_emitted_with_zero_when_fully_blocked() -> void:
 	print("[TestBattleManager] test_hero_damaged_emitted_with_zero_when_fully_blocked")
 	var bm := _make_bm()
@@ -333,6 +356,7 @@ func test_hero_damaged_emitted_with_zero_when_fully_blocked() -> void:
 	_assert(damage_emitted.size() == 1, "블록 완전 흡수 시에도 hero_damaged 발화")
 	_assert(damage_emitted[0] == 0, "amount == 0 으로 발화")
 	_assert(bm.team_mgr.get_current_hp("napoleon") == 70, "HP 변화 없음")
+
 
 func test_enemy_damaged_emitted_with_zero_when_fully_blocked() -> void:
 	print("[TestBattleManager] test_enemy_damaged_emitted_with_zero_when_fully_blocked")
@@ -352,6 +376,7 @@ func test_enemy_damaged_emitted_with_zero_when_fully_blocked() -> void:
 	_assert(damage_emitted[0] == 0, "amount == 0 으로 발화")
 	_assert(bm.get_enemy_hp(0) == 30, "적 HP 변화 없음")
 
+
 func test_harpy_special_removes_from_deck() -> void:
 	print("[TestBattleManager] test_harpy_special_removes_from_deck")
 	var bm := _make_bm()
@@ -366,6 +391,7 @@ func test_harpy_special_removes_from_deck() -> void:
 	bm.end_player_turn()  # 적 턴 실행
 	_assert(bm.deck_mgr.get_full_deck().size() == 2, "SPECIAL → 덱에서 카드 1장 영구 제거 (3→2)")
 
+
 func test_charm_converts_to_enthrall_at_3() -> void:
 	print("[TestBattleManager] test_charm_converts_to_enthrall_at_3")
 	var bm := _make_bm()
@@ -377,6 +403,7 @@ func test_charm_converts_to_enthrall_at_3() -> void:
 	bm.end_player_turn()  # charm 100 → enthrall 전환, 다른 적 없어 공격 스킵
 	_assert(bm.team_mgr.get_current_hp("napoleon") == 70, "홀림 턴: 다른 적 없어 영웅 HP 불변")
 	_assert(bm._enemy_status[0].get("charm", -1) == 0, "charm 스택 → 0 초기화")
+
 
 func test_dead_hero_card_has_no_effect() -> void:
 	print("[TestBattleManager] test_dead_hero_card_has_no_effect")
@@ -400,6 +427,7 @@ func test_dead_hero_card_has_no_effect() -> void:
 
 	_assert(bm.get_enemy_hp(0) == 30, "사망 영웅 카드 사용 시 효과 없음 → 적 HP 불변")
 
+
 func test_get_hero_status_empty_by_default() -> void:
 	print("[TestBattleManager] test_get_hero_status_empty_by_default")
 	var bm := BattleManagerClass.new()
@@ -407,12 +435,13 @@ func test_get_hero_status_empty_by_default() -> void:
 	var status: Dictionary = bm.get_hero_status("napoleon")
 	_assert(status.is_empty(), "영웅 상태 기본값 빈 딕셔너리")
 
+
 func test_get_enemy_status_after_apply() -> void:
 	print("[TestBattleManager] test_get_enemy_status_after_apply")
-	var EnemyRes = load("res://resources/enemy_resource.gd")
+	var EnemyRes: GDScript = load("res://resources/enemy_resource.gd")
 	var bm := BattleManagerClass.new()
 	_to_free.append(bm)
-	var enemy = EnemyRes.new()
+	var enemy: Variant = EnemyRes.new()
 	enemy.enemy_name = "테스트적"
 	enemy.max_hp = 30
 	bm.setup_battle([enemy])
@@ -421,6 +450,7 @@ func test_get_enemy_status_after_apply() -> void:
 	_assert(status.get("poison_dmg", 0) == 3, "적 상태 poison_dmg 3 조회")
 	var empty: Dictionary = bm.get_enemy_status(99)
 	_assert(empty.is_empty(), "범위 밖 인덱스 빈 딕셔너리")
+
 
 func test_conditional_dmg_checks_owner_morale() -> void:
 	print("[TestBattleManager] test_conditional_dmg_checks_owner_morale")
@@ -449,6 +479,7 @@ func test_conditional_dmg_checks_owner_morale() -> void:
 	bm._apply_card_effects(card_no_morale, 0)
 	_assert(bm.get_enemy_hp(0) == 66, "사기 1 → 20 피해 (86-20=66)")
 
+
 func test_morale_changed_signal_emitted() -> void:
 	print("[TestBattleManager] test_morale_changed_signal_emitted")
 	var bm := _make_bm()
@@ -473,6 +504,7 @@ func test_morale_changed_signal_emitted() -> void:
 	_assert(signals_received.size() == 1, "morale_changed 시그널 1회 발화")
 	_assert(signals_received[0][0] == "napoleon", "hero_id = napoleon")
 	_assert(signals_received[0][1] == 2, "new morale value = 2")
+
 
 func test_morale_changed_emitted_on_consume_success() -> void:
 	print("[TestBattleManager] test_morale_changed_emitted_on_consume_success")
@@ -500,6 +532,7 @@ func test_morale_changed_emitted_on_consume_success() -> void:
 	_assert(signals_received.size() == 1, "소비 성공 시 morale_changed 1회 발화")
 	_assert(signals_received[0][1] == 0, "소비 후 사기 = 0")
 
+
 func test_morale_changed_not_emitted_on_consume_fail() -> void:
 	print("[TestBattleManager] test_morale_changed_not_emitted_on_consume_fail")
 	var bm := _make_bm()
@@ -525,6 +558,7 @@ func test_morale_changed_not_emitted_on_consume_fail() -> void:
 
 	_assert(signals_received.is_empty(), "사기 부족 시 morale_changed 미발화")
 
+
 func test_cost_next_reduces_next_card_cost() -> void:
 	print("[TestBattleManager] test_cost_next_reduces_next_card_cost")
 	var bm := _make_bm()
@@ -543,6 +577,7 @@ func test_cost_next_reduces_next_card_cost() -> void:
 	bm.deck_mgr.hand.append(card_cn)
 	bm.play_card(card_cn, -1)
 	_assert(bm.deck_mgr.pending_cost_reduction == 1, "COST_NEXT 사용 후 pending_cost_reduction == 1")
+
 
 func test_enthrall_attacks_other_enemy() -> void:
 	print("[TestBattleManager] test_enthrall_attacks_other_enemy")
@@ -571,11 +606,11 @@ func test_synergy_napoleon_yisunsin() -> void:
 	bm.setup_battle([_make_enemy(50, [])])
 	bm.start_player_turn()
 
-	var card = CardRes.new()
+	var card: Variant = CardRes.new()
 	card.card_name = "사기_부여_테스트"
 	card.owner_id = "napoleon"
 	card.cost = 0
-	var eff = EffectRes.new()
+	var eff: Variant = EffectRes.new()
 	eff.effect_type = EffectRes.EffectType.GAIN_MORALE
 	eff.value = 1
 	card.effects = [eff]
@@ -632,10 +667,10 @@ func test_has_synergy_bonus() -> void:
 	bm.team_mgr.add_hero(_make_hero("yi_sun_sin", 50))
 	bm.setup_battle([_make_enemy(30, [])])
 
-	var card = CardRes.new()
+	var card: Variant = CardRes.new()
 	card.owner_id = "napoleon"
 	card.cost = 0
-	var eff = EffectRes.new()
+	var eff: Variant = EffectRes.new()
 	eff.effect_type = EffectRes.EffectType.GAIN_MORALE
 	eff.value = 2
 	card.effects = [eff]
@@ -646,6 +681,7 @@ func test_has_synergy_bonus() -> void:
 	bm.team_mgr.add_hero(_make_hero("napoleon", 50))
 	_assert(bm.has_synergy_bonus(card) == false,
 		"napoleon GAIN_MORALE 혼자 → false")
+
 
 func test_enemy_status_decrements_on_enemy_turn() -> void:
 	print("[TestBattleManager] test_enemy_status_decrements_on_enemy_turn")
@@ -659,6 +695,7 @@ func test_enemy_status_decrements_on_enemy_turn() -> void:
 	_assert(bm._enemy_status[0].get("weak", -1) == 1, "적 weak 2 → 1 (적 턴마다 감소)")
 	_assert(bm._enemy_status[0].get("vulnerable", -1) == 2, "적 vulnerable 3 → 2 (적 턴마다 감소)")
 
+
 func test_hero_status_decrements_on_player_turn() -> void:
 	print("[TestBattleManager] test_hero_status_decrements_on_player_turn")
 	var bm := _make_bm()
@@ -671,6 +708,7 @@ func test_hero_status_decrements_on_player_turn() -> void:
 	bm.end_player_turn()
 	_assert(bm._hero_status["napoleon"].get("weak", -1) == 1, "영웅 weak 2 → 1 (플레이어 턴 종료 시 감소)")
 	_assert(bm._hero_status["napoleon"].get("vulnerable", -1) == 0, "영웅 vulnerable 1 → 0")
+
 
 func test_synergy_joan_napoleon_heal_all() -> void:
 	print("[TestBattleManager] test_synergy_joan_napoleon_heal_all")
@@ -691,11 +729,14 @@ func test_synergy_joan_napoleon_heal_all() -> void:
 	card.effects = [eff]
 	bm.deck_mgr.hand.append(card)
 	bm.play_card(card, -1)
-	_assert(bm.team_mgr.get_current_hp("joan_of_arc") == 760 and bm._hero_status.get("napoleon", {}).get("morale", 0) == 1,
+	_assert(bm.team_mgr.get_current_hp("joan_of_arc") == 760 and bm._hero_status.get(
+			"napoleon", {}
+	).get("morale", 0) == 1,
 		"성전: 잔다르크 회복은 증폭 없이 760, 실제 회복이 있으면 나폴레옹 사기 +1")
 	bm._apply_card_effects(card, -1)
 	_assert(bm._hero_status.get("napoleon", {}).get("morale", 0) == 1,
 		"성전: 나폴레옹 사기는 잔다르크 차례당 1회만")
+
 
 func test_synergy_joan_napoleon_not_present() -> void:
 	print("[TestBattleManager] test_synergy_joan_napoleon_not_present")
@@ -717,6 +758,7 @@ func test_synergy_joan_napoleon_not_present() -> void:
 	_assert(bm.team_mgr.get_current_hp("joan_of_arc") == 760,
 		"성전: 나폴레옹 없으면 힐 증폭 없음 (잔다르크 700→760)")
 
+
 func test_synergy_genghis_cleopatra_dmg_all() -> void:
 	print("[TestBattleManager] test_synergy_genghis_cleopatra_dmg_all")
 	var bm := _make_bm()
@@ -729,6 +771,7 @@ func test_synergy_genghis_cleopatra_dmg_all() -> void:
 	_assert(bm._enemy_status[0].get("poison_dmg", 0) == 5,
 		"약탈과 독: 칭기즈칸 병사 공격 → 적 poison_dmg +5")
 
+
 func test_synergy_genghis_cleopatra_not_present() -> void:
 	print("[TestBattleManager] test_synergy_genghis_cleopatra_not_present")
 	var bm := _make_bm()
@@ -739,6 +782,7 @@ func test_synergy_genghis_cleopatra_not_present() -> void:
 	bm._phase_hero_pre("genghis_khan")
 	_assert(bm._enemy_status[0].get("poison_dmg", 0) == 0,
 		"약탈과 독: 클레오파트라 없으면 poison 미부여")
+
 
 func test_synergy_musashi_yisunsin_duel() -> void:
 	print("[TestBattleManager] test_synergy_musashi_yisunsin_duel")
@@ -759,10 +803,15 @@ func test_synergy_musashi_yisunsin_duel() -> void:
 	card.effects = [eff]
 	bm.deck_mgr.hand.append(card)
 	bm.play_card(card, 0)
-	var m_spd: int = bm._sum_speed_instances(bm._hero_status.get("musashi", {}).get("speed_bonus", []))
-	var y_spd: int = bm._sum_speed_instances(bm._hero_status.get("yi_sun_sin", {}).get("speed_bonus", []))
+	var m_spd: int = bm._sum_speed_instances(
+			bm._hero_status.get("musashi", {}).get("speed_bonus", [])
+	)
+	var y_spd: int = bm._sum_speed_instances(
+			bm._hero_status.get("yi_sun_sin", {}).get("speed_bonus", [])
+	)
 	_assert(m_spd == 0 and y_spd == 0,
 		"검사의 약속: 이순신에게 방어가 없으면 무사시 공격으로 속도가 오르지 않음")
+
 
 func test_synergy_musashi_yisunsin_not_present() -> void:
 	print("[TestBattleManager] test_synergy_musashi_yisunsin_not_present")
@@ -782,9 +831,12 @@ func test_synergy_musashi_yisunsin_not_present() -> void:
 	card.effects = [eff]
 	bm.deck_mgr.hand.append(card)
 	bm.play_card(card, 0)
-	var m_spd: int = bm._sum_speed_instances(bm._hero_status.get("musashi", {}).get("speed_bonus", []))
+	var m_spd: int = bm._sum_speed_instances(
+			bm._hero_status.get("musashi", {}).get("speed_bonus", [])
+	)
 	_assert(m_spd == 0,
 		"검사의 약속: 이순신 없으면 속도 미부여")
+
 
 func test_synergy_joan_yi() -> void:
 	print("[TestBattleManager] test_synergy_joan_yi")
@@ -797,6 +849,7 @@ func test_synergy_joan_yi() -> void:
 	_assert(bm._hero_block.get("joan_of_arc", 0) == 30,
 		"성녀의 방패: 힐 적용 → 대상 방어구 +30")
 
+
 func test_synergy_joan_yi_not_present() -> void:
 	print("[TestBattleManager] test_synergy_joan_yi_not_present")
 	var bm := _make_bm()
@@ -806,6 +859,7 @@ func test_synergy_joan_yi_not_present() -> void:
 	bm._heal_hero_safe("joan_of_arc", 10)
 	_assert(bm._hero_block.get("joan_of_arc", 0) == 0,
 		"성녀의 방패: 통제사 없으면 방어구 미부여")
+
 
 func test_synergy_joan_cleopatra() -> void:
 	print("[TestBattleManager] test_synergy_joan_cleopatra")
@@ -829,6 +883,7 @@ func test_synergy_joan_cleopatra() -> void:
 	_assert(bm.team_mgr.get_current_hp("joan_of_arc") == 915,
 		"성스러운 독: 클레오파트라 독 부여 → 아군 전체 회복 +15")
 
+
 func test_synergy_joan_cleopatra_not_present() -> void:
 	print("[TestBattleManager] test_synergy_joan_cleopatra_not_present")
 	var bm := _make_bm()
@@ -850,6 +905,7 @@ func test_synergy_joan_cleopatra_not_present() -> void:
 	_assert(bm.team_mgr.get_current_hp("cleopatra") == 900,
 		"성스러운 독: 잔다르크 없으면 회복 미부여")
 
+
 func test_on_enthrall_strength_trigger() -> void:
 	print("[TestBattleManager] test_on_enthrall_strength_trigger")
 	var bm := _make_bm()
@@ -870,6 +926,7 @@ func test_on_enthrall_strength_trigger() -> void:
 	str_val = bm._active_powers.get("power.strength_player:cleopatra", {}).get("value", 0)
 	_assert(str_val == 2, "on_enthrall_strength: enthrall 누적 2회 → strength +2")
 
+
 func test_draw_per_enthrall_fires() -> void:
 	print("[TestBattleManager] test_draw_per_enthrall_fires")
 	var bm := _make_bm()
@@ -883,7 +940,8 @@ func test_draw_per_enthrall_fires() -> void:
 	# 클레오파트라의 입맞춤: CHARM 100 SINGLE + DRAW_PER_ENTHRALL 2
 	var ea := EffectRes.new()
 	ea.effect_type = EffectRes.EffectType.CHARM
-	ea.value = 100; ea.target = "SINGLE"
+	ea.value = 100
+	ea.target = "SINGLE"
 	var eb := EffectRes.new()
 	eb.effect_type = EffectRes.EffectType.DRAW_PER_ENTHRALL
 	eb.value = 2
@@ -895,6 +953,7 @@ func test_draw_per_enthrall_fires() -> void:
 	# CHARM 100 → enthrall 발동 → DRAW_PER_ENTHRALL 2 → _cards_drawn_this_turn +2
 	_assert(bm._cards_drawn_this_turn >= drawn_before + 2,
 		"DRAW_PER_ENTHRALL: enthrall 발동 시 카드 2장 드로우 발생")
+
 
 func test_damage_per_charmed_enemy() -> void:
 	print("[TestBattleManager] test_damage_per_charmed_enemy")
@@ -913,10 +972,12 @@ func test_damage_per_charmed_enemy() -> void:
 	# 황금 왕좌: DAMAGE 0 ALL + DAMAGE_PER_CHARMED_ENEMY 20 ALL
 	var ea := EffectRes.new()
 	ea.effect_type = EffectRes.EffectType.DAMAGE
-	ea.value = 0; ea.target = "ALL"
+	ea.value = 0
+	ea.target = "ALL"
 	var eb := EffectRes.new()
 	eb.effect_type = EffectRes.EffectType.DAMAGE_PER_CHARMED_ENEMY
-	eb.value = 20; eb.target = "ALL"
+	eb.value = 20
+	eb.target = "ALL"
 	var card := _make_card("cleopatra", 0, [ea, eb])
 	bm.deck_mgr.hand.append(card)
 	bm.deck_mgr.current_energy = 3
@@ -925,6 +986,7 @@ func test_damage_per_charmed_enemy() -> void:
 	_assert(bm.get_enemy_hp(0) == 460, "DAMAGE_PER_CHARMED_ENEMY: 매혹 2마리×20=40 → 적0 HP 460")
 	_assert(bm.get_enemy_hp(1) == 460, "DAMAGE_PER_CHARMED_ENEMY: 매혹 2마리×20=40 → 적1 HP 460")
 	_assert(bm.get_enemy_hp(2) == 460, "DAMAGE_PER_CHARMED_ENEMY: ALL 대상 → 매혹 없는 적2도 40 피해")
+
 
 func test_on_enthrall_trigger_enemy_turn() -> void:
 	print("[TestBattleManager] test_on_enthrall_trigger_enemy_turn")

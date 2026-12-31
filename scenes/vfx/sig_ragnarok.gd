@@ -7,11 +7,37 @@ extends Node2D
 
 var _particle_scale_override: float = -1.0
 
+const COL_EMBER := Color(1.0, 0.772, 0.419)  # #ffc56b
+const COL_RED := Color(1.0, 0.227, 0.109)  # #ff3a1c 그라데이션 배경
+
+const IMPACT_DELAY := 0.1
+const HOLD_TIME := 1.4
+const FADE_TIME := 0.6
+const SPAWN_W := 75.0  # 원기둥 가로 반경 (= 발밑 ember spawn 반경)
+const RECT_TOP_OFFSET := -170.0  # 원기둥 위쪽 (발 기준 머리 위)
+const RECT_BOT_OFFSET := 20.0  # 원기둥 바닥 (발치 약간 아래)
+const ELLIPSE_RY := 22.0  # 바닥/위 타원 세로 반경 (납작)
+const PSPEED := 60.0
+
+signal screen_effect
+
+var _target := Vector2.ZERO
+var _ground_pos := Vector2.ZERO
+var _has_ground: bool = false
+
+var _age := -1.0
+var _impact_emitted := false
+var _particles: Array = []
+var _ground_layer: Node2D
+var _glow_layer: Node2D
+
+
 func _pcount(n: int) -> int:
 	if _particle_scale_override > 0.0:
 		return maxi(1, int(round(n * _particle_scale_override)))
 	var gs := get_node_or_null("/root/GameSettings")
 	return n if gs == null else maxi(1, int(round(n * gs.particle_count_scale())))
+
 
 func _scale() -> float:
 	if _particle_scale_override > 0.0:
@@ -19,24 +45,6 @@ func _scale() -> float:
 	var gs := get_node_or_null("/root/GameSettings")
 	return 1.0 if gs == null else gs.particle_count_scale()
 
-
-const COL_EMBER := Color(1.0, 0.772, 0.419)   # #ffc56b
-const COL_RED   := Color(1.0, 0.227, 0.109)   # #ff3a1c 그라데이션 배경
-
-const IMPACT_DELAY     := 0.1
-const HOLD_TIME        := 1.4
-const FADE_TIME        := 0.6
-const SPAWN_W          := 75.0     # 원기둥 가로 반경 (= 발밑 ember spawn 반경)
-const RECT_TOP_OFFSET  := -170.0   # 원기둥 위쪽 (발 기준 머리 위)
-const RECT_BOT_OFFSET  := 20.0     # 원기둥 바닥 (발치 약간 아래)
-const ELLIPSE_RY       := 22.0     # 바닥/위 타원 세로 반경 (납작)
-const PSPEED           := 60.0
-
-signal screen_effect
-
-var _target := Vector2.ZERO
-var _ground_pos := Vector2.ZERO
-var _has_ground: bool = false
 
 func set_ground_anchor(pos: Vector2) -> void:
 	_ground_pos = pos
@@ -48,15 +56,11 @@ func set_ground_anchor(pos: Vector2) -> void:
 		_glow_layer.z_as_relative = false
 		_glow_layer.z_index = int(pos.y) - 1
 
+
 # 발밑 anchor — 미지정 시 _target 아래쪽 폴백
 func _foot_pos() -> Vector2:
 	return _ground_pos if _has_ground else _target + Vector2(0.0, 60.0)
 
-var _age := -1.0
-var _impact_emitted := false
-var _particles: Array = []
-var _ground_layer: Node2D
-var _glow_layer: Node2D
 
 func _ready() -> void:
 	set_process(false)
@@ -69,6 +73,7 @@ func _ready() -> void:
 	add_child(_glow_layer)
 	_glow_layer.set_meta("pass", "glow")
 
+
 func play(_caster_pos: Vector2, target_pos: Vector2) -> void:
 	_target = target_pos
 	_age = 0.0
@@ -76,6 +81,7 @@ func play(_caster_pos: Vector2, target_pos: Vector2) -> void:
 	await get_tree().create_timer(IMPACT_DELAY + HOLD_TIME + FADE_TIME + 0.1).timeout
 	if is_inside_tree():
 		queue_free()
+
 
 func _spawn_ember() -> void:
 	if randf() > 0.6 * _scale():
@@ -94,6 +100,7 @@ func _spawn_ember() -> void:
 		"max_life": 1.4 + randf() * 0.8,
 		"size": 1.6 + randf() * 1.8,
 	})
+
 
 func _process(delta: float) -> void:
 	_age += delta
@@ -117,12 +124,14 @@ func _process(delta: float) -> void:
 	_ground_layer.queue_redraw()
 	_glow_layer.queue_redraw()
 
+
 func _global_alpha() -> float:
 	var end_phase: float = IMPACT_DELAY + HOLD_TIME
 	if _age < end_phase:
 		return clampf(_age / 0.2, 0.0, 1.0)
 	var t: float = (_age - end_phase) / FADE_TIME
 	return clampf(1.0 - t, 0.0, 1.0)
+
 
 # 발밑 원기둥 — 위 사각형 + 아래 반원을 하나의 polygon 으로 (겹침 없음, 색 통일).
 func _draw_ground_pass(canvas: CanvasItem) -> void:
@@ -145,10 +154,11 @@ func _draw_ground_pass(canvas: CanvasItem) -> void:
 	# 우하 (진한) → 아래 반원 호 (오른쪽 → 왼쪽) → 좌하 (진한)
 	var seg := 32
 	for i in range(seg + 1):
-		var a: float = PI * float(i) / float(seg)   # 0 (우끝) → PI (좌끝)
+		var a: float = PI * float(i) / float(seg)  # 0 (우끝) → PI (좌끝)
 		pts.append(Vector2(foot.x + cos(a) * SPAWN_W, ground_y + sin(a) * ELLIPSE_RY))
 		cols.append(bot_c)
 	canvas.draw_polygon(pts, cols)
+
 
 func _draw_glow_pass(canvas: CanvasItem) -> void:
 	var ga: float = _global_alpha()
@@ -158,8 +168,11 @@ func _draw_glow_pass(canvas: CanvasItem) -> void:
 		var k: float = p["life"] / p["max_life"]
 		var a: float = (1.0 - k) * ga
 		var pr: float = p["size"]
-		canvas.draw_circle(p["pos"], pr * 1.8, Color(COL_EMBER.r, COL_EMBER.g, COL_EMBER.b, a * 0.45))
+		canvas.draw_circle(
+				p["pos"], pr * 1.8, Color(COL_EMBER.r, COL_EMBER.g, COL_EMBER.b, a * 0.45)
+		)
 		canvas.draw_circle(p["pos"], pr, Color(COL_EMBER.r, COL_EMBER.g, COL_EMBER.b, a))
+
 
 # ── 가산 블렌드 레이어 ──
 class _DrawLayer:

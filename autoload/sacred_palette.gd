@@ -2,10 +2,10 @@
 extends Node
 
 # Ink (Deep Navy)
-const INK_600  := Color("#2e2550")
-const INK_700  := Color("#231c40")
-const INK_800  := Color("#1e1838")
-const INK_900  := Color("#1a1230")
+const INK_600 := Color("#2e2550")
+const INK_700 := Color("#231c40")
+const INK_800 := Color("#1e1838")
+const INK_900 := Color("#1a1230")
 const INK_1000 := Color("#120e24")
 
 # Brass (Gold)
@@ -60,7 +60,7 @@ const LINE_2 := Color(0.788, 0.659, 0.298, 0.30)
 
 # 자주 쓰는 크기
 const FONT_SIZE_EYEBROW := 10
-const FONT_SIZE_BODY    := 14
-const FONT_SIZE_UI      := 16
-const FONT_SIZE_TITLE   := 28
-const FONT_SIZE_HERO    := 44
+const FONT_SIZE_BODY := 14
+const FONT_SIZE_UI := 16
+const FONT_SIZE_TITLE := 28
+const FONT_SIZE_HERO := 44

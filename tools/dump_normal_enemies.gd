@@ -10,6 +10,7 @@ const ENC_OUT := "res://docs/balance/normal_encounters.csv"
 
 const MYTHOLOGIES := ["greek", "egyptian", "norse", "buddhist", "daoist", "japanese"]
 
+
 func _initialize() -> void:
 	var mon_rows: Array = ["mythology,key,hp,pattern_len,damage_types,buff_str,buff_blk,debuff_weak,debuff_vul,debuff_poison,has_all,has_low_hp,has_special,has_prepare,max_atk,pattern_summary"]
 	var enc_rows: Array = ["mythology,enc_idx,difficulty,monsters,member_count,total_hp"]
@@ -35,12 +36,22 @@ func _initialize() -> void:
 			for k in members:
 				if mon_meta.has(k):
 					total_hp += mon_meta[k]["hp"]
-			enc_rows.append("%s,%d,%d,%s,%d,%d" % [myth, i + 1, i + 1, "|".join(members), members.size(), total_hp])
+			enc_rows.append(
+					"%s,%d,%d,%s,%d,%d" % [
+						myth,
+						i + 1,
+						i + 1,
+						"|".join(members),
+						members.size(),
+						total_hp,
+					]
+			)
 	_write_csv(MON_OUT, mon_rows)
 	_write_csv(ENC_OUT, enc_rows)
 	print("[dump_normal_enemies] %d monsters → %s" % [mon_rows.size() - 1, MON_OUT])
 	print("[dump_normal_enemies] %d encounters → %s" % [enc_rows.size() - 1, ENC_OUT])
 	quit(0)
+
 
 # 모듈의 static func 이름 추출 (encounters/등 제외, scene 인자 받는 함수만 추정)
 func _extract_function_keys(mod: GDScript) -> Array:
@@ -55,6 +66,7 @@ func _extract_function_keys(mod: GDScript) -> Array:
 		out.append(name)
 	out.sort()
 	return out
+
 
 func _analyze_monster(myth: String, key: String, enemy: Resource) -> Dictionary:
 	var damage_types: Dictionary = {}
@@ -77,38 +89,57 @@ func _analyze_monster(myth: String, key: String, enemy: Resource) -> Dictionary:
 		var stype: String = intent.status_type
 		var dtype: String = intent.damage_type
 		# IntentResource.ActionType: ATTACK=0, BUFF=1, DEBUFF=2, BLOCK=3, HEAL=4, SPECIAL=5,
-		# PREPARE=6, HEAL_ALLY=7, BUFF_ALLY=8, COUNTER_PREPARE=9, MARK_TARGET=10, SACRIFICE=11, WARD=12, SUMMON=13
+		# PREPARE=6, HEAL_ALLY=7, BUFF_ALLY=8, COUNTER_PREPARE=9, MARK_TARGET=10, SACRIFICE=11,
+		# WARD=12, SUMMON=13
 		match atype:
 			0:  # ATTACK
-				if dtype != "": damage_types[dtype] = true
-				if v > max_atk: max_atk = v
+				if dtype != "":
+					damage_types[dtype] = true
+				if v > max_atk:
+					max_atk = v
 				parts.append("A%d/%s" % [v, dtype if dtype != "" else "?"])
 			1:  # BUFF
-				if stype == "strength": buff_str += v
-				elif stype == "block": buff_blk += v
+				if stype == "strength":
+					buff_str += v
+				elif stype == "block":
+					buff_blk += v
 				parts.append("B:%s+%d" % [stype, v])
 			2:  # DEBUFF
-				if stype == "weak": debuff_weak += v
-				elif stype == "vulnerable": debuff_vul += v
-				elif stype == "poison": debuff_poison += v
+				if stype == "weak":
+					debuff_weak += v
+				elif stype == "vulnerable":
+					debuff_vul += v
+				elif stype == "poison":
+					debuff_poison += v
 				parts.append("D:%s+%d" % [stype, v])
-			3: parts.append("BLK%d" % v)
-			4: parts.append("HEAL%d" % v)
+			3:
+				parts.append("BLK%d" % v)
+			4:
+				parts.append("HEAL%d" % v)
 			5:
 				has_special = true
 				parts.append("SP:%s" % stype if stype != "" else "SP")
 			6:
 				has_prepare = true
 				parts.append("PREP")
-			7: parts.append("HA%d" % v)
-			8: parts.append("BA:%s+%d" % [stype, v])
-			9: parts.append("CPR")
-			10: parts.append("MARK")
-			11: parts.append("SAC%d" % v)
-			12: parts.append("WARD")
-			13: parts.append("SUM")
-			_: parts.append("?%d" % atype)
-		# IntentResource.TargetType: SINGLE=0, RANDOM=1, LOWEST_HP=2, ALL=3, SELF=4, ALLY=5, ALL_ALLIES=6
+			7:
+				parts.append("HA%d" % v)
+			8:
+				parts.append("BA:%s+%d" % [stype, v])
+			9:
+				parts.append("CPR")
+			10:
+				parts.append("MARK")
+			11:
+				parts.append("SAC%d" % v)
+			12:
+				parts.append("WARD")
+			13:
+				parts.append("SUM")
+			_:
+				parts.append("?%d" % atype)
+		# IntentResource.TargetType: SINGLE=0, RANDOM=1, LOWEST_HP=2, ALL=3, SELF=4, ALLY=5,
+		# ALL_ALLIES=6
 		if tgt == 3:
 			has_all = true
 
@@ -135,6 +166,7 @@ func _analyze_monster(myth: String, key: String, enemy: Resource) -> Dictionary:
 		"pattern_summary": "->".join(parts),
 	}
 
+
 func _format_monster_row(r: Dictionary) -> String:
 	return "%s,%s,%d,%d,%s,%d,%d,%d,%d,%d,%s,%s,%s,%s,%d,%s" % [
 		r["mythology"], r["key"], r["hp"], r["pattern_len"], r["damage_types"],
@@ -142,6 +174,7 @@ func _format_monster_row(r: Dictionary) -> String:
 		r["has_all"], r["has_low_hp"], r["has_special"], r["has_prepare"],
 		r["max_atk"], r["pattern_summary"],
 	]
+
 
 func _write_csv(path: String, rows: Array) -> void:
 	var f := FileAccess.open(path, FileAccess.WRITE)
