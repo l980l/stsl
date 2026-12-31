@@ -18,6 +18,7 @@ extends "res://tests/run_synergy_policy_balance.gd"
 #   MON_KINDS  normal,variant,elite,boss   MON_MYTHS  신화
 #   MON_ONLY   조우 id(greek.b1.hydra) 또는 신화.몬스터(greek.snake - 그 몬스터가 나오는 조우 전부)
 #   MON_LIST=1 전투 없이 조우 목록만 출력
+#   MON_DIFFICULTY=0~3  게임의 난이도 단계로 적 체력·공격을 올린다(기본 0 = 그대로)
 #   MON_NO_ESCORT=1  엘리트·보스를 호위 없이 잰다(기본은 게임처럼 3인 기준 호위가 붙는다. id 는 같다)
 const GameManagerScript = preload("res://autoload/game_manager.gd")
 const EscortPacks = preload("res://resources/enemies/escort_packs.gd")
@@ -221,6 +222,10 @@ func _run() -> void:
 	var errors: Array = []
 	var table := _filter_table(_table(), errors)
 	var decks := _pick_decks(errors)
+	var difficulty := OS.get_environment("MON_DIFFICULTY").to_int()
+	if difficulty > 0:
+		for enc in table:
+			EnemyFactory.scale_for_act(enc.members, 1, difficulty)
 	errors.append_array(_table_errors)
 	if not errors.is_empty():
 		for message in errors:

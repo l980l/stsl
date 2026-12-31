@@ -50,6 +50,7 @@ var _reason := ""
 var _chapters: Array = []
 var _chapter_index := 0
 var _runs: Array[Dictionary] = []
+var _difficulty := -1  # 0 이상이면 이 난이도로 한다
 var _route: Array[Dictionary] = []
 var _action_counts: Dictionary = {}
 var _action_log: Array[Dictionary] = []
@@ -84,6 +85,8 @@ func _parse_args() -> void:
 			_profile_frames = true
 		if raw.begins_with("--chapter="):
 			_chapter_arg = raw.trim_prefix("--chapter=")
+		elif raw.begins_with("--difficulty="):
+			_difficulty = raw.trim_prefix("--difficulty=").to_int()
 		elif raw.begins_with("--seed="):
 			_seed = raw.trim_prefix("--seed=").to_int()
 		elif raw.begins_with("--hero="):
@@ -198,6 +201,7 @@ func _start_chapter() -> void:
 		return
 	var chapter: int = int(_chapters[_chapter_index])
 	seed(_seed + chapter * 100000)
+	root.get_node("ProgressManager").difficulty_selected = maxi(_difficulty, 0)
 	GameManager.start_run(_initial_hero, chapter)
 	_seed_current_act_map()
 	_mark("chapter_%d_start" % chapter)
@@ -390,6 +394,8 @@ func _restore_encounter() -> bool:
 		return false
 	GameManager.start_run(_initial_hero, int(data.game_manager.current_chapter))
 	GameManager.from_dict(data.game_manager)
+	if _difficulty >= 0:  # 같은 전투를 난이도만 바꿔 다시 싸운다
+		GameManager.difficulty = _difficulty
 	var mythologies: Array = data.get("act_mythologies", [])
 	if mythologies.is_empty():
 		# Early diagnostic checkpoints lacked this non-save field. Recover only
@@ -1286,6 +1292,7 @@ func _run_summary(status: String, detail: String) -> Dictionary:
 		), "max_hp": hero.max_hp,
 			"statuses": BattleManager._hero_status.get(hero.hero_id, {}).duplicate(true)})
 	return {"chapter": GameManager.current_chapter, "status": status, "detail": detail,
+		"difficulty": GameManager.difficulty,
 		"act": GameManager.current_act, "floor": GameManager.current_floor,
 		"battles_completed": GameManager.battles_completed, "gold": GameManager.gold,
 		"heroes": TeamManager.heroes.size(), "deck_size": DeckManager.get_full_deck().size(),
