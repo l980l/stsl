@@ -10,23 +10,29 @@ from PIL import Image, ImageDraw
 CUT = Path(__file__).resolve().parent / "cut/poses"
 # 그림마다 인물 크기가 조금씩 달라서 머리 크기를 대기 그림에 맞춘다: {자세: 대기 그림(높이 640) 기준 배율}
 SIZE = {
-    "napoleon": dict(wind=1.10, slash=.91, hurt=1.11),
-    "cleopatra": dict(wind=1.12, slash=1.12, hurt=1.12),
-    "yi_sun_sin": dict(wind=1.08, slash=1.02, hurt=1.16),
-    "joan_of_arc": dict(wind=1.10, slash=.95, hurt=1.10),
-    "genghis_khan": dict(wind=1.03, slash=1.02, bow=1.10, shot=1.10, hurt=1.12),
-    "musashi": dict(wind=1.0, slash=.78, hurt=1.0),
+    "napoleon": dict(wind=1.10, slash=.91, hurt=1.11, guard=1.0, power=.99, command=.99, cannon=1.53, boom=1.53, scout=1.53, run=1.13, ram=1.13, kneel=1.13),
+    "cleopatra": dict(wind=1.12, slash=1.12, hurt=1.12, guard=1.11, power=1.11, kiss=1.11),
+    "yi_sun_sin": dict(wind=1.08, slash=1.02, hurt=1.16, guard=1.09, power=1.09, aid=1.09, cannon=1.27, boom=1.27, command=1.27, run=1.17, ram=1.17, kneel=1.17),
+    "joan_of_arc": dict(wind=1.10, slash=.95, hurt=1.10, guard=1.19, pray=1.19, holy=1.19, run=1.16, smash=1.16),
+    "genghis_khan": dict(wind=1.03, slash=1.02, bow=1.10, shot=1.10, hurt=1.12, guard=1.26, horn=1.26, power=1.26, run=1.21, ram=1.21, point=1.21),
+    "musashi": dict(wind=1.0, slash=.78, hurt=1.0, guard=1.01, power=1.01, duel=1.01),
 }
 # 활시위는 한 점보다 가늘어 사라진다. 그 그림에서의 자리로 굵게 다시 긋는다.
 STRING = {"bow": [(440, 8), (292, 196), (452, 424)], "shot": [(498, 8), (499, 412)]}
-# 그 그림에서 투사체가 나가는 자리: 내민 손, 활은 화살촉
+# 그 그림에서 투사체가 나가는 자리: 내민 손, 활은 화살촉, 대포는 포구
 HAND = {
-    "napoleon": dict(wind=(428, 215), slash=(650, 145)),
-    "cleopatra": dict(wind=(310, 245), slash=(495, 75)),
-    "yi_sun_sin": dict(wind=(400, 150), slash=(400, 285)),
-    "joan_of_arc": dict(wind=(485, 95), slash=(535, 160)),
-    "genghis_khan": dict(wind=(590, 385), slash=(715, 135), bow=(598, 197), shot=(597, 194)),
-    "musashi": dict(wind=(400, 285), slash=(765, 150)),
+    "napoleon": dict(cannon=(420, 205), boom=(446, 212), scout=(172, 50)),
+    "cleopatra": dict(wind=(310, 245), slash=(495, 75), kiss=(290, 78)),
+    "yi_sun_sin": dict(cannon=(315, 318), boom=(378, 330)),
+    "joan_of_arc": dict(wind=(485, 95), slash=(535, 160), pray=(190, 10), holy=(202, 15)),
+    "genghis_khan": dict(bow=(598, 197), shot=(597, 194), point=(395, 75)),
+    "musashi": dict(duel=(442, 70)),
+}
+# 발밑의 가로 자리. 땅에 닿은 대포나 칼 때문에 두 발의 가운데를 찾지 못하는 그림에만 적는다
+FOOT = {
+    "napoleon": dict(cannon=80, boom=108),
+    "yi_sun_sin": dict(cannon=80, boom=145),
+    "musashi": dict(power=225),
 }
 
 # 한 칸 = (자세, 머무는 박자(1/24초), 앞으로 나간 점[, 떠오른 점[, 닿는 순간]])
@@ -52,8 +58,45 @@ def shoot(n, stay=9):
 
 
 def hold(p, n=12, x=0):
-    """자세를 잡고 버틴다: 방어, 강화, 호령"""
+    """자세를 잡고 버틴다: 몬스터의 방어·강화·호령"""
     return [(p, 1, x, 3), (p, 1, x, 5), (p, 1, x, 2), (p, n, x, 0, HIT), ("idle", 2, x // 2, 2), ("idle", 1, 0)]
+
+
+def ram(x, stay=8, hit="ram", roar=None):
+    """몸을 낮춰 달려가 들이받거나 내려친다. roar 는 달리기 전에 기합을 넣는 자세"""
+    start = [(roar, 1, -2, 2), (roar, 1, -3, 4), (roar, 1, -4, 2), *[(roar, 1, -4 - i % 2) for i in range(7)]] if roar else []
+    return [*start, ("run", 1, -4), ("run", 1, -7), *[("run", 1, -9 - i % 2) for i in range(3 if roar else 5)], ("run", 1, 0, 2), ("run", 1, x // 3, 5), ("run", 1, x * 3 // 4, 3),
+            (hit, 2, x, 0, HIT), (hit, 1, x + 3), (hit, stay, x + 5), *back(x)]
+
+
+def cannon(n, stay):
+    """심지에 불을 붙이고, 터지는 순간 대포와 함께 뒤로 밀린다"""
+    return [("cannon", 2, 0), *[("cannon", 1, i % 2) for i in range(n)], ("boom", 1, -5, 1, HIT), ("boom", 1, -9, 2), ("boom", 1, -7), ("boom", stay, -4), ("idle", 2, -2, 2), ("idle", 1, 0)]
+
+
+def block(p="guard"):
+    """한 발 물러서며 막는다"""
+    return [(p, 1, -2, 2), (p, 1, -5, 3), (p, 1, -7), (p, 13, -6, 0, HIT), ("idle", 2, -3, 1), ("idle", 1, 0)]
+
+
+def call(p, n=15):
+    """몸을 솟구치며 외친다: 호령, 강화"""
+    return [(p, 1, 0, 2), (p, 1, 1, 5), (p, 1, 2, 6), (p, 1, 2, 3), (p, n, 2, 0, HIT), ("idle", 2, 1, 2), ("idle", 1, 0)]
+
+
+def settle(p, n=15):
+    """조용히 자세를 잡는다: 기도, 명상, 무릎 꿇기, 손 내밀기"""
+    return [(p, 2, 0, 1), (p, 1, 0), (p, n, 0, 0, HIT), ("idle", 2, 0, 1), ("idle", 1, 0)]
+
+
+def aim_at(p, n=3, stay=13):
+    """겨눈다: 당겼다가 내민다"""
+    return [(p, 1, -3, 1), *[(p, 1, -5)] * n, (p, 1, 3), (p, 1, 5, 0, HIT), (p, stay, 3), ("idle", 2, 1, 2), ("idle", 1, 0)]
+
+
+def rise(n, stay):
+    """무릎 꿇고 기도하다가 깃발을 하늘로 들어 빛을 부른다"""
+    return [("pray", 1, 0), *[("pray", 1, i % 2) for i in range(n)], ("holy", 1, 1, 4), ("holy", 1, 1, 6), ("holy", 1, 1, 3), ("holy", 2, 1), ("holy", stay + 2, 1, 0, HIT), ("idle", 2, 0, 2), ("idle", 1, 0)]
 
 
 COMMON = {
@@ -64,19 +107,42 @@ COMMON = {
     "cast": hold("wind"), "guard": hold("wind", 13, -4), "power": hold("wind", 14), "command": hold("wind", 14), "hex": loose(3),
 }
 SWORD = {"attack": dash(60), "strong": dash(100, 14, 12, 14)}
+
+
+def care(power, command=None, **more):
+    """영웅의 공격이 아닌 동작. 이름은 이펙트의 분류다(characters/motion_pick.gd). 공격 자세를 쓰지 않는다."""
+    hail = command or power
+    return {**COMMON, "guard": block(), "power": power, "cast": power, "command": hail, "hex": hail,
+            "buff": [(f[0], f[1], f[2], f[3] if len(f) > 3 else 0) for f in power], **more}
+
+
+def blunt(near, far):
+    return {"blunt": near, "blunt_strong": far, "holy_blunt": near, "holy_blunt_strong": far}
+
+
+SHELL = {"explosive": cannon(7, 10), "explosive_strong": cannon(14, 13)}
+
+
+def charge(roar):
+    return blunt(ram(60), ram(100, 12, roar=roar))
+
+
+
 TABLE = {
-    # 칼을 높이 들어 돌격을 외치고 달려든다. 포격은 칼끝으로 겨눠 명령한다.
-    "napoleon": {**COMMON, **SWORD, "bullet": loose(6), "bullet_strong": loose(12, 12), "explosive": loose(6), "explosive_strong": loose(12, 12)},
-    # 뱀처럼 손을 치켜들었다가 저주를 내뿜는다. 걸어 나가지 않는다.
-    "cleopatra": {**COMMON, "attack": loose(6), "strong": loose(13, 12, 14), "guard": hold("hurt", 13)},
-    # 긴 칼을 머리 위로 들어 한 번에 내려친다.
-    "yi_sun_sin": {**COMMON, "attack": dash(56, 6, 9), "strong": dash(100, 15, 14, 24), "explosive_strong": loose(12, 12)},
-    # 깃발 창을 당겼다가 찌른다. 깃발을 세워 막고, 성스러운 빛은 창끝에서 나간다.
-    "joan_of_arc": {**COMMON, **SWORD, "guard": hold("hurt", 13), "holy_strike": loose(6), "holy_strike_strong": loose(12, 12), "holy_bolt": loose(6), "holy_fire": loose(6), "holy_fire_strong": loose(12, 12)},
-    # 가까이는 휜 칼, 멀리는 활.
-    "genghis_khan": {**COMMON, **SWORD, "projectile": shoot(8, 8), "projectile_strong": shoot(15, 12)},
-    # 두 칼을 벌렸다가 길게 찔러 벤다.
-    "musashi": {**COMMON, **SWORD},
+    # 칼로 베고, 어깨로 들이받고, 대포를 쏘고, 모자를 들어 군대를 부르고, 망원경으로 살핀다.
+    "napoleon": {**care(call("power"), call("command"), sacrifice=settle("kneel"), mark=settle("scout")), **SWORD, **charge("command"), **SHELL},
+    # 저주와 독은 손으로 내뿜고, 매혹은 손 키스로 보낸다. 걸어 나가지 않는다.
+    "cleopatra": {**care(call("power"), hex=loose(3), charm=aim_at("kiss", 6, 11)), "attack": loose(6), "strong": loose(13, 12, 14)},
+    # 긴 칼을 머리 위로 들어 내려치고, 함포를 쏘고, 깃발로 수군을 부른다.
+    "yi_sun_sin": {**care(settle("power"), call("command"), heal=settle("aid"), sacrifice=settle("kneel")), "attack": dash(56, 6, 9), "strong": dash(100, 15, 14, 24), **charge("command"), **SHELL},
+    # 깃발 창으로 찌르고 내려친다. 하늘에서 내리는 빛은 깃발을 들어 부르고, 날아가는 빛은 창끝에서 나간다.
+    "joan_of_arc": {**care(call("holy"), heal=settle("pray"), sacrifice=settle("pray")),
+                    **SWORD, **blunt(ram(60, hit="smash"), ram(100, 12, "smash", "holy")), "holy_strike": rise(4, 8), "holy_strike_strong": rise(9, 11),
+                    "holy_bolt": loose(6), "holy_fire": loose(6), "holy_fire_strong": loose(12, 12)},
+    # 가까이는 휜 칼, 멀리는 활. 방패로 막고 뿔나팔로 기병을 부른다.
+    "genghis_khan": {**care(call("power"), call("horn"), heal=call("horn"), hex=aim_at("point"), mark=aim_at("point")), **SWORD, **charge("power"), "projectile": shoot(8, 8), "projectile_strong": shoot(15, 12)},
+    # 두 칼을 벌렸다가 길게 찔러 벤다. 엇갈린 칼로 막고, 앉아서 마음을 비운다.
+    "musashi": {**care(settle("power"), hex=aim_at("duel"), mark=aim_at("duel")), **SWORD},
 }
 
 # ── 몬스터: 자세 셋(wind·slash·hurt)이 cut/poses 에 있으면 새 동작을 쓴다 ──
@@ -210,7 +276,7 @@ def hands(name, k, d):
         im = Image.open(CUT / f"{name}_{p}.webp").convert("RGBA")
         d.k = s = k * SIZE[name][p]
         idx = d.frame(im)
-        at[p] = (round(x * s) - _foot(idx), round(y * s) - len(idx) + 1)
+        at[p] = (round(x * s) - _stand(name, p, idx, s), round(y * s) - len(idx) + 1)
     d.k = old
     out = {}
     for a, fs in TABLE[name].items():
@@ -222,6 +288,12 @@ def hands(name, k, d):
             rows.append([h[0] + x, h[1] - (up[0] if up else 0)] if h else rows[-1])  # 대기 자세로 돌아가면 마지막 자리
         out[a] = rows
     return out
+
+
+def _stand(name, p, idx, scale):
+    """그 자세의 발밑 가로 자리(점)"""
+    at = FOOT.get(name, {}).get(p)
+    return _foot(idx) if at is None else round(at * scale)
 
 
 def _foot(idx):
@@ -254,7 +326,7 @@ def frames(name, idle, k, d):
     for p, im in ims.items():
         d.k = k * SIZE[name][p]
         idx = d.frame(im)
-        art[p] = (idx, _foot(idx))
+        art[p] = (idx, _stand(name, p, idx, d.k))
     d.k = old
     art["idle"] = idle
     px = {p: (d.image(idx), foot) for p, (idx, foot) in art.items()}  # 둘레에 한 점이 더 붙는다

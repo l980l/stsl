@@ -617,7 +617,9 @@ func _check_battle() -> void:
 	var slash: Resource = load("res://resources/card_catalog.gd").get_all_cards().filter(
 			func(c: Resource) -> bool: return c.owner_id == "napoleon" and load(
 					"res://characters/motion_pick.gd"
-			).for_card("napoleon", c) == "attack"
+			).for_card(
+					"napoleon", c, root.get_node("BattleManager").card_vfx_steps(c, 0)
+			) == "attack"
 	)[0]
 	var hero: Node2D = sc._hero_char_nodes["napoleon"]
 	for i in [0, 1]:
@@ -781,7 +783,14 @@ func _check_foe_shots(sc: Node) -> void:
 # 투사체와 주문은 손(활은 화살촉)에서, 내쏘는 자세로 바뀌는 순간에 나간다. 화면 흔들림은 봐준다.
 func _check_hands(sc: Node) -> void:
 	var home: Node2D = sc._hero_char_nodes["napoleon"]
-	for id: String in ["napoleon", "cleopatra", "joan_of_arc", "genghis_khan"]:
+	for id: String in [
+		"napoleon",
+		"cleopatra",
+		"yi_sun_sin",
+		"joan_of_arc",
+		"genghis_khan",
+		"musashi",
+	]:
 		var node: Node2D = home
 		node.pixel.setup(id)
 		sc._hero_char_nodes[id] = node
@@ -802,6 +811,7 @@ func _check_hands(sc: Node) -> void:
 						"charm",
 						"vulnerable",
 						"weak",
+						"mark",
 					]
 			):
 				continue
@@ -812,6 +822,7 @@ func _check_hands(sc: Node) -> void:
 			).vfx_steps = root.get_node("BattleManager").card_vfx_steps(card, 0)
 			sc.card_vfx.on_card_charge(card, 0, "")
 			var fx: Node = null
+			var held := false
 			var off := 0.0
 			var gap := -1.0
 			var release := -1.0
@@ -824,8 +835,14 @@ func _check_hands(sc: Node) -> void:
 					for c in sc.get_children():
 						if not c in before and "_caster" in c:
 							fx = c
-				if fx != null and node.pixel._before_hit() and node.pixel.hand().is_finite():
+				# 포탄처럼 쏘는 순간 생기는 이펙트도 있어 처음 보인 때는 늘 잰다
+				if (
+						fx != null
+						and (not held or node.pixel._before_hit())
+						and node.pixel.hand().is_finite()
+				):
 					off = maxf(off, fx._caster.distance_to(node.pixel.hand()))
+					held = true
 				if release < 0.0 and node.pixel._anim != "" and not node.pixel._before_hit():
 					release = t
 				if fx != null and left < 0.0:
@@ -833,7 +850,8 @@ func _check_hands(sc: Node) -> void:
 						if k in fx and fx.get(k) >= 0.0:
 							left = t
 			gap = absf(left - release)
-			_check(fx != null and off < 10.0, "%s %s — 손에서 나간다 (벗어남 %.0fpx)" % [id, key, off])
+			_check(held, "%s %s — 손 자리가 있다" % [id, key])
+			_check(held and off < 10.0, "%s %s — 손에서 나간다 (벗어남 %.0fpx)" % [id, key, off])
 			if left >= 0.0:
 				_check(gap < 0.07, "%s %s — 내쏘는 순간에 떠난다 (차이 %.2f초)" % [id, key, gap])
 			await create_timer(1.2).timeout
@@ -854,9 +872,13 @@ func _check_hands(sc: Node) -> void:
 	)
 	old.free()
 	var motion: GDScript = load("res://characters/motion_pick.gd")
+	var bm := root.get_node("BattleManager")
 	for card: Resource in load("res://resources/card_catalog.gd").get_all_cards():
 		if card.card_name == "card.joan_of_arc.last_shield.name":
-			_check(motion.for_card("joan_of_arc", card) != "hex", "아군만 돕는 카드는 저주 동작을 쓰지 않는다")
+			_check(
+					motion.for_card("joan_of_arc", card, bm.card_vfx_steps(card, 0)) != "hex",
+					"아군만 돕는 카드는 저주 동작을 쓰지 않는다"
+			)
 		elif card.card_name == "card.cleopatra.strike.name":
 			_check(
 					motion.flight_key(card) == "curse" and card.effects[0].damage_type == "slash",
@@ -888,6 +910,9 @@ func _check_motions() -> void:
 				"cast",
 				"guard",
 				"power",
+				"heal",
+				"sacrifice",
+				"mark",
 				"hex",
 				"command",
 				"buff",
@@ -911,11 +936,16 @@ func _check_motions() -> void:
 		if (
 				PixelSprite.SHEETS.has(card.owner_id)
 				and not PixelSprite.SHEETS[card.owner_id]["anims"].has(
-						pick.for_card(card.owner_id, card)
+						pick.for_card(
+								card.owner_id,
+								card,
+								root.get_node("BattleManager").card_vfx_steps(card, 0)
+						)
 				)
 		):
 			missing += " " + card.card_name
 	_check(missing == "", "카드마다 동작이 있다%s" % missing)
+	_check_card_looks(cards, pick)
 	var hit := PixelSprite.hit_time("musashi", "strong")
 	var slash: Dictionary = pick.sync("musashi", "strong", "slash", 0.0, 1.0)
 	_check(
@@ -941,6 +971,70 @@ func _check_motions() -> void:
 		px.play("idle")
 	_check_rush(holder, px)
 	holder.free()
+
+
+# 카드의 이펙트와 동작이 어울리는가: 방어막에 공격 동작이 나오거나, 포탄을 쏘며 칼을 휘두르지 않는다
+func _check_card_looks(cards: Array, pick: GDScript) -> void:
+	var calm := ["cast", "guard", "power", "command", "heal", "sacrifice", "hex", "mark", "charm"]
+	var fits := {
+		"block": ["guard"],
+		"heal": ["heal", "power"],
+		"purge": ["heal", "power"],
+		"power": ["power", "command"],
+		"speed": ["power", "command"],
+		"summon": ["command"],
+		"morale": ["command"],
+		"taunt": ["command"],
+		"sacrifice": ["sacrifice", "power"],
+		"slow": ["hex"],
+		"weak": ["hex"],
+		"vulnerable": ["hex"],
+		"poison": ["hex"],
+		"charm": ["charm"],
+		"enthrall": ["charm"],
+		"mark": ["mark"],
+	}
+	var bad := ""
+	var seen := 0
+	for card: Resource in cards:
+		var id: String = card.owner_id
+		if not PixelSprite.SHEETS.has(id):
+			continue
+		seen += 1
+		var steps: Array = root.get_node("BattleManager").card_vfx_steps(card, 0)
+		var anim: String = pick.for_card(id, card, steps)
+		var looks: Array = steps.map(func(s: Dictionary) -> String: return s["look"])
+		var ok := anim in calm
+		if "hit" in looks:
+			var dtype: String = steps[looks.find("hit")]["effect"].vfx_type()
+			var runs: bool = PixelSprite.SHEETS[id]["anims"][anim].has("go")
+			ok = not anim in calm or anim == "charm"
+			# 날아가는 공격은 제자리에서 쏘고, 베고 치는 공격은 달려간다
+			ok = ok and runs == (dtype in ["slash", "holy_slash", "blunt", "holy_blunt"])
+			if dtype in ["explosive", "blunt", "holy_blunt", "holy_strike", "projectile", "charm"]:
+				ok = ok and anim.trim_suffix("_strong") == dtype
+		elif not looks.is_empty():
+			# 날아가는 저주가 먼저, 없으면 처음 뜨는 이펙트를 따른다
+			var thrown: Array = looks.filter(
+					func(l: String) -> bool: return pick._THROWN_MOTIONS.has(l)
+			)
+			ok = anim in fits.get((thrown + looks)[0], [])
+		if not ok:
+			bad += " %s(%s→%s)" % [card.card_name, looks, anim]
+	_check(seen == 216 and bad == "", "카드 %d장의 동작이 이펙트와 어울린다%s" % [seen, bad])
+	var heroes := {}
+	for card: Resource in cards:
+		heroes[card.owner_id] = PixelSprite.SHEETS.has(card.owner_id)
+	for id: String in heroes.keys().filter(func(h: String) -> bool: return heroes[h]):
+		var anims: Dictionary = PixelSprite.SHEETS[id]["anims"]
+		var swings := {}
+		for a: String in anims:
+			if a.trim_suffix("_strong") in ["attack", "strong", "blunt", "explosive", "projectile"]:
+				for f: Array in anims[a]["frames"].slice(0, anims[a]["hits"][0] + 1):
+					swings[f.slice(0, 4)] = true
+		var same := ["guard", "sacrifice"].filter(func(a: String) -> bool:
+			return anims.has(a) and swings.has(anims[a]["frames"][0].slice(0, 4)))
+		_check(same.is_empty(), "%s — 방어·희생은 공격 자세를 쓰지 않는다 %s" % [id, same])
 
 
 # 달려드는 공격은 칼끝이 표적에 닿을 때까지 나가고, 끝나면 그림자까지 제자리로 돌아온다.

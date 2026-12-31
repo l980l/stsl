@@ -30,7 +30,8 @@ func on_card_charge(card: Resource, enemy_index: int, _target_hero_id: String) -
 		return
 	var steps: Array = BattleManager.vfx_steps
 	var wait := UnitMotion.act(
-			owner_node, owner_id, MotionPick.for_card(owner_id, card), MotionPick.flight_key(card),
+			owner_node, owner_id, MotionPick.for_card(owner_id, card, steps),
+			MotionPick.flight_key(card),
 			BattleManager.card_impact_delay(steps), MotionPick.is_strong(card),
 			_rush_target(card, enemy_index))
 	var origin := UnitMotion.attack_origin(owner_node, INF)  # 적은 늘 오른쪽에 선다
