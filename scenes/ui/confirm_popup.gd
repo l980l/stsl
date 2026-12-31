@@ -5,11 +5,13 @@ extends CanvasLayer
 
 const PW := 580.0
 const PH := 220.0
+const MSG_H := 96.0
 const BTN := Vector2(200.0, 46.0)
 const GAP := 24.0
 
 var _panel: Panel = null
 var _msg: Label = null
+var _buttons: Array[Button] = []
 var _closing := false
 var _on_escape := Callable()
 
@@ -23,6 +25,7 @@ static func open(
 	popup._build(message, left, right)
 	parent.add_child(popup)
 	LabelUtils.fit_text(popup._msg, 20, 14)  # 화면에 붙은 뒤에만 잰다
+	popup._grow_to_text()
 	popup._pop_in()
 	return popup
 
@@ -53,7 +56,7 @@ func _build(message: String, left: Array, right: Array) -> void:
 	msg.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	msg.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	msg.position = Vector2(40.0, 36.0)
-	msg.size = Vector2(PW - 80.0, 96.0)
+	msg.size = Vector2(PW - 80.0, MSG_H)
 	msg.add_theme_font_size_override("font_size", 20)
 	msg.add_theme_color_override("font_color", SacredPalette.BONE_100)
 	_panel.add_child(msg)
@@ -62,6 +65,18 @@ func _build(message: String, left: Array, right: Array) -> void:
 	var x := (PW - BTN.x * 2.0 - GAP) * 0.5
 	_add_button(left, "VowButton", x)
 	_add_button(right, "PrimaryButton", x + BTN.x + GAP)
+
+
+# 번역이 길어 넉 줄이 되면 단추를 덮는다. 넘친 만큼 창을 늘리고 단추를 내린다.
+func _grow_to_text() -> void:
+	var extra := maxf(0.0, _msg.get_combined_minimum_size().y - MSG_H)
+	if extra <= 0.0:
+		return
+	_panel.position.y -= extra * 0.5
+	_panel.size.y += extra
+	_panel.pivot_offset = _panel.size * 0.5
+	for btn: Button in _buttons:
+		btn.position.y += extra
 
 
 func _add_button(choice: Array, variation: String, x: float) -> void:
@@ -76,6 +91,7 @@ func _add_button(choice: Array, variation: String, x: float) -> void:
 	btn.size = BTN
 	btn.pressed.connect(_choose.bind(choice[1]))
 	_panel.add_child(btn)
+	_buttons.append(btn)
 	SacredTheme.animate_button(btn)
 
 

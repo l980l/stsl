@@ -305,6 +305,7 @@ func _save_file_checks() -> void:
 		return
 	var gm: GM = root.get_node("GameManager")
 	gm.reset()
+	gm.start_run("napoleon", 1)  # 지도와 영웅이 없는 저장은 깨진 것으로 본다
 	gm.act_mythologies.assign(["norse", "greek", "egyptian"])
 	gm.encounters.pick_fresh([["a"], ["b"]], [1.0, 1.0], "normal:norse")
 	var counts: Dictionary = gm.encounters.counts.duplicate(true)
@@ -321,6 +322,9 @@ func _save_file_checks() -> void:
 					and gm.encounters.last == last,
 			"actual save file restores mythology and encounter history"
 	)
+	gm.reset()
+	root.get_node("TeamManager").clear()  # 남은 영웅 수가 아래의 조우 추첨을 바꾼다
+	root.get_node("DeckManager").clear()
 
 
 func _path(nodes: Array, right: bool) -> Array:

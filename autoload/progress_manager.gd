@@ -4,6 +4,7 @@ extends Node
 
 signal hero_unlocked(hero_id: String)
 
+const SafeFile := preload("res://autoload/safe_file.gd")
 const PROGRESS_PATH := "user://progress.json"
 const _DEFAULT_HEROES := ["napoleon", "cleopatra", "yi_sun_sin"]
 
@@ -254,30 +255,21 @@ func from_dict(data: Dictionary) -> void:
 
 
 func save_progress() -> void:
-	var file := FileAccess.open(PROGRESS_PATH, FileAccess.WRITE)
-	if file:
-		file.store_string(JSON.stringify(to_dict()))
-		file.close()
+	SafeFile.write_text(PROGRESS_PATH, JSON.stringify(to_dict()))
 
 
 func load_progress() -> void:
-	if not FileAccess.file_exists(PROGRESS_PATH):
-		reset_progress()
-		return
-	var file := FileAccess.open(PROGRESS_PATH, FileAccess.READ)
-	if not file:
-		reset_progress()
-		return
-	var text := file.get_as_text()
-	file.close()
-	var data: Variant = JSON.parse_string(text)
-	if typeof(data) != TYPE_DICTIONARY:
+	SafeFile.recover(PROGRESS_PATH)
+	var data: Variant = SafeFile.read_dict(PROGRESS_PATH)
+	if data == null:
+		# 깨진 기록은 다음 저장이 덮어쓰기 전에 따로 보관한다.
+		if FileAccess.file_exists(PROGRESS_PATH):
+			SafeFile.set_aside(PROGRESS_PATH)
 		reset_progress()
 		return
 	from_dict(data)
 
 
 func clear_progress_file() -> void:
-	if FileAccess.file_exists(PROGRESS_PATH):
-		DirAccess.remove_absolute(ProjectSettings.globalize_path(PROGRESS_PATH))
+	SafeFile.remove(PROGRESS_PATH)
 	reset_progress()
