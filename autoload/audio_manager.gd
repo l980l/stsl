@@ -10,6 +10,19 @@ const _POOL_SIZE := 16
 const _BUS_MAP: Dictionary = {"master": "Master", "sfx": "SFX", "music": "Music", "ui": "UI"}
 const _BGM_FADE_IN := 1.0  # 페이드인 시간(초)
 const _BGM_FADE_OUT := 1.2  # 페이드아웃 시간(초)
+const _BGM_PHASES := ["", "_p2", "_p3"]
+# 중국·한국 신화를 도교·불교로 바꾸기 전에 만든 곡이라 파일은 옛 이름이다.
+# 짝은 docs/game_design/enemies_daoist.md 와 enemies_buddhist.md 의 "검증" 표를 따른다.
+const _BGM_FILE_NAMES := {
+	"daoist": "chinese",
+	"eastern_king": "chiyou",
+	"xuanwu": "erlang_shen",
+	"jade_emperor": "pangu",
+	"buddhist": "korean",
+	"mahavairocana": "dangun",
+	"guanyin": "samsin_grandma",
+	"acalanatha": "gusamseung_halmang",
+}
 
 var _pool: Array[AudioStreamPlayer] = []
 var _ui_player: AudioStreamPlayer
@@ -177,28 +190,9 @@ func play_bgm_dynamic(category: String, identifier: String, phase: int = 0) -> v
 	# category="battle", identifier="greek" → bgm_battle_greek (variant 랜덤)
 	# category="boss", identifier="hydra", phase=0 → bgm_boss_hydra
 	# category="boss", identifier="hydra", phase=1 → bgm_boss_hydra_p2
-	var base_key: String
-	if category == "boss":
-		var suffix := ""
-		if phase == 1:
-			suffix = "_p2"
-		elif phase >= 2:
-			suffix = "_p3"
-		base_key = "bgm_boss_" + identifier + suffix
-	elif identifier.is_empty():
-		base_key = "bgm_" + category
-	else:
-		base_key = "bgm_" + category + "_" + identifier
-
-	# variant 탐색 (base_key_1, _2, ... 1~9 중 존재하는 것 모두 — gap 허용)
+	var base_key := bgm_base_key(category, identifier, phase)
 	var resolved_key := base_key
-	var available_variants: Array[int] = []
-	for i in range(1, 10):
-		var candidate := _BGM_BASE + base_key + "_" + str(i)
-		for ext: String in [".ogg", ".wav", ".mp3"]:
-			if ResourceLoader.exists(candidate + ext):
-				available_variants.append(i)
-				break
+	var available_variants := _bgm_variants(base_key)
 
 	if base_key == _bgm_base_key and _bgm_players[_bgm_cur].playing:
 		return
@@ -211,6 +205,38 @@ func play_bgm_dynamic(category: String, identifier: String, phase: int = 0) -> v
 	_bgm_identifier = identifier
 	_bgm_phase = phase
 	play_bgm(resolved_key)
+
+
+func bgm_base_key(category: String, identifier: String, phase: int = 0) -> String:
+	if identifier.is_empty():
+		return "bgm_" + category
+	var base := "bgm_%s_%s" % [category, _BGM_FILE_NAMES.get(identifier, identifier)]
+	if category != "boss":
+		return base
+	# 1·2막 보스는 3국면 곡이 없다. 끊기지 않게 가장 가까운 앞 국면의 곡을 이어 쓴다.
+	var last: int = clampi(phase, 0, _BGM_PHASES.size() - 1)
+	for i in range(last, -1, -1):
+		if has_bgm(base + _BGM_PHASES[i]):
+			return base + _BGM_PHASES[i]
+	return base + _BGM_PHASES[last]
+
+
+func has_bgm(base_key: String) -> bool:
+	return _bgm_file_exists(base_key) or not _bgm_variants(base_key).is_empty()
+
+
+# base_key_1, _2, ... 1~9 중 존재하는 것 모두 — gap 허용
+func _bgm_variants(base_key: String) -> Array[int]:
+	var found: Array[int] = []
+	for i in range(1, 10):
+		if _bgm_file_exists("%s_%d" % [base_key, i]):
+			found.append(i)
+	return found
+
+
+func _bgm_file_exists(key: String) -> bool:
+	return [".ogg", ".wav", ".mp3"].any(func(ext: String) -> bool:
+		return ResourceLoader.exists(_BGM_BASE + key + ext))
 
 
 func stop_bgm(fade: float = _BGM_FADE_OUT) -> void:

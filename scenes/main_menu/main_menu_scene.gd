@@ -308,8 +308,28 @@ func _go_chapter_select() -> void:
 
 
 func _on_continue() -> void:
-	SaveManager.load_save()
-	SceneTransition.go("res://scenes/map/map_scene.tscn")
+	if SaveManager.load_save():
+		SceneTransition.go("res://scenes/map/map_scene.tscn")
+	else:
+		_explain_failed_load()
+
+
+# 빈 지도로 들어가는 대신 까닭을 알리고, 파일을 어디에 남겼는지 보여 준다.
+func _explain_failed_load() -> void:
+	var damaged: bool = SaveManager.last_result == SaveManager.LoadResult.DAMAGED
+	var message := tr("ui.main_menu.save_unsupported.message")
+	if damaged:
+		message = tr("ui.main_menu.save_damaged.message")
+		if SaveManager.kept_name != "":
+			message += "\n" + tr("ui.main_menu.save_damaged.kept") % SaveManager.kept_name
+	var back := _reload if damaged else Callable()  # 사라진 이어하기 줄을 지운다
+	ConfirmPopup.open(self, message,
+		[tr("ui.game_over.btn_main_menu"), back],
+		[tr("ui.main_menu.new_game"), _on_new_game], back)
+
+
+func _reload() -> void:
+	SceneTransition.go("res://scenes/main_menu/main_menu_scene.tscn")
 
 
 func _on_codex() -> void:

@@ -2,12 +2,21 @@
 class_name SaveManagerClass
 extends Node
 
+# UNSUPPORTED 는 더 새로운 게임이 쓴 저장처럼 파일은 멀쩡하지만 이 버전이 못 여는 것이다.
+enum LoadResult { OK, MISSING, DAMAGED, UNSUPPORTED }
+
 const SAVE_PATH := "user://save.json"
 const CombatScale = preload("res://resources/balance/combat_scale.gd")
+const SafeFile := preload("res://autoload/safe_file.gd")
+const SaveShape := preload("res://autoload/save_shape.gd")
 
 # Keep the container version stable: this is a units migration inside the
 # established v2 format.  A legacy v2 file has no combat_unit_version.
 const COMBAT_UNIT_VERSION := 2
+
+# 마지막 load_save 가 실패한 까닭과, 깨진 파일을 보관한 이름. 메뉴가 안내할 때 읽는다.
+var last_result: LoadResult = LoadResult.OK
+var kept_name := ""
 
 
 func save() -> void:
@@ -28,32 +37,22 @@ func save() -> void:
 		"deck_manager": _dm.to_dict(),
 		"relics": _serialize_relics(_gm),
 	}
-	var file := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
-	if file:
-		file.store_string(JSON.stringify(data))
-		file.close()
+	# 이어하기를 누르지 않고 새 게임을 시작해도, 못 여는 저장을 덮어써 없애지 않는다.
+	if FileAccess.file_exists(SAVE_PATH) and _inspect(SAVE_PATH) != LoadResult.OK:
+		SafeFile.set_aside(SAVE_PATH)
+	SafeFile.write_text(SAVE_PATH, JSON.stringify(data))
 
 
 func load_save() -> bool:
-	if not FileAccess.file_exists(SAVE_PATH):
+	kept_name = ""
+	last_result = LoadResult.MISSING if not has_save() else _inspect(SAVE_PATH)
+	if last_result == LoadResult.DAMAGED:
+		kept_name = SafeFile.set_aside(SAVE_PATH)
+		if SafeFile.recover(SAVE_PATH) and _inspect(SAVE_PATH) == LoadResult.OK:
+			last_result = LoadResult.OK
+	if last_result != LoadResult.OK:
 		return false
-	var file := FileAccess.open(SAVE_PATH, FileAccess.READ)
-	if not file:
-		return false
-	var text := file.get_as_text()
-	file.close()
-	var data: Variant = JSON.parse_string(text)
-	if data == null or not data.has("version"):
-		return false
-	if int(data["version"]) != 2:
-		push_warning("[SaveManager] 세이브 버전 %s 미지원 — 원본을 보존합니다." % data["version"])
-		return false
-	# A file written by a newer combat-unit migration must not be interpreted
-	# with older rules or removed. This branch deliberately fails closed.
-	if int(data.get("combat_unit_version", 1)) > COMBAT_UNIT_VERSION:
-		push_warning("[SaveManager] 전투 단위 버전 %s 미지원 — 원본을 보존합니다." % data["combat_unit_version"])
-		return false
-	data = prepare_for_load(data)
+	var data := prepare_for_load(SafeFile.read_dict(SAVE_PATH))
 	var _gm: Node = get_node_or_null("/root/GameManager")
 	var _tm: Node = get_node_or_null("/root/TeamManager")
 	var _dm: Node = get_node_or_null("/root/DeckManager")
@@ -64,6 +63,21 @@ func load_save() -> bool:
 	_dm.from_dict(data["deck_manager"])
 	_deserialize_relics(_gm, data.get("relics", []))
 	return true
+
+
+func _inspect(path: String) -> LoadResult:
+	var data: Variant = SafeFile.read_dict(path)
+	if data == null or not (data.get("version") is float or data.get("version") is int):
+		return LoadResult.DAMAGED
+	if int(data["version"]) != 2:
+		push_warning("[SaveManager] 세이브 버전 %s 미지원 — 원본을 보존합니다." % data["version"])
+		return LoadResult.UNSUPPORTED
+	# A file written by a newer combat-unit migration must not be interpreted
+	# with older rules or removed. This branch deliberately fails closed.
+	if int(data.get("combat_unit_version", 1)) > COMBAT_UNIT_VERSION:
+		push_warning("[SaveManager] 전투 단위 버전 %s 미지원 — 원본을 보존합니다." % data["combat_unit_version"])
+		return LoadResult.UNSUPPORTED
+	return LoadResult.OK if SaveShape.is_playable(data) else LoadResult.DAMAGED
 
 
 # Load-time only conversion for historical v2 saves.  The source file is left
@@ -88,16 +102,14 @@ static func prepare_for_load(data: Dictionary) -> Dictionary:
 
 
 func has_save() -> bool:
-	return FileAccess.file_exists(SAVE_PATH)
+	return FileAccess.file_exists(SAVE_PATH) or SafeFile.recover(SAVE_PATH)
 
 
 func clear_save() -> void:
 	var _gm: Node = get_node_or_null("/root/GameManager")
 	if _gm != null and _gm.practice_run:
 		return
-	if FileAccess.file_exists(SAVE_PATH):
-		DirAccess.remove_absolute(
-			ProjectSettings.globalize_path(SAVE_PATH))
+	SafeFile.remove(SAVE_PATH)
 
 
 func _serialize_relics(_gm: Object) -> Array:

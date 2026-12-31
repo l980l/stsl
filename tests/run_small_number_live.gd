@@ -170,6 +170,8 @@ func _test_save_roundtrip(card: Resource) -> void:
 	var hero: Resource = load("res://resources/heroes/hero_registry.gd").make_hero(card.owner_id)
 	tm.add_hero(hero)
 	tm.take_damage(hero.hero_id, 25)
+	gm._shuffle_mythologies()
+	gm._generate_map()  # 지도가 없는 저장은 깨진 것으로 본다
 	var upgraded: Resource = card.duplicate(true)
 	gm.upgrade_card(upgraded)
 	dm.add_card_to_deck(upgraded)
