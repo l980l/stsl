@@ -1,13 +1,26 @@
 extends SceneTree
 # 보스의 힘 모으기를 카운터 카드로 끊는다
 var d: RefCounted
-func _initialize() -> void: _run.call_deferred()
+
+
+func _initialize() -> void:
+	_run.call_deferred()
+
+
 func _run() -> void:
 	d = load("res://tools/video/director.gd").new(self)
-	if not d.start(1): return
+	if not d.start(1):
+		return
 	var t := "카운터"
 	d.start_hp = {0: "phase:1"}
-	await d.cut({"napoleon": ["스트라이크", "카운터", "디펜드", "스트라이크"]}, ["egyptian.sekhmet"], "egyptian", 1, 1, 14)
+	await d.cut(
+			{"napoleon": ["스트라이크", "카운터", "디펜드", "스트라이크"]},
+			["egyptian.sekhmet"],
+			"egyptian",
+			1,
+			1,
+			14
+	)
 	d.hero_hp("napoleon", 100)
 	d.bm._enemy_phase[0] = 1
 	await d.play("스트라이크", 0, 3.6)

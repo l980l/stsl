@@ -8,12 +8,17 @@ const MapNodeRes = preload("res://resources/map_node_resource.gd")
 var passed: int = 0
 var failed: int = 0
 
+const MIN_NODES := 30  # FLOORS=15 확장 후 실측 최소값 ~45 — 여유 두고 30 하한
+const MAX_NODES := 100
+
+
 func run_all() -> Dictionary:
 	test_node_count()
 	test_boss_node()
 	test_connections_valid()
 	test_floor0_nodes()
 	return {"passed": passed, "failed": failed}
+
 
 func _assert(cond: bool, msg: String) -> void:
 	if cond:
@@ -23,14 +28,13 @@ func _assert(cond: bool, msg: String) -> void:
 		failed += 1
 		push_error("  FAIL: " + msg)
 
-const MIN_NODES := 30  # FLOORS=15 확장 후 실측 최소값 ~45 — 여유 두고 30 하한
-const MAX_NODES := 100
 
 func test_node_count() -> void:
 	print("[TestMapGenerator] test_node_count")
 	var map := MapGen.generate()
 	_assert(map.size() >= MIN_NODES and map.size() <= MAX_NODES,
 		"노드 수 %d ∈ [%d, %d] (FLOORS=15)" % [map.size(), MIN_NODES, MAX_NODES])
+
 
 func test_boss_node() -> void:
 	print("[TestMapGenerator] test_boss_node")
@@ -39,10 +43,11 @@ func test_boss_node() -> void:
 	if map.size() < MIN_NODES:
 		return
 	# 보스는 마지막 노드 (map_generator.gd Phase 3에서 마지막에 추가)
-	var boss = map[-1]
+	var boss: Variant = map[-1]
 	_assert(boss.room_type == MapNodeRes.RoomType.BOSS, "마지막 노드 = BOSS 타입")
 	_assert(boss.floor_num == MapGen.FLOORS - 1, "보스 층 == %d" % (MapGen.FLOORS - 1))
 	_assert(boss.connections.is_empty(), "보스는 연결 없음")
+
 
 func test_connections_valid() -> void:
 	print("[TestMapGenerator] test_connections_valid")
@@ -56,6 +61,7 @@ func test_connections_valid() -> void:
 				"연결 ID %d 범위 유효" % conn_id)
 			_assert(map[conn_id].floor_num == node.floor_num + 1,
 				"연결 노드는 다음 층")
+
 
 func test_floor0_nodes() -> void:
 	print("[TestMapGenerator] test_floor0_nodes")

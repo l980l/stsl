@@ -1,9 +1,15 @@
 extends SceneTree
 var d: RefCounted
-func _initialize() -> void: _run.call_deferred()
+
+
+func _initialize() -> void:
+	_run.call_deferred()
+
+
 func _run() -> void:
 	d = load("res://tools/video/director.gd").new(self)
-	if not d.start(8): return
+	if not d.start(8):
+		return
 	var t := "특별한 적"
 	var yi := {"yi_sun_sin": ["디펜드", "스트라이크", "디펜드", "스트라이크", "디펜드", "스트라이크", "디펜드", "스트라이크"]}
 	var na := {"napoleon": ["스트라이크", "디펜드", "스트라이크", "디펜드", "스트라이크", "일기당천", "디펜드", "스트라이크"]}
@@ -30,7 +36,12 @@ func _run() -> void:
 	await d.my_turn()
 	await d.wait(2.0)
 	await d.read(0.6)
-	await d.cut({"napoleon": ["참호 구축", "정찰", "디펜드", "전투 나팔", "스트라이크", "디펜드"]}, ["greek.cerberus.2"], "greek", 2)
+	await d.cut(
+			{"napoleon": ["참호 구축", "정찰", "디펜드", "전투 나팔", "스트라이크", "디펜드"]},
+			["greek.cerberus.2"],
+			"greek",
+			2
+	)
 	await d.cap("머리 셋 달린 *케르베로스*. 스킬 카드를 쓰면 머리가 둘까지 잠들어요.", t)
 	await d.tip(0, 2.4)
 	await d.play("디펜드", null)

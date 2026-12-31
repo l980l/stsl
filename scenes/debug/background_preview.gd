@@ -21,16 +21,19 @@ const WEATHERS := ["random", "clear", "cloudy", "overcast", "rain", "snow"]
 var _scene_bg: Node2D = null
 var _critters: Node2D = null
 var _weather: Node2D = null
-var _fg_nodes: Array = []        # spawn 된 fg Sprite2D (재생성 시 제거)
-var _char_nodes: Array = []      # placeholder 노드들 (토글 시 제거)
+var _fg_nodes: Array = []  # spawn 된 fg Sprite2D (재생성 시 제거)
+var _char_nodes: Array = []  # placeholder 노드들 (토글 시 제거)
 var _info_lbl: Label = null
 
 var _myth_opt: OptionButton
 var _act_opt: OptionButton
 var _time_opt: OptionButton
 var _weather_opt: OptionButton
-var _hero_checks: Array = []     # CheckBox × 3
-var _enemy_checks: Array = []    # CheckBox × 6
+var _hero_checks: Array = []  # CheckBox × 3
+var _enemy_checks: Array = []  # CheckBox × 6
+
+var _bg_debug_overlay: Node2D = null
+
 
 func _ready() -> void:
 	y_sort_enabled = true
@@ -42,6 +45,7 @@ func _ready() -> void:
 	add_child(bg)
 	_build_ui()
 	_regenerate()
+
 
 func _build_ui() -> void:
 	var cl := CanvasLayer.new()
@@ -119,6 +123,7 @@ func _build_ui() -> void:
 	_info_lbl.add_theme_color_override("font_color", Color(0.9, 0.95, 0.7))
 	panel.add_child(_info_lbl)
 
+
 func _make_option_row(parent: Control, label: String, values: Array) -> OptionButton:
 	var hb := HBoxContainer.new()
 	parent.add_child(hb)
@@ -134,7 +139,6 @@ func _make_option_row(parent: Control, label: String, values: Array) -> OptionBu
 	hb.add_child(opt)
 	return opt
 
-var _bg_debug_overlay: Node2D = null
 
 func _input(ev: InputEvent) -> void:
 	if ev is InputEventKey and ev.pressed and not ev.echo:
@@ -142,6 +146,7 @@ func _input(ev: InputEvent) -> void:
 			_regenerate()
 		elif ev.keycode == KEY_D:
 			toggle_bg_debug()
+
 
 func toggle_bg_debug() -> void:
 	if _bg_debug_overlay and is_instance_valid(_bg_debug_overlay):
@@ -158,6 +163,7 @@ func toggle_bg_debug() -> void:
 		if is_instance_valid(cn) and cn is Sprite2D:
 			_draw_dbg_box(cn, "CHAR", Color(0.4, 0.85, 1.0))
 
+
 func _draw_dbg_box(node: Node2D, label: String, color: Color) -> void:
 	var r: Rect2
 	if node is Sprite2D:
@@ -166,16 +172,31 @@ func _draw_dbg_box(node: Node2D, label: String, color: Color) -> void:
 	else:
 		r = Rect2(node.global_position - Vector2(60, 96), Vector2(120, 192))
 	var line := Line2D.new()
-	line.points = PackedVector2Array([r.position, Vector2(r.end.x, r.position.y), r.end, Vector2(r.position.x, r.end.y), r.position])
+	line.points = PackedVector2Array(
+			[
+				r.position,
+				Vector2(r.end.x, r.position.y),
+				r.end,
+				Vector2(r.position.x, r.end.y),
+				r.position,
+			]
+	)
 	line.default_color = color
 	line.width = 2.0
 	_bg_debug_overlay.add_child(line)
 	var lbl := Label.new()
-	lbl.text = "%s\nx=%d  pos.y=%d  z=%d  foot=%d" % [label, int(node.global_position.x), int(node.global_position.y), node.z_index, int(r.end.y)]
+	lbl.text = "%s\nx=%d  pos.y=%d  z=%d  foot=%d" % [
+		label,
+		int(node.global_position.x),
+		int(node.global_position.y),
+		node.z_index,
+		int(r.end.y),
+	]
 	lbl.position = Vector2(r.position.x, r.position.y - 50)
 	lbl.add_theme_color_override("font_color", color)
 	lbl.add_theme_font_size_override("font_size", 14)
 	_bg_debug_overlay.add_child(lbl)
+
 
 func _regenerate() -> void:
 	# 기존 정리
@@ -235,8 +256,10 @@ func _regenerate() -> void:
 		_count_active(_enemy_checks),
 	]
 
+
 func _on_chars_toggled(_pressed: bool) -> void:
 	_rebuild_char_placeholders()
+
 
 # 체크된 캐릭터 슬롯 — 240×280 panel 영역 + UI 영역
 func _build_occupied_rects() -> Array:
@@ -251,6 +274,7 @@ func _build_occupied_rects() -> Array:
 			rects.append(Rect2(ENEMY_SLOTS[i].x, ENEMY_SLOTS[i].y, SLOT_W, SLOT_H))
 	return rects
 
+
 func _rebuild_char_placeholders() -> void:
 	for n in _char_nodes:
 		if is_instance_valid(n):
@@ -262,6 +286,7 @@ func _rebuild_char_placeholders() -> void:
 	for i in 6:
 		if i < _enemy_checks.size() and _enemy_checks[i].button_pressed:
 			_spawn_char_placeholder(ENEMY_SLOTS[i], Color(1.0, 0.4, 0.4, 0.85), "E%d" % (i + 1))
+
 
 func _spawn_char_placeholder(slot_pos: Vector2, color: Color, label: String) -> void:
 	# battle_scene 과 동일 변환:
@@ -313,6 +338,7 @@ func _spawn_char_placeholder(slot_pos: Vector2, color: Color, label: String) -> 
 	lbl.z_index = 50
 	add_child(lbl)
 	_char_nodes.append(lbl)
+
 
 func _count_active(arr: Array) -> int:
 	var n := 0

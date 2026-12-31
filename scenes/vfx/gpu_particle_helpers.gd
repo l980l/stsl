@@ -21,6 +21,10 @@ static var _mote_halo_tex: Texture2D
 static var _soul_tex: Texture2D
 static var _puff_tex: Texture2D
 
+# 엔진은 같은 설정을 쓰는 입자가 모두 사라지면 그 셰이더도 버린다. 설정마다 하나씩 쥐고 있어 다시 컴파일하지 않게 한다.
+static var _kept: Dictionary = {}
+
+
 # Test runners can release process-wide generated textures before the rendering
 # server shuts down. Only call after active particle scenes have been freed.
 static func release_cached_textures() -> void:
@@ -37,6 +41,7 @@ static func release_cached_textures() -> void:
 	_soul_tex = null
 	_puff_tex = null
 	_kept.clear()
+
 
 # 100% 솔리드 원 + 가장자리 1px 안티앨리어싱.
 # CPU draw_circle(pos, r, col) 과 거의 동일 — 가장자리 페이드 없음.
@@ -57,18 +62,21 @@ static func circle_tex() -> Texture2D:
 		_circle_tex = ImageTexture.create_from_image(img)
 	return _circle_tex
 
+
 # 도트판 불꽃·연기 뭉치 — circle_tex 와 같은 크기(반경 31)의 울퉁불퉁한 덩어리에 그늘 두 단계.
 # 큰 입자가 매끈한 원으로 겹치면 도트로 줄여도 손으로 찍은 것처럼 보이지 않는다.
 static func puff_tex() -> Texture2D:
 	if _puff_tex == null:
-		var lobes := [Vector3(-3, 2, 20), Vector3(-14, -9, 13), Vector3(5, -16, 13), Vector3(17, -3, 12),
+		var lobes := [Vector3(-3, 2, 20), Vector3(
+				-14, -9, 13
+		), Vector3(5, -16, 13), Vector3(17, -3, 12),
 			Vector3(11, 14, 13), Vector3(-8, 17, 12), Vector3(-19, 6, 10)]  # 덩어리마다 가운데 x, y 와 반경
 		var img := Image.create(64, 64, false, Image.FORMAT_RGBA8)
 		for y in 64:
 			for x in 64:
 				var p := Vector2(x - 31.5, y - 31.5)
 				var depth := -99.0  # 가장자리에서 안쪽으로 얼마나 들어왔는지
-				var lit := -99.0    # 왼쪽 위에서 빛을 받는 쪽
+				var lit := -99.0  # 왼쪽 위에서 빛을 받는 쪽
 				for l: Vector3 in lobes:
 					depth = maxf(depth, l.z - p.distance_to(Vector2(l.x, l.y)))
 					lit = maxf(lit, l.z * 0.72 - p.distance_to(Vector2(l.x - 3.0, l.y - 4.0)))
@@ -77,6 +85,7 @@ static func puff_tex() -> Texture2D:
 					img.set_pixel(x, y, Color(v, v, v, 1.0))
 		_puff_tex = ImageTexture.create_from_image(img)
 	return _puff_tex
+
 
 # mote 헤일로 — 코어 원 + 큰 헤일로 원 합성 (원본 _draw_glow_pass mote 와 동일).
 # 원본: draw_circle(pos, pr, col) + draw_circle(pos, pr*1.8, col*0.5).
@@ -101,12 +110,13 @@ static func mote_halo_tex() -> Texture2D:
 		_mote_halo_tex = ImageTexture.create_from_image(img)
 	return _mote_halo_tex
 
+
 # 영혼 3원 합성 — 외곽 r*4 COL_SOUL alpha 0.2 + 중간 r*2 COL_SOUL_HOT alpha 0.32 + 코어 r*0.8 WHITE alpha 1.0.
 # death_dissolve soul 매칭. size_base=7 (원본 r 매핑). 텍스처 외곽 반경 28 → scale × r/7 → 화면 r*4.
 static func soul_tex() -> Texture2D:
 	if _soul_tex == null:
-		var col_outer := Color(0.549, 0.561, 0.596)   # COL_SOUL
-		var col_mid := Color(0.784, 0.792, 0.820)     # COL_SOUL_HOT
+		var col_outer := Color(0.549, 0.561, 0.596)  # COL_SOUL
+		var col_mid := Color(0.784, 0.792, 0.820)  # COL_SOUL_HOT
 		var img := Image.create(64, 64, false, Image.FORMAT_RGBA8)
 		img.fill(Color.TRANSPARENT)
 		for y in 64:
@@ -117,13 +127,19 @@ static func soul_tex() -> Texture2D:
 				if d <= 5.6:
 					img.set_pixel(x, y, Color(1, 1, 1, 1.0))  # 코어 WHITE alpha 1.0
 				elif d <= 14.0:
-					img.set_pixel(x, y, Color(col_mid.r, col_mid.g, col_mid.b, 0.32))  # 중간 COL_SOUL_HOT
+					# 중간 COL_SOUL_HOT
+					img.set_pixel(x, y, Color(col_mid.r, col_mid.g, col_mid.b, 0.32))
 				elif d <= 28.0:
-					img.set_pixel(x, y, Color(col_outer.r, col_outer.g, col_outer.b, 0.2))  # 외곽 COL_SOUL
+					# 외곽 COL_SOUL
+					img.set_pixel(x, y, Color(col_outer.r, col_outer.g, col_outer.b, 0.2))
 				elif d <= 29.0:
-					img.set_pixel(x, y, Color(col_outer.r, col_outer.g, col_outer.b, 0.2 * (29.0 - d)))  # AA
+					# AA
+					img.set_pixel(
+							x, y, Color(col_outer.r, col_outer.g, col_outer.b, 0.2 * (29.0 - d))
+					)
 		_soul_tex = ImageTexture.create_from_image(img)
 	return _soul_tex
+
 
 # 직사각형 48×64 (1:1.33 비율, chunk/debris 회전 시각화용 — 정사각형이면 회전 안 보임)
 static func square_tex() -> Texture2D:
@@ -132,6 +148,7 @@ static func square_tex() -> Texture2D:
 		img.fill(Color.WHITE)
 		_square_tex = ImageTexture.create_from_image(img)
 	return _square_tex
+
 
 # glow_circle_tex 폐기 — 원본 CPU 어디서도 그라데이션 텍스처 안 씀.
 # 원본의 글로우 효과는 "큰 alpha 낮은 원 + 작은 alpha 높은 원" 두 번 draw_circle.
@@ -175,6 +192,7 @@ static func sparkle_tex() -> Texture2D:
 		_sparkle_tex = ImageTexture.create_from_image(img)
 	return _sparkle_tex
 
+
 # 비행 hearts halo — 2단 alpha (안쪽 0.5 + 바깥 0.3) 가산 글로우.
 # 원본 draw_circle(r*0.7, alpha 0.5) + draw_circle(r*1.4, alpha 0.3) 매핑.
 # 64×64, 안쪽 반경 16 (r*0.7 영역), 바깥 반경 32 (r*1.4). size_base ≈ 22.86 (32/1.4).
@@ -196,6 +214,7 @@ static func halo_tex() -> Texture2D:
 		_halo_tex = ImageTexture.create_from_image(img)
 	return _halo_tex
 
+
 # 꽃잎 — 가로:세로 0.55:1 타원 (infatuation petal). 흰색 (modulate 로 색).
 # 64×64, 가로 반경 16.5, 세로 반경 30. size_base=30.
 static func petal_tex() -> Texture2D:
@@ -213,13 +232,14 @@ static func petal_tex() -> Texture2D:
 		_petal_tex = ImageTexture.create_from_image(img)
 	return _petal_tex
 
+
 # 독액 방울 — 본체 큰 원 + 작은 빛반사 원 (poison_splash drip).
 # 텍스처 자체에 연한 녹색 미리. 64×64, 본체 반경 23 (size_base 23).
 # 원본: draw_circle(r*0.85, COL_DRIP) + draw_circle(offset, r*0.3, COL_DRIP_HL).
 static func drip_tex() -> Texture2D:
 	if _drip_tex == null:
 		var col_body := Color(0.549, 0.824, 0.196)  # 원본 COL_DRIP
-		var col_hl := Color(0.863, 1.0, 0.627)       # 원본 COL_DRIP_HL
+		var col_hl := Color(0.863, 1.0, 0.627)  # 원본 COL_DRIP_HL
 		var img := Image.create(64, 64, false, Image.FORMAT_RGBA8)
 		img.fill(Color.TRANSPARENT)
 		var cx := 31.5
@@ -244,9 +264,14 @@ static func drip_tex() -> Texture2D:
 					img.set_pixel(x, y, Color(col_hl.r, col_hl.g, col_hl.b, 0.7))
 				elif d <= 7.5:
 					var existing: Color = img.get_pixel(x, y)
-					img.set_pixel(x, y, Color(col_hl.r, col_hl.g, col_hl.b, maxf(existing.a, 0.7 * (7.5 - d))))
+					img.set_pixel(
+							x,
+							y,
+							Color(col_hl.r, col_hl.g, col_hl.b, maxf(existing.a, 0.7 * (7.5 - d)))
+					)
 		_drip_tex = ImageTexture.create_from_image(img)
 	return _drip_tex
+
 
 # 거품 — 원본 poison_splash bubble 정확 매핑:
 #  - 채움 (큰 원): COL_DRIP alpha 0.25 (약한 녹)
@@ -256,7 +281,7 @@ static func drip_tex() -> Texture2D:
 static func bubble_tex() -> Texture2D:
 	if _bubble_tex == null:
 		var col_fill := Color(0.549, 0.824, 0.196)  # COL_DRIP
-		var col_ring := Color(0.863, 1.0, 0.627)     # COL_DRIP_HL (연녹)
+		var col_ring := Color(0.863, 1.0, 0.627)  # COL_DRIP_HL (연녹)
 		var img := Image.create(64, 64, false, Image.FORMAT_RGBA8)
 		img.fill(Color.TRANSPARENT)
 		var cx := 31.5
@@ -286,6 +311,7 @@ static func bubble_tex() -> Texture2D:
 		_bubble_tex = ImageTexture.create_from_image(img)
 	return _bubble_tex
 
+
 # 하트 — charm_kiss heart_unit() 의 32점 베지어 폴리곤 fill.
 # 64×64, 중심 (31.5, 31.5). 텍스처 자체에 원본 색 미리 (modulate WHITE 사용).
 # 내부 COL_MID 솔리드 + 외곽 2px COL_HOT 흰분홍 outline (원본 _draw 의 polyline 1.2px 매칭).
@@ -294,8 +320,8 @@ static func heart_tex() -> Texture2D:
 	if _heart_tex == null:
 		var pts := _heart_unit_pts()
 		# charm_kiss 색 hardcode (helper 는 charm_kiss 안 import — modulate WHITE 사용 위해)
-		var col_inner := Color(1.0, 0.604, 0.831)   # COL_MID
-		var col_outline := Color(1.0, 0.949, 0.976) # COL_HOT
+		var col_inner := Color(1.0, 0.604, 0.831)  # COL_MID
+		var col_outline := Color(1.0, 0.949, 0.976)  # COL_HOT
 		var img := Image.create(64, 64, false, Image.FORMAT_RGBA8)
 		img.fill(Color.TRANSPARENT)
 		# 1차: 내부 모두 COL_MID
@@ -333,6 +359,7 @@ static func heart_tex() -> Texture2D:
 		_heart_tex = ImageTexture.create_from_image(img)
 	return _heart_tex
 
+
 # charm_kiss.heart_unit() 와 동일 — 32점 베지어 (4 큐빅 × 8샘플)
 static func _heart_unit_pts() -> PackedVector2Array:
 	var ctrl := [
@@ -353,6 +380,7 @@ static func _heart_unit_pts() -> PackedVector2Array:
 			p.append(u * u * u * a + 3.0 * u * u * t * b + 3.0 * u * t * t * c + t * t * t * d)
 	return p
 
+
 # 폴리곤 안쪽 검사 (ray casting). pts 는 단위 중심 (0,0) 기준.
 static func _point_in_polygon(p: Vector2, pts: PackedVector2Array) -> bool:
 	var inside := false
@@ -362,11 +390,12 @@ static func _point_in_polygon(p: Vector2, pts: PackedVector2Array) -> bool:
 		var pi: Vector2 = pts[i]
 		var pj: Vector2 = pts[j]
 		if ((pi.y > p.y) != (pj.y > p.y)):
-			var x_intersect = (pj.x - pi.x) * (p.y - pi.y) / (pj.y - pi.y) + pi.x
+			var x_intersect: Variant = (pj.x - pi.x) * (p.y - pi.y) / (pj.y - pi.y) + pi.x
 			if p.x < x_intersect:
 				inside = not inside
 		j = i
 	return inside
+
 
 # 깃털 — 외곽 타원 (가로 14, 세로 30, COL_FEATHER) + 내부 음영 (가로 5, 세로 16, y=-10, COL_HOT).
 # 원본 holy_buff feather 의 두 폴리곤 정확 매핑. 텍스처 자체에 색 미리 그림 — modulate Color.WHITE.
@@ -375,8 +404,8 @@ static func feather_tex() -> Texture2D:
 	if _feather_tex == null:
 		var img := Image.create(64, 64, false, Image.FORMAT_RGBA8)
 		img.fill(Color.TRANSPARENT)
-		var col_outer := Color(1.0, 0.96, 0.86)   # COL_FEATHER (원본 0.9, 0.63 보다 더 흰색)
-		var col_inner := Color(1.0, 0.99, 0.95)   # COL_HOT (거의 흰색)
+		var col_outer := Color(1.0, 0.96, 0.86)  # COL_FEATHER (원본 0.9, 0.63 보다 더 흰색)
+		var col_inner := Color(1.0, 0.99, 0.95)  # COL_HOT (거의 흰색)
 		# 외곽 타원 — alpha 0.9 base
 		for y in 64:
 			for x in 64:
@@ -402,6 +431,7 @@ static func feather_tex() -> Texture2D:
 		_feather_tex = ImageTexture.create_from_image(img)
 	return _feather_tex
 
+
 # 단색 alpha 페이드 ramp. start_alpha (life 0) / mid_alpha (life 0.5) / end_alpha (life 1).
 # RGB 는 항상 WHITE — mat.color 와 곱셈으로 색 중복 회피 (color² 어두워짐 방지).
 # color 인자는 시그니처 호환용으로 유지하되 무시.
@@ -419,10 +449,12 @@ static func make_fade_ramp(_color: Color = Color.WHITE, mid_alpha: float = 0.7,
 	t.width = 64
 	return t
 
+
 # 다색 ramp — life 0 → mid → 1 에 따라 색·알파 모두 변화 (원본 CPU 의 시간별 색 매핑용).
 # 예: ember `rgba(255, 200, 90)` → `rgba(255, 80, 10, 0)`.
 static func make_color_ramp(start_color: Color, mid_color: Color, end_color: Color,
-		start_alpha: float = 1.0, mid_alpha: float = 0.85, end_alpha: float = 0.0) -> GradientTexture1D:
+		start_alpha: float = 1.0, mid_alpha: float = 0.85,
+		end_alpha: float = 0.0) -> GradientTexture1D:
 	var g := Gradient.new()
 	g.offsets = PackedFloat32Array([0.0, 0.5, 1.0])
 	g.colors = PackedColorArray([
@@ -435,14 +467,13 @@ static func make_color_ramp(start_color: Color, mid_color: Color, end_color: Col
 	t.width = 64
 	return t
 
-# 엔진은 같은 설정을 쓰는 입자가 모두 사라지면 그 셰이더도 버린다. 설정마다 하나씩 쥐고 있어 다시 컴파일하지 않게 한다.
-static var _kept: Dictionary = {}
 
 static func _keep_shader(mat: ParticleProcessMaterial) -> void:
 	# 셰이더를 가르는 설정은 뿌리는 모양과 곡선·색띠를 쓰는지뿐이다 (나머지는 모두 같거나 숫자만 다르다)
 	var key := "%d/%s/%s" % [mat.emission_shape, mat.scale_curve != null, mat.color_ramp != null]
 	if not _kept.has(key):
 		_kept[key] = mat
+
 
 # 전투를 불러오는 동안 부른다. 입자 셰이더와 그림을 미리 만들어, 이펙트가 처음 나올 때 멈추지 않게 한다.
 static func warm_up() -> void:
@@ -452,8 +483,21 @@ static func warm_up() -> void:
 			if curve:
 				opts["scale_curve"] = Curve.new()
 			make_emitter(opts).free()
-	for tex: Callable in [circle_tex, square_tex, sparkle_tex, heart_tex, bubble_tex, drip_tex, petal_tex, halo_tex, mote_halo_tex, soul_tex, puff_tex]:
+	for tex: Callable in [
+		circle_tex,
+		square_tex,
+		sparkle_tex,
+		heart_tex,
+		bubble_tex,
+		drip_tex,
+		petal_tex,
+		halo_tex,
+		mote_halo_tex,
+		soul_tex,
+		puff_tex,
+	]:
 		tex.call()
+
 
 # 통일 factory. opts dictionary 로 모든 속성 지정.
 # 필수: count, lifetime, color
@@ -472,7 +516,11 @@ static func make_emitter(opts: Dictionary) -> GPUParticles2D:
 	ps.explosiveness = float(opts.get("explosiveness", 1.0))
 	ps.emitting = true
 	# 도트 하나(2px)보다 충분히 큰 둥근 입자만 뭉치 그림으로 바꾼다. 작은 것은 줄이면 어차피 점이다.
-	var puff: bool = PixelSprite.enabled and not opts.has("texture") and float(opts.get("size_max", 2.0)) >= 7.0
+	var puff: bool = (
+			PixelSprite.enabled
+			and not opts.has("texture")
+			and float(opts.get("size_max", 2.0)) >= 7.0
+	)
 	ps.texture = puff_tex() if puff else opts.get("texture", circle_tex())
 	ps.local_coords = false  # 부모(_target 따라가지 않음 — 발화 시점 좌표 고정)
 
@@ -556,6 +604,7 @@ static func make_emitter(opts: Dictionary) -> GPUParticles2D:
 		ps.material = cm
 	return ps
 
+
 # ── 자주 쓰는 wrapper (시각적 일관성 보장) ──
 
 # 흰금 mote (holy_buff, holy_strike, holy_arrow 등)
@@ -569,6 +618,7 @@ static func make_mote_emitter(color: Color, count: int, lifetime: float,
 		"additive": additive, "damping": 8.0,
 	})
 
+
 # 주황 ember (warrior_buff, sig_ragnarok, boss_death)
 static func make_ember_emitter(color: Color, count: int, lifetime: float,
 		speed_min: float, speed_max: float, gravity: float = 60.0,
@@ -578,6 +628,7 @@ static func make_ember_emitter(color: Color, count: int, lifetime: float,
 		"speed_min": speed_min, "speed_max": speed_max, "gravity": gravity,
 		"size_min": size_min, "size_max": size_max, "damping": 6.0,
 	})
+
 
 # 회색 dust (warrior_buff, blunt)
 static func make_dust_emitter(color: Color, count: int, lifetime: float,
@@ -589,6 +640,7 @@ static func make_dust_emitter(color: Color, count: int, lifetime: float,
 		"size_min": size_min, "size_max": size_max,
 		"additive": false, "damping": 4.0, "mid_alpha": 0.4,
 	})
+
 
 # 갈색 chunk (회전 파편 — warrior_buff, boss_death)
 # texture_filter NEAREST — 작은 사각형 (3~10px) 도 회전 명확히 보이게 (LINEAR 면 흐릿).

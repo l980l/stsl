@@ -8,6 +8,44 @@ extends Node2D
 # 파티클 갯수 — GameSettings.particle_count_scale 적용 (하/중/상 = 0.25/0.5/1.0배)
 var _particle_scale_override: float = -1.0  # vfx_preview 3-way 비교용 (음수=GameSettings)
 
+const COL_HOT := Color(1.0, 0.965, 0.8)  # #fff6cc — 흰노랑 코어
+const COL_MID := Color(1.0, 0.604, 0.227)  # #ff9a3a — 주황
+const COL_DEEP := Color(0.847, 0.227, 0.094)  # #d83a18 — 진홍
+const COL_WARN := Color(1.0, 0.227, 0.227)  # #ff3a3a — 조준 경고
+const COL_SMOKE := Color(0.196, 0.125, 0.086)  # rgba(50,32,22) — 폭연
+const COL_DUST := Color(0.706, 0.510, 0.314)  # rgba(180,130,80) — 흙먼지
+const COL_CHUNK := Color(0.392, 0.275, 0.157)  # rgba(100,70,40) — 파편
+
+# 크기/타이밍 — 이 상수만 만지면 된다.
+const BOMB_FLIGHT := 0.55  # 폭탄 포물선 비행 시간(s)
+const IMPACT_DELAY := BOMB_FLIGHT  # battle_manager 동기화용 (차지 없음, 던지자마자 비행)
+const ARC_HEIGHT := 180.0  # 포물선 최고점 높이(px)
+const SMOKE_TIME := 0.8  # 폭발 후 잔류 연기 지속(s)
+const BLAST_SCALE := 0.4  # 폭발 파티클·충격파·분화구 크기 배율
+const HAND_LIFT := 30.0  # 시전자 위치에서 손 높이로 올리는 값(px). 총구처럼 정확한 자리에서 쏠 때는 부르는 쪽이 도로 더한다
+const PSPEED := 60.0  # HTML(dt*0.06) → Godot(delta*60) 환산 계수
+
+## 폭발 순간 — 화면 플래시·흔들림·SFX·피격 피드백 요청 (battle_scene이 수신)
+signal screen_effect
+
+var _caster := Vector2.ZERO
+var _target := Vector2.ZERO
+# 바닥 분화구/충격파 anchor — set_ground_anchor() 로 타겟 발 위치 지정.
+var _ground_pos := Vector2.ZERO
+var _has_ground: bool = false
+
+var _smoke_layer: Node2D  # 일반 블렌드 — 연기·먼지·파편·분화구·폭탄·레티클
+var _fire_layer: Node2D  # 가산 블렌드 — 불꽃·불씨·충격파
+var _particles: Array = []  # [{pos, vel, life, max_life, r, kind, grav, rot, spin}]
+var _bomb_t := -1.0  # <0 = 비활성, 0~1 = 폭탄 비행
+var _bomb_rot := 0.0  # 폭탄 회전 각도
+var _reticle_age := -1.0  # <0 = 비활성, 경과 초 (조준 경고)
+var _crater_age := -1.0  # <0 = 비활성, 경과 초 (분화구)
+var _shock_life := -1.0  # <0 = 비활성, 0~1 = 큰 충격파
+var _shock2_life := -1.0  # <0 = 비활성, 0~1 = 작은 충격파
+var _smoke_timer := 0.0  # 잔류 연기 남은 시간
+
+
 func _pcount(n: int) -> int:
 	if _particle_scale_override > 0.0:
 		return maxi(1, int(round(n * _particle_scale_override)))
@@ -21,50 +59,17 @@ func _scale() -> float:
 		return _particle_scale_override
 	var gs := get_node_or_null("/root/GameSettings")
 	return 1.0 if gs == null else gs.particle_count_scale()
-const COL_HOT   := Color(1.0, 0.965, 0.8)     # #fff6cc — 흰노랑 코어
-const COL_MID   := Color(1.0, 0.604, 0.227)   # #ff9a3a — 주황
-const COL_DEEP  := Color(0.847, 0.227, 0.094) # #d83a18 — 진홍
-const COL_WARN  := Color(1.0, 0.227, 0.227)   # #ff3a3a — 조준 경고
-const COL_SMOKE := Color(0.196, 0.125, 0.086) # rgba(50,32,22) — 폭연
-const COL_DUST  := Color(0.706, 0.510, 0.314) # rgba(180,130,80) — 흙먼지
-const COL_CHUNK := Color(0.392, 0.275, 0.157) # rgba(100,70,40) — 파편
 
-# 크기/타이밍 — 이 상수만 만지면 된다.
-const BOMB_FLIGHT   := 0.55  # 폭탄 포물선 비행 시간(s)
-const IMPACT_DELAY  := BOMB_FLIGHT  # battle_manager 동기화용 (차지 없음, 던지자마자 비행)
-const ARC_HEIGHT    := 180.0 # 포물선 최고점 높이(px)
-const SMOKE_TIME    := 0.8   # 폭발 후 잔류 연기 지속(s)
-const BLAST_SCALE   := 0.4   # 폭발 파티클·충격파·분화구 크기 배율
-const HAND_LIFT   := 30.0  # 시전자 위치에서 손 높이로 올리는 값(px). 총구처럼 정확한 자리에서 쏠 때는 부르는 쪽이 도로 더한다
-const PSPEED        := 60.0  # HTML(dt*0.06) → Godot(delta*60) 환산 계수
-
-## 폭발 순간 — 화면 플래시·흔들림·SFX·피격 피드백 요청 (battle_scene이 수신)
-signal screen_effect
-
-var _caster := Vector2.ZERO
-var _target := Vector2.ZERO
-# 바닥 분화구/충격파 anchor — set_ground_anchor() 로 타겟 발 위치 지정.
-var _ground_pos := Vector2.ZERO
-var _has_ground: bool = false
 
 func set_ground_anchor(pos: Vector2) -> void:
 	_ground_pos = pos
 	_has_ground = true
 
-var _smoke_layer: Node2D  # 일반 블렌드 — 연기·먼지·파편·분화구·폭탄·레티클
-var _fire_layer: Node2D   # 가산 블렌드 — 불꽃·불씨·충격파
-var _particles: Array = []  # [{pos, vel, life, max_life, r, kind, grav, rot, spin}]
-var _bomb_t := -1.0       # <0 = 비활성, 0~1 = 폭탄 비행
-var _bomb_rot := 0.0      # 폭탄 회전 각도
-var _reticle_age := -1.0  # <0 = 비활성, 경과 초 (조준 경고)
-var _crater_age := -1.0   # <0 = 비활성, 경과 초 (분화구)
-var _shock_life := -1.0   # <0 = 비활성, 0~1 = 큰 충격파
-var _shock2_life := -1.0  # <0 = 비활성, 0~1 = 작은 충격파
-var _smoke_timer := 0.0   # 잔류 연기 남은 시간
 
 # ── 포물선 투사체 위치 (autoload 비의존 static — 단위 테스트 가능) ──
 static func proj_pos(a: Vector2, b: Vector2, t: float, arc_h: float) -> Vector2:
 	return a.lerp(b, t) + Vector2(0.0, -sin(t * PI) * arc_h)
+
 
 func _ready() -> void:
 	set_process(false)
@@ -77,11 +82,13 @@ func _ready() -> void:
 	_fire_layer.setup(self, true)
 	add_child(_fire_layer)
 
+
 # caster_pos / target_pos 는 global 좌표 (노드가 (0,0)에 있다는 전제)
 func play(caster_pos: Vector2, target_pos: Vector2) -> void:
 	_caster = caster_pos + Vector2(0.0, -HAND_LIFT)
 	_target = target_pos
 	_run()
+
 
 func _run() -> void:
 	# 1) 폭탄 투척 — 포물선 비행 (0.55s)
@@ -99,10 +106,12 @@ func _run() -> void:
 	if is_inside_tree():
 		queue_free()
 
+
 func _mk(pos: Vector2, vel: Vector2, max_life: float, r: float, kind: String,
 		grav: float, rot: float = 0.0, spin: float = 0.0) -> Dictionary:
 	return {"pos": pos, "vel": vel, "life": 0.0, "max_life": max_life, "r": r,
 		"kind": kind, "grav": grav, "rot": rot, "spin": spin}
+
 
 # 대폭발 — 흰 코어 + 화염구 + 불꽃 + 불씨 + 흙먼지 + 버섯구름 연기 + 파편
 func _spawn_fireball(pos: Vector2) -> void:
@@ -130,7 +139,9 @@ func _spawn_fireball(pos: Vector2) -> void:
 	for _i in range(_pcount(35)):
 		var a := randf() * TAU
 		var sp := 2.0 + randf() * 5.0
-		_particles.append(_mk(pos + Vector2(randf_range(-15.0, 15.0), 20.0 + randf_range(-4.0, 4.0)) * bs,
+		_particles.append(_mk(pos + Vector2(
+				randf_range(-15.0, 15.0), 20.0 + randf_range(-4.0, 4.0)
+		) * bs,
 			Vector2(cos(a) * sp, sin(a) * sp * 0.3 - 0.5 - randf() * 1.2) * bs,
 			1.6 + randf() * 1.2, (24.0 + randf() * 22.0) * bs, "dust", -0.005))
 	for _i in range(_pcount(25)):
@@ -146,10 +157,12 @@ func _spawn_fireball(pos: Vector2) -> void:
 			1.1 + randf() * 0.9, (3.0 + randf() * 5.0) * bs, "chunk", 0.35,
 			randf() * TAU, randf_range(-0.4, 0.4)))
 
+
 func _spawn_ambient_smoke() -> void:
 	_particles.append(_mk(_target + Vector2(randf_range(-30.0, 30.0), -20.0) * BLAST_SCALE,
 		Vector2(randf_range(-0.4, 0.4), -0.6 - randf() * 0.7) * BLAST_SCALE,
 		2.0 + randf() * 1.2, (20.0 + randf() * 18.0) * BLAST_SCALE, "smoke", -0.01))
+
 
 func _process(delta: float) -> void:
 	# 폭탄 비행 (회전)
@@ -191,6 +204,7 @@ func _process(delta: float) -> void:
 	_smoke_layer.queue_redraw()
 	_fire_layer.queue_redraw()
 
+
 func _detonate() -> void:
 	_reticle_age = -1.0
 	_spawn_fireball(_target)
@@ -199,6 +213,7 @@ func _detonate() -> void:
 	_shock2_life = 0.0
 	_smoke_timer = SMOKE_TIME
 	screen_effect.emit()
+
 
 # fireball/flame 의 수명별 색 (alpha 포함)
 func _fire_color(kind: String, k: float) -> Color:
@@ -215,6 +230,7 @@ func _fire_color(kind: String, k: float) -> Color:
 	elif k < 0.6:
 		return Color(1.0, 0.549, 0.196, 0.7)
 	return Color(0.706, 0.157, 0.059, 0.45)
+
 
 # ── 그리기 패스 — _DrawLayer 가 블렌드 모드별로 호출 ──
 func _draw_smoke_pass(canvas: CanvasItem) -> void:
@@ -262,6 +278,7 @@ func _draw_smoke_pass(canvas: CanvasItem) -> void:
 			canvas.draw_line(rc + d * 56.0, rc + d * 84.0, Color(COL_WARN, 0.85 * blink), 2.0)
 		canvas.draw_circle(rc, 4.0, Color(COL_WARN, blink))
 
+
 func _draw_fire_pass(canvas: CanvasItem) -> void:
 	# 폭탄 도화선 불꽃 (비행 중)
 	if _bomb_t >= 0.0 and _bomb_t < 1.0:
@@ -294,11 +311,23 @@ func _draw_fire_pass(canvas: CanvasItem) -> void:
 	if _shock_life >= 0.0 and _shock_life <= 1.0:
 		var rad: float = (30.0 + _shock_life * 520.0) * BLAST_SCALE
 		var a: float = (1.0 - _shock_life) * 0.9
-		canvas.draw_arc(_target, rad, 0.0, TAU, 56, Color(COL_MID, a), 1.0 + 4.0 * (1.0 - _shock_life), true)
+		canvas.draw_arc(
+				_target, rad, 0.0, TAU, 56, Color(COL_MID, a), 1.0 + 4.0 * (1.0 - _shock_life), true
+		)
 	if _shock2_life >= 0.0 and _shock2_life <= 1.0:
 		var rad2: float = (30.0 + _shock2_life * 300.0) * BLAST_SCALE
 		var a2: float = (1.0 - _shock2_life) * 0.8
-		canvas.draw_arc(_target, rad2, 0.0, TAU, 48, Color(COL_HOT, a2), 1.0 + 3.0 * (1.0 - _shock2_life), true)
+		canvas.draw_arc(
+				_target,
+				rad2,
+				0.0,
+				TAU,
+				48,
+				Color(COL_HOT, a2),
+				1.0 + 3.0 * (1.0 - _shock2_life),
+				true
+		)
+
 
 # ── 블렌드 모드가 다른 두 그리기 레이어 ──
 # 어두운 폭연·먼지는 가산이면 안 보이므로 일반 블렌드, 불꽃·불씨는 글로우용 가산 블렌드.

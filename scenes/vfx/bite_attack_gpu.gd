@@ -8,6 +8,7 @@ const _Helpers = preload("res://scenes/vfx/gpu_particle_helpers.gd")
 
 var _drip_emitter: GPUParticles2D
 
+
 # 초기 blood burst — 70 작은 + 16 큰 + 10 bone
 func _spawn_blood_burst() -> void:
 	var pos: Vector2 = _target + JAWS_OFFSET
@@ -51,6 +52,7 @@ func _spawn_blood_burst() -> void:
 	})
 	bone.position = pos
 	add_child(bone)
+
 
 # drip burst — 부모 _process 가 0.12s 마다 호출. GPU continuous emitter 1개로 통합 — 1회만 만들고
 # emitting on/off 로 제어. CPU 부모는 _particles 안 채움.

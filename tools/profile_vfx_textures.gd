@@ -21,14 +21,17 @@ const TEXTURES: PackedStringArray = [
 
 var _report_path := ""
 
+
 func _init() -> void:
 	_parse_args()
 	call_deferred("_run")
+
 
 func _parse_args() -> void:
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--report="):
 			_report_path = arg.trim_prefix("--report=")
+
 
 func _run() -> void:
 	# Keep this guard before report creation and every other script write.
@@ -50,7 +53,11 @@ func _run() -> void:
 		print("[profile_vfx_textures] --report must be absolute or user://")
 		quit(1)
 		return
-	_report_path = ProjectSettings.globalize_path(_report_path) if _report_path.begins_with("user://") else _report_path
+	_report_path = (
+			ProjectSettings.globalize_path(_report_path)
+			if _report_path.begins_with("user://")
+			else _report_path
+	)
 	_mute_audio()
 	root.show()
 	root.grab_focus()
@@ -75,8 +82,12 @@ func _run() -> void:
 	print("[profile_vfx_textures] n=%d %s -> %s" % [SAMPLES, _summary(samples), _report_path])
 	await _cleanup_and_quit(0)
 
+
 func _isolated_user_directory() -> bool:
-	return ProjectSettings.globalize_path("user://").get_base_dir().get_file().begins_with("STSL-campaign-bot-")
+	return ProjectSettings.globalize_path("user://").get_base_dir().get_file().begins_with(
+			"STSL-campaign-bot-"
+	)
+
 
 func _mute_audio() -> void:
 	var audio := root.get_node_or_null("AudioManager")
@@ -85,6 +96,7 @@ func _mute_audio() -> void:
 	var master := AudioServer.get_bus_index("Master")
 	if master >= 0:
 		AudioServer.set_bus_mute(master, true)
+
 
 func _cold_samples(texture_name: String) -> Array[float]:
 	var values: Array[float] = []
@@ -96,6 +108,7 @@ func _cold_samples(texture_name: String) -> Array[float]:
 		await process_frame
 	HELPERS.release_cached_textures()
 	return values
+
 
 func _warm_samples(texture_name: String) -> Array[float]:
 	var values: Array[float] = []
@@ -110,21 +123,35 @@ func _warm_samples(texture_name: String) -> Array[float]:
 	HELPERS.release_cached_textures()
 	return values
 
+
 func _generate(texture_name: String) -> Texture2D:
 	match texture_name:
-		"circle": return HELPERS.circle_tex()
-		"square": return HELPERS.square_tex()
-		"sparkle": return HELPERS.sparkle_tex()
-		"feather": return HELPERS.feather_tex()
-		"heart": return HELPERS.heart_tex()
-		"bubble": return HELPERS.bubble_tex()
-		"drip": return HELPERS.drip_tex()
-		"petal": return HELPERS.petal_tex()
-		"halo": return HELPERS.halo_tex()
-		"mote_halo": return HELPERS.mote_halo_tex()
-		"soul": return HELPERS.soul_tex()
-		_: push_error("[profile_vfx_textures] unknown texture: " + texture_name)
+		"circle":
+			return HELPERS.circle_tex()
+		"square":
+			return HELPERS.square_tex()
+		"sparkle":
+			return HELPERS.sparkle_tex()
+		"feather":
+			return HELPERS.feather_tex()
+		"heart":
+			return HELPERS.heart_tex()
+		"bubble":
+			return HELPERS.bubble_tex()
+		"drip":
+			return HELPERS.drip_tex()
+		"petal":
+			return HELPERS.petal_tex()
+		"halo":
+			return HELPERS.halo_tex()
+		"mote_halo":
+			return HELPERS.mote_halo_tex()
+		"soul":
+			return HELPERS.soul_tex()
+		_:
+			push_error("[profile_vfx_textures] unknown texture: " + texture_name)
 	return null
+
 
 func _stats(values: Array[float]) -> Dictionary:
 	var sorted := values.duplicate()
@@ -136,8 +163,14 @@ func _stats(values: Array[float]) -> Dictionary:
 		"max_ms": sorted.back() if not sorted.is_empty() else 0.0,
 	}
 
+
 func _percentile(values: Array, quantile: float) -> float:
-	return values[clampi(int(ceil(values.size() * quantile)) - 1, 0, values.size() - 1)] if not values.is_empty() else 0.0
+	return (
+			values[clampi(int(ceil(values.size() * quantile)) - 1, 0, values.size() - 1)]
+			if not values.is_empty()
+			else 0.0
+	)
+
 
 func _summary(samples: Dictionary) -> String:
 	var result: Array[String] = []
@@ -145,6 +178,7 @@ func _summary(samples: Dictionary) -> String:
 		var cold: Dictionary = samples[texture_name].cold
 		result.append("%s cold p50=%.3fms" % [texture_name, cold.p50_ms])
 	return "; ".join(result)
+
 
 func _environment() -> Dictionary:
 	return {
@@ -159,6 +193,7 @@ func _environment() -> Dictionary:
 		"viewport_size": [root.get_visible_rect().size.x, root.get_visible_rect().size.y],
 	}
 
+
 func _write_report(report: Dictionary) -> bool:
 	DirAccess.make_dir_recursive_absolute(_report_path.get_base_dir())
 	var file := FileAccess.open(_report_path, FileAccess.WRITE)
@@ -168,6 +203,7 @@ func _write_report(report: Dictionary) -> bool:
 	file.store_string(JSON.stringify(report, "\t"))
 	file.close()
 	return true
+
 
 func _cleanup_and_quit(exit_code: int) -> void:
 	HELPERS.release_cached_textures()

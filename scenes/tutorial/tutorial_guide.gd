@@ -3,8 +3,8 @@
 # 무엇을 언제 보여 줄지는 tutorial_coach.gd 가 정한다. 여기서는 받은 자리를 매 프레임 따라가기만 한다.
 extends CanvasLayer
 
-signal clicked           # 읽는 단계에서 화면을 눌렀다 (Space·Enter 도 같다)
-signal missed            # 따라 하는 단계에서 엉뚱한 곳을 눌렀다
+signal clicked  # 읽는 단계에서 화면을 눌렀다 (Space·Enter 도 같다)
+signal missed  # 따라 하는 단계에서 엉뚱한 곳을 눌렀다
 signal exit_requested
 
 const BattleDots := preload("res://scenes/battle/battle_dots.gd")
@@ -30,8 +30,8 @@ enum Wait { CLICK, HOVER, ACT, FREE }
 
 var wait := Wait.CLICK
 var quiet := false: set = _set_quiet  # 카드를 끌거나 효과가 도는 동안 덮개와 손을 치운다
-var focus := Callable()    # () -> Array[Rect2]  볼 곳
-var avoid := Callable()    # () -> Array[Rect2]  말 상자가 가리면 안 되는 곳
+var focus := Callable()  # () -> Array[Rect2]  볼 곳
+var avoid := Callable()  # () -> Array[Rect2]  말 상자가 가리면 안 되는 곳
 var drag_path := Callable()  # () -> Array[Vector2]  [카드, 놓을 곳]. 없으면 []
 
 var panel: Panel
@@ -58,6 +58,7 @@ var _clock := 0.0
 var _shown_for := 0.0
 var _nudge := 0.0
 
+
 func _ready() -> void:
 	layer = 8  # 전투 화면(5) 위, 설정 단추(9)·설정 창(10)·도감(50) 아래
 	_dim = ColorRect.new()
@@ -83,6 +84,7 @@ func _ready() -> void:
 	add_child(_hand)
 
 	_build_exit_button()
+
 
 func _build_panel() -> void:
 	panel = Panel.new()
@@ -117,6 +119,7 @@ func _build_panel() -> void:
 	_count = _note_label(HORIZONTAL_ALIGNMENT_LEFT, SacredPalette.FG_3)
 	_note = _note_label(HORIZONTAL_ALIGNMENT_RIGHT, SacredPalette.BRASS_300)
 
+
 func _note_label(align: int, color: Color) -> Label:
 	var lbl := Label.new()
 	lbl.horizontal_alignment = align
@@ -126,6 +129,7 @@ func _note_label(align: int, color: Color) -> Label:
 	lbl.size = Vector2(PANEL_W - PAD.x * 2.0, 22)
 	panel.add_child(lbl)
 	return lbl
+
 
 # 도감 단추 바로 왼쪽 (2026-10-04 사용자 결정: 40×40, 간격 10, 위 10).
 func _build_exit_button() -> void:
@@ -146,6 +150,7 @@ func _build_exit_button() -> void:
 	exit_button.pressed.connect(func() -> void: exit_requested.emit())
 	add_child(exit_button)
 
+
 # ── 보여 주기 ──
 
 ## text 의 *별표* 사이는 황동색으로 강조한다. count 는 "3 / 11" 같은 진행 표시.
@@ -163,13 +168,20 @@ func show_step(text: String, count: String, note: String, how: Wait) -> void:
 	_panel_tween = create_tween()
 	_panel_tween.tween_property(panel, "modulate:a", 1.0, 0.18)
 
+
 ## 단계는 그대로 두고 글만 바꾼다 (남은 횟수, 언어 변경, 마우스를 올린 뒤의 안내)
 func set_text(text: String, count: String, note: String) -> void:
 	var font := body.get_theme_font("normal_font")
-	var parts := LabelUtils.keep_words(text, font, body.get_theme_font_size("normal_font_size"), _width() - PAD.x * 2.0).split("*")
+	var parts := LabelUtils.keep_words(
+			text, font, body.get_theme_font_size("normal_font_size"), _width() - PAD.x * 2.0
+	).split("*")
 	var out := ""
 	for i in parts.size():
-		out += parts[i] if i % 2 == 0 else "[color=#%s]%s[/color]" % [SacredPalette.BRASS_300.to_html(false), parts[i]]
+		out += (
+				parts[i]
+				if i % 2 == 0
+				else "[color=#%s]%s[/color]" % [SacredPalette.BRASS_300.to_html(false), parts[i]]
+		)
 	body.text = out
 	_count.text = count
 	set_note(note)
@@ -178,8 +190,10 @@ func set_text(text: String, count: String, note: String) -> void:
 	if is_showing() and panel.size != before:  # 글이 길어지거나 짧아지면 자리를 다시 잡는다
 		_place_in = 2  # 언어가 바뀌면 전투 화면의 이름표도 새로 놓이므로 그 뒤에
 
+
 func set_note(note: String) -> void:
 	_note.text = note
+
 
 func hide_step() -> void:
 	_dim_goal = 0.0
@@ -192,28 +206,35 @@ func hide_step() -> void:
 	_panel_tween.tween_property(panel, "modulate:a", 0.0, 0.12)
 	_panel_tween.tween_callback(panel.hide)
 
+
 func set_exit(enabled: bool, tip: String) -> void:
 	exit_button.disabled = not enabled
 	exit_button.tooltip_text = tip
+
 
 ## 엉뚱한 곳을 눌렀을 때 볼 곳을 한 번 크게 짚는다.
 func nudge() -> void:
 	_nudge = 1.0
 
+
 func is_showing() -> bool:
 	return panel.visible and _shown_for > 0.0
+
 
 func _set_quiet(on: bool) -> void:
 	quiet = on
 	if on:
 		_hand.visible = false
 
+
 func _kill_panel_tween() -> void:
 	if _panel_tween != null and _panel_tween.is_valid():
 		_panel_tween.kill()
 
+
 func _width() -> float:
 	return DOCK_W if wait == Wait.FREE else PANEL_W
+
 
 func _fit() -> void:
 	var inner := _width() - PAD.x * 2.0
@@ -227,6 +248,7 @@ func _fit() -> void:
 		lbl.position = Vector2(PAD.x, foot)
 		lbl.size.x = inner
 	panel.size = Vector2(_width(), foot + 22.0 + body.position.y - 4.0)
+
 
 # ── 자리 잡기 ──
 
@@ -245,6 +267,7 @@ func _focus_now() -> Array[Rect2]:
 				out.append(hole)
 	return out
 
+
 # 화면을 훑어, 볼 곳과 중요한 숫자를 가리지 않으면서 볼 곳에 가장 가까운 자리를 고른다.
 func _place(glide: bool) -> void:
 	_placed_rects = _rects.duplicate()
@@ -258,9 +281,12 @@ func _place(glide: bool) -> void:
 		_glide.kill()
 	if glide:
 		_glide = create_tween()
-		_glide.tween_property(panel, "position", goal, 0.2).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		_glide.tween_property(
+				panel, "position", goal, 0.2
+		).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	else:
 		panel.position = goal
+
 
 func _best_spot(look: Array[Rect2], keep_clear: Array) -> Vector2:
 	var size := panel.size
@@ -277,7 +303,11 @@ func _best_spot(look: Array[Rect2], keep_clear: Array) -> Vector2:
 			for r: Rect2 in keep_clear:
 				cost += here.grow(12.0).intersection(r).get_area() * 4.0
 			if cost < best_cost:
-				cost += _gap(here, look[0]) if not look.is_empty() else here.get_center().distance_to(Vector2(960, 470))
+				cost += (
+						_gap(here, look[0])
+						if not look.is_empty()
+						else here.get_center().distance_to(Vector2(960, 470))
+				)
 				if cost < best_cost:
 					best_cost = cost
 					best = here.position
@@ -285,11 +315,13 @@ func _best_spot(look: Array[Rect2], keep_clear: Array) -> Vector2:
 		x += 24.0
 	return best.round()
 
+
 ## 카메라가 멈춘 뒤 coach 가 부른다.
 func place_again() -> void:
 	if is_showing():
 		_rects = _focus_now()
 		_place(true)
+
 
 # 두 칸 사이의 거리. 나란히 놓인 자리를 조금 더 좋아하도록 가운데끼리의 어긋남도 더한다.
 static func _gap(a: Rect2, b: Rect2) -> float:
@@ -298,6 +330,7 @@ static func _gap(a: Rect2, b: Rect2) -> float:
 	var dx := maxf(0.0, absf(ac.x - bc.x) - (a.size.x + b.size.x) * 0.5)
 	var dy := maxf(0.0, absf(ac.y - bc.y) - (a.size.y + b.size.y) * 0.5)
 	return Vector2(dx, dy).length() + ac.distance_to(bc) * 0.15
+
 
 # 말 상자 가장자리에 볼 곳 쪽을 가리키는 화살표를 붙인다.
 func _point_tail(at: Vector2) -> void:
@@ -324,6 +357,7 @@ func _point_tail(at: Vector2) -> void:
 		spot.y = clampf(to.y - at.y, 30.0, here.size.y - 30.0)
 	_tail.set_meta("side", side)
 	_tail.set_meta("spot", (spot - _tail.size * 0.5).round())
+
 
 func _process(delta: float) -> void:
 	_clock += delta
@@ -356,6 +390,7 @@ func _process(delta: float) -> void:
 		_tail.position = _tail.get_meta("spot") + _tail.get_meta("side") * bob
 	_animate_hand()
 
+
 # 카메라가 움직여 볼 곳이 달라지면, 멈춘 뒤에 말 상자를 다시 놓는다.
 func _follow(delta: float) -> void:
 	if wait == Wait.FREE or quiet:
@@ -363,7 +398,10 @@ func _follow(delta: float) -> void:
 	var same := _rects.size() == _placed_rects.size()
 	if same:
 		for i in _rects.size():
-			if _rects[i].position.distance_to(_placed_rects[i].position) > 30.0 or _rects[i].size.distance_to(_placed_rects[i].size) > 40.0:
+			if (
+					_rects[i].position.distance_to(_placed_rects[i].position) > 30.0
+					or _rects[i].size.distance_to(_placed_rects[i].size) > 40.0
+			):
 				same = false
 				break
 	if same:
@@ -372,6 +410,7 @@ func _follow(delta: float) -> void:
 	_moved_for += delta
 	if _moved_for > 0.25:
 		_place(true)
+
 
 func _draw_marks() -> void:
 	if quiet or not panel.visible:
@@ -391,8 +430,13 @@ func _draw_marks() -> void:
 				var sy: float = 1.0 - cy * 2.0
 				for part: Array in [[Color(0, 0, 0, 0.75), 2.0], [color, 0.0]]:
 					var grow: float = part[1]
-					_marks.draw_rect(Rect2(corner, Vector2(sx * arm, sy * 4.0)).abs().grow(grow), part[0])
-					_marks.draw_rect(Rect2(corner, Vector2(sx * 4.0, sy * arm)).abs().grow(grow), part[0])
+					_marks.draw_rect(
+							Rect2(corner, Vector2(sx * arm, sy * 4.0)).abs().grow(grow), part[0]
+					)
+					_marks.draw_rect(
+							Rect2(corner, Vector2(sx * 4.0, sy * arm)).abs().grow(grow), part[0]
+					)
+
 
 # 카드에서 놓을 곳까지 이어지는 화살표들. 손이 지나간 만큼 밝아진다.
 func _draw_path() -> void:
@@ -405,10 +449,19 @@ func _draw_path() -> void:
 		var mark := BattleDots.chevron(6, (_along(at + 0.03) - _along(at - 0.03)).angle())
 		var size := mark.get_size() * 2.0
 		var lit := 0.95 if at <= _hand_go else 0.3
-		_marks.draw_texture_rect(mark, Rect2((spot - size * 0.5).round(), size), false, Color(SacredPalette.BRASS_300, lit))
+		_marks.draw_texture_rect(
+				mark,
+				Rect2((spot - size * 0.5).round(), size),
+				false,
+				Color(SacredPalette.BRASS_300, lit)
+		)
+
 
 func _along(t: float) -> Vector2:
-	return (_path[0] as Vector2).lerp(_path[1], t) + Vector2(0, -90.0 * sin(clampf(t, 0.0, 1.0) * PI))
+	return (_path[0] as Vector2).lerp(_path[1], t) + Vector2(
+			0, -90.0 * sin(clampf(t, 0.0, 1.0) * PI)
+	)
+
 
 func _animate_hand() -> void:
 	_path = drag_path.call() if drag_path.is_valid() and panel.visible and not quiet else []
@@ -421,6 +474,7 @@ func _animate_hand() -> void:
 	_hand.position = _along(_hand_go).round()
 	_hand.modulate.a = minf(clampf(t / 0.1, 0.0, 1.0), clampf((0.92 - t) / 0.12, 0.0, 1.0))
 
+
 # ── 입력 ──
 
 func _input(event: InputEvent) -> void:
@@ -428,11 +482,20 @@ func _input(event: InputEvent) -> void:
 		mouse_at = event.position
 	if not is_showing() or quiet or wait == Wait.FREE:
 		return
-	if event is InputEventKey and event.pressed and not event.echo and event.keycode in [KEY_SPACE, KEY_ENTER, KEY_KP_ENTER]:
+	if (
+			event is InputEventKey
+			and event.pressed
+			and not event.echo
+			and event.keycode in [KEY_SPACE, KEY_ENTER, KEY_KP_ENTER]
+	):
 		if wait == Wait.CLICK and not _covered():
 			_accept_click()
 		return
-	if not (event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT):
+	if not (
+			event is InputEventMouseButton
+			and event.pressed
+			and event.button_index == MOUSE_BUTTON_LEFT
+	):
 		return
 	if _covered() or exit_button.is_hovered():
 		return
@@ -447,10 +510,12 @@ func _input(event: InputEvent) -> void:
 				return
 		missed.emit()
 
+
 func _accept_click() -> void:
 	get_viewport().set_input_as_handled()
 	if _shown_for >= 0.35:  # 앞 단계에서 연달아 누른 클릭으로 넘어가지 않게
 		clicked.emit()
+
 
 # 도감·설정처럼 안내보다 위에 뜬 창이나 단추가 마우스를 받고 있는가
 func _covered() -> bool:

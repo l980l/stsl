@@ -16,6 +16,7 @@ var passed: int = 0
 var failed: int = 0
 var _to_free: Array = []
 
+
 func run_all() -> Dictionary:
 	# 적 → 영웅 도발 (영웅 SINGLE 카드 lock)
 	test_taunt_source_recorded()
@@ -40,6 +41,7 @@ func run_all() -> Dictionary:
 	_to_free.clear()
 	return { "passed": passed, "failed": failed }
 
+
 func _assert(condition: bool, msg: String) -> void:
 	if condition:
 		print("  PASS: " + msg)
@@ -47,6 +49,7 @@ func _assert(condition: bool, msg: String) -> void:
 	else:
 		print("  FAIL: " + msg)
 		failed += 1
+
 
 func _make_bm() -> BattleManagerClass:
 	var bm := BattleManagerClass.new()
@@ -57,11 +60,13 @@ func _make_bm() -> BattleManagerClass:
 	_to_free.append(bm.deck_mgr)
 	return bm
 
+
 func _make_hero(id: String, hp: int) -> Resource:
 	var h := HeroRes.new()
 	h.hero_id = id
 	h.max_hp = hp
 	return h
+
 
 func _make_dummy_enemy(hp: int = 100) -> Resource:
 	var e := EnemyRes.new()
@@ -74,16 +79,19 @@ func _make_dummy_enemy(hp: int = 100) -> Resource:
 	e.intent_pattern = [i]
 	return e
 
+
 func _make_single_card(owner_id: String) -> Resource:
 	var c := CardRes.new()
 	c.owner_id = owner_id
 	c.cost = 0
 	var ef := EffRes.new()
 	ef.effect_type = EffRes.EffectType.DAMAGE
-	ef.value = 10; ef.base_value = 10
+	ef.value = 10
+	ef.base_value = 10
 	ef.target = "SINGLE"
 	c.effects = [ef]
 	return c
+
 
 func _make_all_card(owner_id: String) -> Resource:
 	var c := CardRes.new()
@@ -91,10 +99,12 @@ func _make_all_card(owner_id: String) -> Resource:
 	c.cost = 0
 	var ef := EffRes.new()
 	ef.effect_type = EffRes.EffectType.DAMAGE
-	ef.value = 10; ef.base_value = 10
+	ef.value = 10
+	ef.base_value = 10
 	ef.target = "ALL"
 	c.effects = [ef]
 	return c
+
 
 # 적 DEBUFF taunt intent → 영웅 status.taunt + taunt_source 기록
 func test_taunt_source_recorded() -> void:
@@ -116,6 +126,7 @@ func test_taunt_source_recorded() -> void:
 	_assert(st.get("taunt", 0) == 3, "적 DEBUFF taunt → 영웅 taunt=3")
 	_assert(st.get("taunt_source", -1) == 0, "taunt_source = 부여 적 index (0)")
 
+
 # 4) 적 부여 도발 + SINGLE 카드 → _get_taunt_lock_target 이 lock 적 index 반환
 func test_taunt_lock_overrides_single_target() -> void:
 	print("[TestTauntSystem] test_taunt_lock_overrides_single_target")
@@ -129,6 +140,7 @@ func test_taunt_lock_overrides_single_target() -> void:
 	var single := _make_single_card("napoleon")
 	_assert(bm._card_has_single_target(single), "SINGLE 효과 카드 → has_single_target true")
 
+
 # 5) 적 부여 도발 + ALL 카드 → ALL 카드는 has_single_target false → lock override 안 됨
 func test_taunt_lock_does_not_affect_all_target() -> void:
 	print("[TestTauntSystem] test_taunt_lock_does_not_affect_all_target")
@@ -139,7 +151,11 @@ func test_taunt_lock_does_not_affect_all_target() -> void:
 	# lock 대상은 있지만, ALL 카드는 single_target false → override 안 됨
 	_assert(bm._get_taunt_lock_target("napoleon") == 1, "lock 대상 존재")
 	var all_card := _make_all_card("napoleon")
-	_assert(not bm._card_has_single_target(all_card), "ALL 효과 카드 → has_single_target false (lock 영향 X)")
+	_assert(
+			not bm._card_has_single_target(all_card),
+			"ALL 효과 카드 → has_single_target false (lock 영향 X)"
+	)
+
 
 # 6) 도발 부여 적 사망 → taunt + source 즉시 해제
 func test_taunt_cleanup_on_enemy_death() -> void:
@@ -155,6 +171,7 @@ func test_taunt_cleanup_on_enemy_death() -> void:
 	_assert(st.get("taunt", -1) == 0, "도발 부여 적 사망 → taunt 0 으로")
 	_assert(not st.has("taunt_source"), "도발 부여 적 사망 → taunt_source 제거")
 
+
 # 7) 매 턴 -1 → 0 도달 시 taunt_source 도 정리
 func test_taunt_decays_each_turn_and_clears_source() -> void:
 	print("[TestTauntSystem] test_taunt_decays_each_turn_and_clears_source")
@@ -167,6 +184,7 @@ func test_taunt_decays_each_turn_and_clears_source() -> void:
 	var st: Dictionary = bm._hero_status.get("napoleon", {})
 	_assert(st.get("taunt", -1) == 0, "_phase_hero_post → taunt -1 → 0")
 	_assert(not st.has("taunt_source"), "_phase_hero_post taunt=0 도달 → source 제거")
+
 
 # 8) marked_by cleanup (bonus): 마킹한 적 사망 → marked_by 배열에서 제거
 func test_marked_by_cleanup_on_enemy_death() -> void:
@@ -182,6 +200,7 @@ func test_marked_by_cleanup_on_enemy_death() -> void:
 	_assert(not marked.has(0), "사망한 적 0 은 marked_by 에서 제거")
 	_assert(marked.has(1), "살아있는 적 1 의 마킹은 유지")
 
+
 # ── 영웅 → 적 도발 (신규 모델) ──
 
 # 9) _apply_status_to_enemy + _set_enemy_taunt_source → 적 status.taunt + taunt_source 기록
@@ -196,6 +215,7 @@ func test_hero_taunt_to_enemy_records_source() -> void:
 	_assert(st.get("taunt", 0) == 2, "적 status.taunt = 2")
 	_assert(st.get("taunt_source", "") == "joan_of_arc", "적 status.taunt_source = 영웅 id")
 
+
 # 10) 도발 받은 적의 ATTACK target → 시전 영웅 강제 (다른 영웅 ignore)
 func test_enemy_attack_forced_to_taunter() -> void:
 	print("[TestTauntSystem] test_enemy_attack_forced_to_taunter")
@@ -206,13 +226,18 @@ func test_enemy_attack_forced_to_taunter() -> void:
 	bm._enemy_status[0]["taunt"] = 2
 	bm._enemy_status[0]["taunt_source"] = "joan_of_arc"
 	# _pick_hero_target — ATTACK 인텐트로 RANDOM 요청
-	var target: String = bm._pick_hero_target(IntentRes.TargetType.RANDOM, 0, IntentRes.ActionType.ATTACK)
+	var target: String = bm._pick_hero_target(
+			IntentRes.TargetType.RANDOM, 0, IntentRes.ActionType.ATTACK
+	)
 	_assert(target == "joan_of_arc", "도발 적 ATTACK 시 시전 영웅 (joan_of_arc) 강제 타겟")
 	# DEBUFF 등 다른 action 은 영향 X (RANDOM/LOWEST_HP 그대로)
-	var debuff_target: String = bm._pick_hero_target(IntentRes.TargetType.LOWEST_HP, 0, IntentRes.ActionType.DEBUFF)
+	var debuff_target: String = bm._pick_hero_target(
+			IntentRes.TargetType.LOWEST_HP, 0, IntentRes.ActionType.DEBUFF
+	)
 	# LOWEST_HP — 같은 HP면 첫 번째 (joan_of_arc). 도발과 무관.
 	_assert(debuff_target != "" and (debuff_target == "joan_of_arc" or debuff_target == "napoleon"),
 		"DEBUFF 는 도발 우회 안 함 — 정상 target_type 처리 (실제: %s)" % debuff_target)
+
 
 # 11) 도발 시전 영웅 사망 → 적 taunt + source 즉시 해제
 func test_enemy_taunt_cleared_on_hero_death() -> void:
@@ -228,6 +253,7 @@ func test_enemy_taunt_cleared_on_hero_death() -> void:
 	_assert(st.get("taunt", -1) == 0, "시전 영웅 사망 → 적 taunt 0")
 	_assert(not st.has("taunt_source"), "시전 영웅 사망 → taunt_source 제거")
 
+
 # ── 마킹 (영웅 → 적) + 치명타 시스템 ──
 
 # 13) _roll_crit_damage 기본 확률 ~5% (1000회 굴림)
@@ -242,6 +268,7 @@ func test_crit_roll_base_rate_no_mark() -> void:
 	# 5% 기본 → 1000회 ≈ 50 (±25 허용)
 	_assert(crits >= 20 and crits <= 80, "기본 5%% crit rate ≈ 50/1000 (실제: %d)" % crits)
 
+
 # 14) _roll_crit_damage with mark → ~35% rate
 func test_crit_roll_higher_rate_with_mark() -> void:
 	print("[TestTauntSystem] test_crit_roll_higher_rate_with_mark")
@@ -253,6 +280,7 @@ func test_crit_roll_higher_rate_with_mark() -> void:
 			crits += 1
 	# 35% (5% + 30% mark bonus) → 1000회 ≈ 350 (±50 허용)
 	_assert(crits >= 280 and crits <= 420, "마킹 35%% crit rate ≈ 350/1000 (실제: %d)" % crits)
+
 
 # 15) is_crit 시 데미지 ×2
 func test_crit_doubles_damage_when_triggered() -> void:
@@ -266,12 +294,15 @@ func test_crit_doubles_damage_when_triggered() -> void:
 		if r["is_crit"]:
 			saw_crit = true
 			_assert(r["crit_mult"] == 2.0, "crit 시 배율 ×2")
-			if saw_normal: break
+			if saw_normal:
+				break
 		else:
 			saw_normal = true
 			_assert(r["crit_mult"] == 1.0, "non-crit 시 배율 ×1")
-			if saw_crit: break
+			if saw_crit:
+				break
 	_assert(saw_crit and saw_normal, "100회 굴림으로 crit + non-crit 모두 관찰")
+
 
 # 16) 영웅 사망 시 적 status.marked_by 의 그 영웅 ID 제거
 func test_enemy_marked_by_cleared_on_hero_death() -> void:
@@ -286,6 +317,7 @@ func test_enemy_marked_by_cleared_on_hero_death() -> void:
 	var arr: Array = bm._enemy_status[0].get("marked_by", [])
 	_assert(not arr.has("napoleon"), "사망 영웅 napoleon 마킹 제거")
 	_assert(arr.has("genghis_khan"), "살아있는 영웅 genghis_khan 마킹 유지")
+
 
 # 12) 적 turn 시작 (_phase_enemy_pre 또는 동등 로직) → taunt -1, 0 도달 시 source 정리
 func test_enemy_taunt_decays_each_turn() -> void:

@@ -1,18 +1,33 @@
 extends SceneTree
 # 데모 영상용 장면. IN 표시와 카드를 놓는 순간(DROP)에 맞춰 잘라 쓴다(edit.py). 글은 편집에서 얹는다.
 var d: RefCounted
-func _initialize() -> void: _run.call_deferred()
-func shot(name: String) -> void: d.mark("IN " + name)
-func out() -> void: d.mark("OUT")
+
+
+func _initialize() -> void:
+	_run.call_deferred()
+
+
+func shot(name: String) -> void:
+	d.mark("IN " + name)
+
+
+func out() -> void:
+	d.mark("OUT")
+
+
 func _run() -> void:
 	d = load("res://tools/video/director.gd").new(self)
-	if not d.start(14): return
+	if not d.start(14):
+		return
 	d.captions = false
 	d.clean = true
 	d.show_cursor(false)
 	root.get_node("GameSettings").hero_zoom_enabled = false  # 셋과 적이 한 화면에 보이게
 	d.pm.run_count = 1
-	var deck := {"napoleon": ["정찰", "스트라이크", "스트라이크", "디펜드", "디펜드", "경기병 돌격", "일기당천", "카운터"], "cleopatra": ["독침", "독의 향연", "유혹", "디펜드", "스트라이크"]}
+	var deck := {
+		"napoleon": ["정찰", "스트라이크", "스트라이크", "디펜드", "디펜드", "경기병 돌격", "일기당천", "카운터"],
+		"cleopatra": ["독침", "독의 향연", "유혹", "디펜드", "스트라이크"],
+	}
 	d.party(deck)
 	d.gm.practice_run = false
 	d.gm.add_gold(300)
@@ -51,7 +66,11 @@ func _run() -> void:
 		out()
 	# 상점: 유물과 카드를 산다
 	await d.go("res://scenes/shop/shop_scene.tscn")
-	var buys: Array = d.scene().find_children("*", "Button", true, false).filter(func(b: Button) -> bool: return b.is_visible_in_tree() and b.text == root.tr("ui.shop.btn_buy_simple"))
+	var buys: Array = d.scene().find_children("*", "Button", true, false).filter(
+			func(b: Button) -> bool: return b.is_visible_in_tree() and b.text == root.tr(
+					"ui.shop.btn_buy_simple"
+			)
+	)
 	await d.move(d.rect(buys[1]).get_center() + Vector2(0, -160), 0.2)
 	await d.wait(0.4)
 	shot("shop")
@@ -62,15 +81,28 @@ func _run() -> void:
 	await d.wait(1.6)
 	out()
 	# 전투 보상과 동료
-	d.party({"napoleon": ["스트라이크", "디펜드", "스트라이크", "디펜드", "경기병 돌격", "정찰"], "cleopatra": ["독침", "디펜드", "스트라이크", "독의 향연"]})
+	d.party(
+			{
+				"napoleon": ["스트라이크", "디펜드", "스트라이크", "디펜드", "경기병 돌격", "정찰"],
+				"cleopatra": ["독침", "디펜드", "스트라이크", "독의 향연"],
+			}
+	)
 	d.gm._awakening_shown_run = true
 	d.gm._realm_intro_act = 1
-	for h in ["joan_of_arc", "genghis_khan", "musashi"]: d.pm.unlock_hero(h)
-	d.gm._request_scene("res://scenes/hero_select/hero_select_scene.tscn")
+	for h in ["joan_of_arc", "genghis_khan", "musashi"]:
+		d.pm.unlock_hero(h)
+	d.gm.request_scene("res://scenes/hero_select/hero_select_scene.tscn")
 	await d.wait_for(d.in_scene.bind("hero_select_scene.tscn"), "영입")
 	await d.wait(0.5)
 	shot("recruit")
-	for spot in [Vector2(618, 460), Vector2(951, 460), Vector2(1284, 460), Vector2(1284, 840), Vector2(951, 840), Vector2(618, 840)]:
+	for spot in [
+		Vector2(618, 460),
+		Vector2(951, 460),
+		Vector2(1284, 460),
+		Vector2(1284, 840),
+		Vector2(951, 840),
+		Vector2(618, 840),
+	]:
 		await d.move(spot, 0.18)
 		await d.wait(0.2)
 	await d.wait(1.0)

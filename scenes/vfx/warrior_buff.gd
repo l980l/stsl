@@ -8,6 +8,46 @@ extends Node2D
 # 파티클 갯수 — GameSettings.particle_count_scale 적용 (하/중/상 = 0.25/0.5/1.0배)
 var _particle_scale_override: float = -1.0  # vfx_preview 3-way 비교용 (음수=GameSettings)
 
+const COL_HOT := Color(1.0, 0.941, 0.753)  # #fff0c0 — 흰주황 코어
+const COL_MID := Color(1.0, 0.478, 0.165)  # #ff7a2a — 분노 주황
+const COL_DEEP := Color(0.784, 0.188, 0.078)  # #c83014 — 진홍
+const COL_DUST := Color(0.784, 0.549, 0.353)  # 갈황 흙먼지
+const COL_CHUNK := Color(0.431, 0.275, 0.157)  # 어두운 갈색 파편
+
+# 크기/타이밍 — 이 상수만 만지면 된다.
+const ORB_CHARGE_START := 0.10  # 차지 구체 시작 스케일
+const ORB_CHARGE_FULL := 0.45  # 차지 완료 스케일
+const ORB_OFFSET_Y := -80.0
+const CHARGE_TIME := 0.3
+const IMPACT_DELAY := CHARGE_TIME  # battle_manager 동기화용
+const BUFF_TIME := 1.5
+const RING_SQUASH := 0.34
+const RING_RADIUS := 130.0
+const AURA_HEIGHT := 260.0
+const AURA_WIDTH := 80.0
+const SHOCK_TIME := 0.55
+const PSPEED := 60.0
+
+## 화면 플래시 + 버프 SFX 트리거
+signal screen_effect
+
+var _target := Vector2.ZERO
+# 바닥 ring/잔불 anchor — set_ground_anchor() 로 캐릭터 발 위치 지정.
+var _ground_pos := Vector2.ZERO
+var _has_ground: bool = false
+
+var _charge_orb: Sprite2D
+var _smoke_layer: Node2D  # 일반 블렌드 — dust, chunk
+var _glow_layer: Node2D  # 가산 블렌드 — ember, flame, 오라, 충격파
+var _ground_layer: Node2D  # 룬링 (캐릭터 뒤로 z set)
+var _particles: Array = []
+var _ring_age := -1.0
+var _aura_age := -1.0
+var _shock_age := -1.0
+var _buff_timer := 0.0
+var _ring_spin := 0.0  # HTML 4s/회전
+
+
 func _pcount(n: int) -> int:
 	if _particle_scale_override > 0.0:
 		return maxi(1, int(round(n * _particle_scale_override)))
@@ -21,33 +61,7 @@ func _scale() -> float:
 		return _particle_scale_override
 	var gs := get_node_or_null("/root/GameSettings")
 	return 1.0 if gs == null else gs.particle_count_scale()
-const COL_HOT   := Color(1.0, 0.941, 0.753) # #fff0c0 — 흰주황 코어
-const COL_MID   := Color(1.0, 0.478, 0.165) # #ff7a2a — 분노 주황
-const COL_DEEP  := Color(0.784, 0.188, 0.078) # #c83014 — 진홍
-const COL_DUST  := Color(0.784, 0.549, 0.353) # 갈황 흙먼지
-const COL_CHUNK := Color(0.431, 0.275, 0.157) # 어두운 갈색 파편
 
-# 크기/타이밍 — 이 상수만 만지면 된다.
-const ORB_CHARGE_START := 0.10  # 차지 구체 시작 스케일
-const ORB_CHARGE_FULL  := 0.45  # 차지 완료 스케일
-const ORB_OFFSET_Y     := -80.0
-const CHARGE_TIME      := 0.3
-const IMPACT_DELAY     := CHARGE_TIME  # battle_manager 동기화용
-const BUFF_TIME        := 1.5
-const RING_SQUASH      := 0.34
-const RING_RADIUS      := 130.0
-const AURA_HEIGHT      := 260.0
-const AURA_WIDTH       := 80.0
-const SHOCK_TIME       := 0.55
-const PSPEED           := 60.0
-
-## 화면 플래시 + 버프 SFX 트리거
-signal screen_effect
-
-var _target := Vector2.ZERO
-# 바닥 ring/잔불 anchor — set_ground_anchor() 로 캐릭터 발 위치 지정.
-var _ground_pos := Vector2.ZERO
-var _has_ground: bool = false
 
 func set_ground_anchor(pos: Vector2) -> void:
 	_ground_pos = pos
@@ -55,21 +69,14 @@ func set_ground_anchor(pos: Vector2) -> void:
 	if _ground_layer != null:
 		_ground_layer.z_as_relative = false
 		_ground_layer.z_index = int(pos.y) - 1
-var _charge_orb: Sprite2D
-var _smoke_layer: Node2D  # 일반 블렌드 — dust, chunk
-var _glow_layer: Node2D   # 가산 블렌드 — ember, flame, 오라, 충격파
-var _ground_layer: Node2D # 룬링 (캐릭터 뒤로 z set)
-var _particles: Array = []
-var _ring_age := -1.0
-var _aura_age := -1.0
-var _shock_age := -1.0
-var _buff_timer := 0.0
-var _ring_spin := 0.0     # HTML 4s/회전
+
 
 static func _make_orb_tex(c_core: Color, c_mid: Color, c_edge: Color) -> GradientTexture2D:
 	var grad := Gradient.new()
 	grad.offsets = PackedFloat32Array([0.0, 0.42, 0.72, 1.0])
-	grad.colors = PackedColorArray([c_core, c_mid, c_edge, Color(c_edge.r, c_edge.g, c_edge.b, 0.0)])
+	grad.colors = PackedColorArray(
+			[c_core, c_mid, c_edge, Color(c_edge.r, c_edge.g, c_edge.b, 0.0)]
+	)
 	var tex := GradientTexture2D.new()
 	tex.gradient = grad
 	tex.fill = GradientTexture2D.FILL_RADIAL
@@ -78,6 +85,7 @@ static func _make_orb_tex(c_core: Color, c_mid: Color, c_edge: Color) -> Gradien
 	tex.width = 256
 	tex.height = 256
 	return tex
+
 
 func _ready() -> void:
 	set_process(false)
@@ -99,16 +107,20 @@ func _ready() -> void:
 	_glow_layer.setup(self, true)
 	add_child(_glow_layer)
 
+
 # 첫 인자(caster) 무시 — 버프는 대상 위치에서 발동
 func play(_caster_pos: Vector2, target_pos: Vector2) -> void:
 	_target = target_pos
 	_charge_orb.position = target_pos + Vector2(0.0, ORB_OFFSET_Y)
 	_run()
 
+
 func _run() -> void:
 	var tw := create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	tw.tween_property(_charge_orb, "modulate:a", 1.0, 0.15)
-	tw.parallel().tween_property(_charge_orb, "scale", Vector2(ORB_CHARGE_FULL, ORB_CHARGE_FULL), CHARGE_TIME)
+	tw.parallel().tween_property(
+			_charge_orb, "scale", Vector2(ORB_CHARGE_FULL, ORB_CHARGE_FULL), CHARGE_TIME
+	)
 	set_process(true)
 	await get_tree().create_timer(CHARGE_TIME).timeout
 	if not is_inside_tree():
@@ -125,10 +137,12 @@ func _run() -> void:
 	if is_inside_tree():
 		queue_free()
 
+
 func _mk(pos: Vector2, vel: Vector2, max_life: float, r: float, kind: String,
 		grav: float = 0.0, rot: float = 0.0, spin: float = 0.0) -> Dictionary:
 	return {"pos": pos, "vel": vel, "life": 0.0, "max_life": max_life, "r": r,
 		"kind": kind, "grav": grav, "rot": rot, "spin": spin}
+
 
 # 발동 순간 — ember 30 + dust 14 + flame 10 + chunk 8 (HTML 의 1/3 정도)
 func _spawn_burst() -> void:
@@ -152,21 +166,27 @@ func _spawn_burst() -> void:
 	for _i in range(_pcount(8)):
 		var a := randf() * TAU
 		var sp := 3.0 + randf() * 5.0
-		_particles.append(_mk(floor_y, Vector2(cos(a) * sp, sin(a) * sp * 0.4 - 3.0 - randf() * 1.5),
+		_particles.append(_mk(floor_y, Vector2(
+				cos(a) * sp, sin(a) * sp * 0.4 - 3.0 - randf() * 1.5
+		),
 			1.0 + randf() * 0.7, 3.0 + randf() * 4.0, "chunk", 0.32,
 			randf() * TAU, randf_range(-0.4, 0.4)))
+
 
 # BUFF_TIME 동안 매 프레임 — 잔불 솟구침
 func _spawn_rising() -> void:
 	var floor_y: float = _ground_pos.y if _has_ground else _target.y + 30.0
 	for _i in range(_pcount(2)):
-		_particles.append(_mk(Vector2(_target.x + randf_range(-75.0, 75.0), floor_y + randf_range(-5.0, 5.0)),
+		_particles.append(_mk(Vector2(
+				_target.x + randf_range(-75.0, 75.0), floor_y + randf_range(-5.0, 5.0)
+		),
 			Vector2(randf_range(-0.6, 0.6), -1.2 - randf() * 1.5),
 			1.2 + randf() * 0.9, 1.6 + randf() * 1.6, "ember", 0.02))
 	if randf() < 0.4 * _scale():
 		_particles.append(_mk(Vector2(_target.x + randf_range(-50.0, 50.0), floor_y - 5.0),
 			Vector2(randf_range(-0.3, 0.3), -1.5 - randf()),
 			0.7 + randf() * 0.5, 8.0 + randf() * 10.0, "flame", -0.02))
+
 
 func _process(delta: float) -> void:
 	if _ring_age >= 0.0:
@@ -199,6 +219,7 @@ func _process(delta: float) -> void:
 	if _ground_layer:
 		_ground_layer.queue_redraw()
 
+
 # ── 일반 블렌드 — dust, chunk ──
 func _draw_smoke_pass(canvas: CanvasItem) -> void:
 	for p in _particles:
@@ -219,6 +240,7 @@ func _draw_smoke_pass(canvas: CanvasItem) -> void:
 			p["pos"] + fwd * -r + side * (-r * 0.7), p["pos"] + fwd * r + side * (-r * 0.7),
 			p["pos"] + fwd * r + side * (r * 0.7), p["pos"] + fwd * -r + side * (r * 0.7),
 		]), Color(COL_CHUNK, a))
+
 
 # ── 가산 블렌드 — flame, ember, 오라, 충격파 (룬링은 ground_layer 로 분리) ──
 func _draw_glow_pass(canvas: CanvasItem) -> void:
@@ -253,6 +275,7 @@ func _draw_glow_pass(canvas: CanvasItem) -> void:
 		canvas.draw_circle(p["pos"], pr, col)
 		canvas.draw_rect(Rect2(p["pos"].x - pr * 2.5, p["pos"].y - 0.3, pr * 5.0, 0.6), col)
 
+
 # 분노 오라 — 빛기둥과 유사하지만 더 작고 빠른 깜빡임 (HTML auraFlicker 0.25s)
 func _draw_aura(canvas: CanvasItem) -> void:
 	var grow: float = clampf(_aura_age / 0.4, 0.0, 1.0)
@@ -281,6 +304,7 @@ func _draw_aura(canvas: CanvasItem) -> void:
 		Vector2(_target.x - w_t * 0.5, top_y),
 	]), Color(COL_MID, 0.55 * alpha))
 
+
 # 가시 룬링 — 외곽 두 동심원 + 16개 가시 (회전) + 점선 안쪽원
 func _draw_ring(canvas: CanvasItem) -> void:
 	var grow: float = clampf(_ring_age / 0.35, 0.0, 1.0)
@@ -305,7 +329,9 @@ func _draw_ring(canvas: CanvasItem) -> void:
 	for i in range(16):
 		var ang: float = TAU * float(i) / 16.0 + _ring_spin
 		var base := rc + Vector2(cos(ang) * spike_r, sin(ang) * spike_r * RING_SQUASH)
-		var tip := rc + Vector2(cos(ang) * (spike_r + 18.0), sin(ang) * (spike_r + 18.0) * RING_SQUASH)
+		var tip := rc + Vector2(
+				cos(ang) * (spike_r + 18.0), sin(ang) * (spike_r + 18.0) * RING_SQUASH
+		)
 		var perp := Vector2(-sin(ang), cos(ang) * RING_SQUASH) * 6.0
 		canvas.draw_colored_polygon(PackedVector2Array([
 			base + perp, base - perp, tip,
@@ -321,6 +347,7 @@ func _draw_ring(canvas: CanvasItem) -> void:
 			var ang: float = lerpf(a0, a1, t)
 			pts.append(rc + Vector2(cos(ang) * dotted_r, sin(ang) * dotted_r * RING_SQUASH))
 		canvas.draw_polyline(pts, Color(COL_DEEP, a * 0.7), 1.5)
+
 
 # 충격파 — 둥근 링 한 번에 12배 확장 (0.55s)
 func _draw_shock(canvas: CanvasItem) -> void:
@@ -339,10 +366,12 @@ func _draw_shock(canvas: CanvasItem) -> void:
 	canvas.draw_arc(rc, rad, 0.0, TAU, 48, Color(COL_MID, oa), thick, true)
 	canvas.draw_arc(rc, rad * 0.85, 0.0, TAU, 36, Color(COL_HOT, oa * 0.7), thick * 0.5, true)
 
+
 # ── 바닥 룬링 (캐릭터 뒤) — _ground_layer 가 z 캐릭터 아래로 set ──
 func _draw_ground_pass(canvas: CanvasItem) -> void:
 	if _ring_age >= 0.0:
 		_draw_ring(canvas)
+
 
 # ── 블렌드 모드가 다른 두 그리기 레이어 ──
 class _DrawLayer:
@@ -363,6 +392,7 @@ class _DrawLayer:
 			_fx._draw_glow_pass(self)
 		else:
 			_fx._draw_smoke_pass(self)
+
 
 # 바닥 룬링 전용 레이어 — 가산 블렌드. z_index 캐릭터 아래로.
 class _GroundLayer:

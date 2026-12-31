@@ -21,9 +21,11 @@ var _gpu_amb_heart_violet: GPUParticles2D
 var _gpu_amb_sparkle: GPUParticles2D
 var _amb_made: bool = false
 
+
 # ── 비행 trail ──
 # 원본 _spawn_trail (매 프레임 호출):
-#  - heart: pos = trail_pos + ±10 offset, vel (±0.4, -0.3 ~ -0.8) * 60, lifetime 0.7~1.2, size 8~16, spin ±0.3*60 = ±18°/s
+# - heart: pos = trail_pos + ±10 offset, vel (±0.4, -0.3 ~ -0.8) * 60, lifetime 0.7~1.2, size 8~16,
+# spin ±0.3*60 = ±18°/s
 #  - sparkle: 0.5 확률, pos = trail_pos, vel (±0.6, ±0.6 - 0.2) * 60, lifetime 0.6~1.1, size 1.5~3.0
 #  - smoke: pos = trail_pos + ±8, vel (±0.25, -0.1~-0.4)*60, lifetime 0.9~1.5, size 14~30
 func _spawn_trail(pos: Vector2) -> void:
@@ -36,7 +38,8 @@ func _spawn_trail(pos: Vector2) -> void:
 			"direction": Vector2.UP, "spread": 25.0,
 			"gravity": 0.0, "damping": 3.0,
 			"size_min": 8.0, "size_max": 16.0,
-			"size_base": 32.0,  # heart_unit size 32 매핑 (원본 _heart_polygon(s = size/32))  # heart_tex 단위 반경
+			# heart_unit size 32 매핑 (원본 _heart_polygon(s = size/32))  # heart_tex 단위 반경
+			"size_base": 32.0,
 			"angle_min": -180.0, "angle_max": 180.0,
 			"angular_velocity_min": -18.0, "angular_velocity_max": 18.0,
 			"texture": _Helpers.heart_tex(),
@@ -78,6 +81,7 @@ func _spawn_trail(pos: Vector2) -> void:
 		_gpu_trail_sparkle.position = pos
 		_gpu_trail_smoke.position = pos
 
+
 # ── 명중 폭발 ──
 # 원본 _spawn_impact_burst:
 #  - heart 26: vel (cos*sp, sin*sp*0.85 - 1.0), sp 1.5~6.0 → speed 90~360 + y bias -60
@@ -93,9 +97,12 @@ func _spawn_impact_burst(pos: Vector2) -> void:
 		return
 	_impact_made = true
 	# trail off
-	if is_instance_valid(_gpu_trail_heart): _gpu_trail_heart.emitting = false
-	if is_instance_valid(_gpu_trail_sparkle): _gpu_trail_sparkle.emitting = false
-	if is_instance_valid(_gpu_trail_smoke): _gpu_trail_smoke.emitting = false
+	if is_instance_valid(_gpu_trail_heart):
+		_gpu_trail_heart.emitting = false
+	if is_instance_valid(_gpu_trail_sparkle):
+		_gpu_trail_sparkle.emitting = false
+	if is_instance_valid(_gpu_trail_smoke):
+		_gpu_trail_smoke.emitting = false
 	# heart 26 — 전체 rose (violet 안 씀)
 	var heart_rose := _Helpers.make_emitter({
 		"count": _pcount(26), "lifetime": 1.8, "color": Color.WHITE,
@@ -164,6 +171,7 @@ func _spawn_impact_burst(pos: Vector2) -> void:
 	smoke.position = pos
 	smoke.z_index = -1
 	add_child(smoke)
+
 
 # ── 잔류 ──
 # 원본 _spawn_ambient (CHARM_TIME 동안 매 프레임):

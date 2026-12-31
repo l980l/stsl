@@ -9,11 +9,43 @@ extends Node2D
 
 var _particle_scale_override: float = -1.0
 
+const COL_HOT := Color(1.0, 1.0, 1.0)
+const COL_GOLD := Color(0.956, 0.862, 0.627)  # #f4dca0
+const COL_GOLD_DEEP := Color(0.721, 0.564, 0.164)  # #b8902a
+const COL_INK := Color(0.039, 0.031, 0.019)  # #0a0805
+const COL_BLUE := Color(0.117, 0.305, 0.603)  # #1e4e9a 호루스 동공
+const COL_VULN := Color(0.850, 0.478, 0.627)  # #d97aa0 — vulnerable 핑크
+
+const STAMP_DELAY := 0.05  # 호루스 눈 stamp pop
+const STAMP_INTERVAL := 0.1  # 3 연속 stamp 간격
+const STAMP_COUNT := 3  # 연속 stamp 횟수
+const IMPACT_DELAY := STAMP_DELAY  # 첫 stamp SFX 시점
+const HOLD_TIME := 0.4
+const FADE_TIME := 0.3
+const HEAD_OFFSET := -120.0
+const HORUS_W := 90.0
+const HORUS_H := 60.0
+const PSPEED := 60.0
+const HIEROS_TEXT := ["𓂀", "𓊽", "𓋹"]
+
+signal screen_effect
+
+var _target := Vector2.ZERO
+var _ground_pos := Vector2.ZERO
+var _has_ground: bool = false
+
+var _age := -1.0
+var _stamps_emitted: int = 0  # 지금까지 emit 한 stamp 갯수 (각 stamp 마다 SFX)
+var _ground_layer: Node2D
+var _glow_layer: Node2D
+
+
 func _pcount(n: int) -> int:
 	if _particle_scale_override > 0.0:
 		return maxi(1, int(round(n * _particle_scale_override)))
 	var gs := get_node_or_null("/root/GameSettings")
 	return n if gs == null else maxi(1, int(round(n * gs.particle_count_scale())))
+
 
 func _scale() -> float:
 	if _particle_scale_override > 0.0:
@@ -22,31 +54,6 @@ func _scale() -> float:
 	return 1.0 if gs == null else gs.particle_count_scale()
 
 
-const COL_HOT       := Color(1.0, 1.0, 1.0)
-const COL_GOLD      := Color(0.956, 0.862, 0.627)   # #f4dca0
-const COL_GOLD_DEEP := Color(0.721, 0.564, 0.164)   # #b8902a
-const COL_INK       := Color(0.039, 0.031, 0.019)   # #0a0805
-const COL_BLUE      := Color(0.117, 0.305, 0.603)   # #1e4e9a 호루스 동공
-const COL_VULN      := Color(0.850, 0.478, 0.627)   # #d97aa0 — vulnerable 핑크
-
-const STAMP_DELAY    := 0.05    # 호루스 눈 stamp pop
-const STAMP_INTERVAL := 0.1     # 3 연속 stamp 간격
-const STAMP_COUNT    := 3       # 연속 stamp 횟수
-const IMPACT_DELAY   := STAMP_DELAY    # 첫 stamp SFX 시점
-const HOLD_TIME      := 0.4
-const FADE_TIME      := 0.3
-const HEAD_OFFSET    := -120.0
-const HORUS_W        := 90.0
-const HORUS_H        := 60.0
-const PSPEED         := 60.0
-const HIEROS_TEXT    := ["𓂀", "𓊽", "𓋹"]
-
-signal screen_effect
-
-var _target := Vector2.ZERO
-var _ground_pos := Vector2.ZERO
-var _has_ground: bool = false
-
 func set_ground_anchor(pos: Vector2) -> void:
 	_ground_pos = pos
 	_has_ground = true
@@ -54,17 +61,15 @@ func set_ground_anchor(pos: Vector2) -> void:
 		_ground_layer.z_as_relative = false
 		_ground_layer.z_index = int(pos.y) - 1
 
+
 func _foot_pos() -> Vector2:
 	return _ground_pos if _has_ground else _target + Vector2(0.0, 60.0)
 
-var _age := -1.0
-var _stamps_emitted: int = 0    # 지금까지 emit 한 stamp 갯수 (각 stamp 마다 SFX)
-var _ground_layer: Node2D
-var _glow_layer: Node2D
 
 # 마지막 stamp 의 시작 시점 + STAMP_DELAY + HOLD + FADE
 func _total_life() -> float:
 	return STAMP_INTERVAL * (STAMP_COUNT - 1) + STAMP_DELAY + HOLD_TIME + FADE_TIME
+
 
 func _ready() -> void:
 	set_process(false)
@@ -77,6 +82,7 @@ func _ready() -> void:
 	add_child(_glow_layer)
 	_glow_layer.set_meta("pass", "glow")
 
+
 func play(_caster_pos: Vector2, target_pos: Vector2) -> void:
 	_target = target_pos
 	_age = 0.0
@@ -84,6 +90,7 @@ func play(_caster_pos: Vector2, target_pos: Vector2) -> void:
 	await get_tree().create_timer(_total_life() + 0.1).timeout
 	if is_inside_tree():
 		queue_free()
+
 
 func _process(delta: float) -> void:
 	_age += delta
@@ -97,6 +104,7 @@ func _process(delta: float) -> void:
 	_ground_layer.queue_redraw()
 	_glow_layer.queue_redraw()
 
+
 # 전체 envelope (마지막 stamp 의 hold + fade 기준)
 func _global_alpha() -> float:
 	var last_start: float = float(STAMP_COUNT - 1) * STAMP_INTERVAL
@@ -106,9 +114,11 @@ func _global_alpha() -> float:
 	var t: float = (_age - end_phase) / FADE_TIME
 	return clampf(1.0 - t, 0.0, 1.0)
 
+
 # 각 stamp 의 local_age — 시작 전이면 음수 (그리지 않음)
 func _stamp_local_age(i: int) -> float:
 	return _age - float(i) * STAMP_INTERVAL
+
 
 # ── ground — 발치 작은 황금 wash ──
 func _draw_ground_pass(canvas: CanvasItem) -> void:
@@ -125,6 +135,7 @@ func _draw_ground_pass(canvas: CanvasItem) -> void:
 		pts.append(foot + Vector2(cos(a) * 50.0 * grow, sin(a) * 15.0 * grow))
 	canvas.draw_colored_polygon(pts, Color(COL_GOLD_DEEP, alpha))
 
+
 # ── glow — 0.1s 간격 3 stamp (호루스 눈 + 상형문자 + vulnerable mark) ──
 func _draw_glow_pass(canvas: CanvasItem) -> void:
 	var ga: float = _global_alpha()
@@ -139,6 +150,7 @@ func _draw_glow_pass(canvas: CanvasItem) -> void:
 		_draw_hieroglyphs(canvas, ga, la)
 		if la >= STAMP_DELAY + 0.2:
 			_draw_vuln_mark(canvas, ga, la)
+
 
 # 호루스의 눈 — 머리 위 stamp (위에서 내려와 박힘). la = stamp 의 local age
 func _draw_horus_eye(canvas: CanvasItem, ga: float, la: float) -> void:
@@ -183,7 +195,11 @@ func _draw_horus_eye(canvas: CanvasItem, ga: float, la: float) -> void:
 	# 동공 — 파랑 + 검 + 흰 하이라이트
 	canvas.draw_circle(ctr, h * 0.27, Color(COL_BLUE.r, COL_BLUE.g, COL_BLUE.b, alpha))
 	canvas.draw_circle(ctr, h * 0.12, Color(COL_INK.r, COL_INK.g, COL_INK.b, alpha))
-	canvas.draw_circle(ctr + Vector2(-h * 0.06, -h * 0.06), h * 0.04, Color(COL_HOT.r, COL_HOT.g, COL_HOT.b, alpha))
+	canvas.draw_circle(
+			ctr + Vector2(-h * 0.06, -h * 0.06),
+			h * 0.04,
+			Color(COL_HOT.r, COL_HOT.g, COL_HOT.b, alpha)
+	)
 	# 아래 꼬리 — 왼쪽 짧은 선 + 오른쪽 곡선 (호루스 눈 특징)
 	canvas.draw_line(ctr + Vector2(-w * 0.4, h * 0.3), ctr + Vector2(-w * 0.4, h * 0.8),
 		Color(COL_GOLD, alpha), 2.0, true)
@@ -192,6 +208,7 @@ func _draw_horus_eye(canvas: CanvasItem, ga: float, la: float) -> void:
 		var t: float = float(i) / 7.0
 		curl.append(ctr + Vector2(w * 0.25 + t * w * 0.55, h * 0.3 + t * t * h * 0.55))
 	canvas.draw_polyline(curl, Color(COL_GOLD, alpha), 2.0, true)
+
 
 # 상형문자 row — 머리 약간 아래에서 위로 drift. la = stamp 의 local age
 func _draw_hieroglyphs(canvas: CanvasItem, ga: float, la: float) -> void:
@@ -219,6 +236,7 @@ func _draw_hieroglyphs(canvas: CanvasItem, ga: float, la: float) -> void:
 			HORIZONTAL_ALIGNMENT_CENTER, -1, 22,
 			Color(COL_GOLD.r, COL_GOLD.g, COL_GOLD.b, alpha * flick))
 
+
 # 영웅 가슴 위치 vulnerable 동그라미 mark — 잠시 박힘. la = stamp 의 local age
 func _draw_vuln_mark(canvas: CanvasItem, ga: float, la: float) -> void:
 	var post: float = la - STAMP_DELAY - 0.2
@@ -238,6 +256,7 @@ func _draw_vuln_mark(canvas: CanvasItem, ga: float, la: float) -> void:
 	canvas.draw_circle(ctr, r * 0.85, Color(COL_VULN.r, COL_VULN.g, COL_VULN.b, alpha * 0.45))
 	# 외곽 ring
 	canvas.draw_arc(ctr, r, 0.0, TAU, 28, Color(COL_VULN, alpha * 0.95), 1.6, true)
+
 
 # ── 블렌드 분리 레이어 ──
 class _DrawLayer:

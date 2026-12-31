@@ -1,7 +1,8 @@
 # scenes/vfx/holy_blunt.gd
 # 시전자→타겟 성스러운 둔기 공격 VFX — blunt_smash 베이스 + 황금/홀리 변종.
 # blunt 와 차별화: 옆으로 튀는 흙 파티클 → 깃털, 별폭발 → 십자가 폭발.
-# Joan of Arc 의 orleans_charge 등 — battle_scene 이 holy_blunt damage_type 공격 시 .new() → add_child → play.
+# Joan of Arc 의 orleans_charge 등 — battle_scene 이 holy_blunt damage_type 공격 시 .new() → add_child →
+# play.
 # 노드는 position (0,0)으로 add_child해야 한다 (좌표를 global로 받아 그대로 그림).
 # 깃털·균열은 일반 블렌드, 스트라이크·스파크·충격파·십자가 폭발은 가산 블렌드 — 2레이어로 그린다.
 extends Node2D
@@ -9,27 +10,21 @@ extends Node2D
 # 파티클 갯수 — GameSettings.particle_count_scale 적용 (하/중/상 = 0.25/0.5/1.0배)
 var _particle_scale_override: float = -1.0  # vfx_preview 3-way 비교용 (음수=GameSettings)
 
-func _pcount(n: int) -> int:
-	if _particle_scale_override > 0.0:
-		return maxi(1, int(round(n * _particle_scale_override)))
-	var gs := get_node_or_null("/root/GameSettings")
-	return n if gs == null else maxi(1, int(round(n * gs.particle_count_scale())))
-
-const COL_HOT         := Color(1, 1, 1)             # 흰 코어
-const COL_FEATHER_HI  := Color(1.0, 0.980, 0.902)   # 깃털 본체 — 흰빛
-const COL_FEATHER_MID := Color(1.0, 0.882, 0.612)   # 깃털 음영 — 황금 톤
-const COL_FEATHER_RIB := Color(0.627, 0.486, 0.196) # 깃털 중심선 — 어두운 황금
-const COL_HIT_RING    := Color(1.0, 0.816, 0.416)   # #ffd06a — 황금 충격
-const COL_CRACK       := Color(0.451, 0.314, 0.118) # 어두운 황금 균열
+const COL_HOT := Color(1, 1, 1)  # 흰 코어
+const COL_FEATHER_HI := Color(1.0, 0.980, 0.902)  # 깃털 본체 — 흰빛
+const COL_FEATHER_MID := Color(1.0, 0.882, 0.612)  # 깃털 음영 — 황금 톤
+const COL_FEATHER_RIB := Color(0.627, 0.486, 0.196)  # 깃털 중심선 — 어두운 황금
+const COL_HIT_RING := Color(1.0, 0.816, 0.416)  # #ffd06a — 황금 충격
+const COL_CRACK := Color(0.451, 0.314, 0.118)  # 어두운 황금 균열
 
 const WINDUP_TIME := 0.18
-const SLAM_TIME   := 0.25
+const SLAM_TIME := 0.25
 const IMPACT_DELAY := WINDUP_TIME + SLAM_TIME  # battle_manager 동기화용
-const ARC_RADIUS  := 90.0
-const ARC_OFFSET  := -30.0
-const STUN_TIME   := 2.0
-const DUST_SCALE  := 0.5
-const PSPEED      := 60.0
+const ARC_RADIUS := 90.0
+const ARC_OFFSET := -30.0
+const STUN_TIME := 2.0
+const DUST_SCALE := 0.5
+const PSPEED := 60.0
 
 signal screen_effect
 
@@ -38,10 +33,6 @@ var _target := Vector2.ZERO
 # 바닥 먼지/균열/분화구/충격파 anchor — set_ground_anchor() 로 타겟 발 위치 지정.
 var _ground_pos := Vector2.ZERO
 var _has_ground: bool = false
-
-func set_ground_anchor(pos: Vector2) -> void:
-	_ground_pos = pos
-	_has_ground = true
 
 var _smoke_layer: Node2D
 var _glow_layer: Node2D
@@ -52,6 +43,19 @@ var _ring_life := -1.0
 var _burst_age := -1.0
 var _crater_age := -1.0
 var _crack_age := -1.0
+
+
+func _pcount(n: int) -> int:
+	if _particle_scale_override > 0.0:
+		return maxi(1, int(round(n * _particle_scale_override)))
+	var gs := get_node_or_null("/root/GameSettings")
+	return n if gs == null else maxi(1, int(round(n * gs.particle_count_scale())))
+
+
+func set_ground_anchor(pos: Vector2) -> void:
+	_ground_pos = pos
+	_has_ground = true
+
 
 # 깃털 윤곽 — 길쭉한 잎 모양 (12점, 한쪽 끝이 살짝 뾰족). length=깃털 전체 길이.
 static func feather_poly(center: Vector2, length: float, ang: float) -> PackedVector2Array:
@@ -71,25 +75,29 @@ static func feather_poly(center: Vector2, length: float, ang: float) -> PackedVe
 		pts.append(center + fwd * x + side * y_off)
 	return pts
 
+
 # 십자가 윤곽 — 12점, length=세로 길이, arm=가로팔 절반, thick=두께 절반.
-static func cross_poly(center: Vector2, length: float, arm: float, thick: float, rot: float) -> PackedVector2Array:
+static func cross_poly(
+		center: Vector2, length: float, arm: float, thick: float, rot: float
+) -> PackedVector2Array:
 	var fwd := Vector2(cos(rot), sin(rot))
 	var side := Vector2(-fwd.y, fwd.x)
-	var L := length * 0.5
+	var half_length := length * 0.5
 	return PackedVector2Array([
-		center + fwd * L - side * thick,
-		center + fwd * L + side * thick,
+		center + fwd * half_length - side * thick,
+		center + fwd * half_length + side * thick,
 		center + fwd * thick + side * thick,
 		center + fwd * thick + side * arm,
 		center - fwd * thick + side * arm,
 		center - fwd * thick + side * thick,
-		center - fwd * L + side * thick,
-		center - fwd * L - side * thick,
+		center - fwd * half_length + side * thick,
+		center - fwd * half_length - side * thick,
 		center - fwd * thick - side * thick,
 		center - fwd * thick - side * arm,
 		center + fwd * thick - side * arm,
 		center + fwd * thick - side * thick,
 	])
+
 
 func _ready() -> void:
 	set_process(false)
@@ -100,10 +108,12 @@ func _ready() -> void:
 	_glow_layer.setup(self, true)
 	add_child(_glow_layer)
 
+
 func play(caster_pos: Vector2, target_pos: Vector2) -> void:
 	_caster = caster_pos + Vector2(0.0, -30.0)
 	_target = target_pos
 	_run()
+
 
 func _run() -> void:
 	set_process(true)
@@ -119,10 +129,12 @@ func _run() -> void:
 	if is_inside_tree():
 		queue_free()
 
+
 func _mk(pos: Vector2, vel: Vector2, max_life: float, r: float, kind: String,
 		grav: float, rot: float = 0.0, spin: float = 0.0) -> Dictionary:
 	return {"pos": pos, "vel": vel, "life": 0.0, "max_life": max_life, "r": r,
 		"kind": kind, "grav": grav, "rot": rot, "spin": spin}
+
 
 func _spawn_impact_feathers() -> void:
 	var gy: Vector2 = _ground_pos if _has_ground else _target + Vector2(0.0, 80.0)
@@ -137,7 +149,9 @@ func _spawn_impact_feathers() -> void:
 	for _i in range(_pcount(28)):
 		var a := randf() * TAU
 		var sp := 2.0 + randf() * 5.0
-		_particles.append(_mk(gy, Vector2(cos(a) * sp, sin(a) * sp * 0.25 - 0.8 - randf() * 1.2) * DUST_SCALE,
+		_particles.append(_mk(gy, Vector2(
+				cos(a) * sp, sin(a) * sp * 0.25 - 0.8 - randf() * 1.2
+		) * DUST_SCALE,
 			1.6 + randf() * 0.7, 5.0 + randf() * 3.0, "feather_small", 0.03,
 			randf() * TAU, randf_range(-0.4, 0.4)))
 	# 위로 솟는 작은 깃털 기둥 (blunt 의 위쪽 dust 대체)
@@ -153,6 +167,7 @@ func _spawn_impact_feathers() -> void:
 		_particles.append(_mk(gy + Vector2(0.0, -10.0), Vector2(cos(a) * sp, sin(a) * sp - 2.0),
 			0.5 + randf() * 0.5, 1.0 + randf() * 1.4, "spark", 0.15))
 
+
 func _spawn_cracks() -> void:
 	var gy: Vector2 = _ground_pos if _has_ground else _target + Vector2(0.0, 80.0)
 	for i in range(8):
@@ -167,6 +182,7 @@ func _spawn_cracks() -> void:
 				gy.x + (x2 - gy.x) * t + randf_range(-4.0, 4.0),
 				gy.y + (y2 - gy.y) * t + randf_range(-2.0, 2.0)))
 		_cracks.append(segs)
+
 
 func _process(delta: float) -> void:
 	if _strike_age >= 0.0:
@@ -197,6 +213,7 @@ func _process(delta: float) -> void:
 	_smoke_layer.queue_redraw()
 	_glow_layer.queue_redraw()
 
+
 func _on_impact() -> void:
 	_spawn_impact_feathers()
 	_spawn_cracks()
@@ -205,6 +222,7 @@ func _on_impact() -> void:
 	_crater_age = 0.0
 	_crack_age = 0.0
 	screen_effect.emit()
+
 
 func _draw_smoke_pass(canvas: CanvasItem) -> void:
 	# 분화구 비활성화 — 바닥 그림자/타원과 어색해서 제거. 균열만 유지 (사용자 피드백)
@@ -259,6 +277,7 @@ func _draw_smoke_pass(canvas: CanvasItem) -> void:
 			p["pos"] + fwd * (len_v * 0.4) + nudge,
 			Color(COL_FEATHER_MID, a * 0.5), 1.0)
 
+
 func _draw_glow_pass(canvas: CanvasItem) -> void:
 	if _strike_age >= 0.0 and _strike_age < SLAM_TIME:
 		_draw_strike(canvas)
@@ -288,6 +307,7 @@ func _draw_glow_pass(canvas: CanvasItem) -> void:
 	if _burst_age >= 0.0 and _burst_age < 0.55:
 		_draw_burst(canvas)
 
+
 func _draw_strike(canvas: CanvasItem) -> void:
 	var t := _strike_age / SLAM_TIME
 	var prog: float
@@ -314,6 +334,7 @@ func _draw_strike(canvas: CanvasItem) -> void:
 	canvas.draw_polyline(pts, Color(COL_HIT_RING, 0.85 * oa), 10.0)
 	canvas.draw_polyline(pts, Color(COL_HOT, 0.9 * oa), 4.0)
 
+
 func _draw_burst(canvas: CanvasItem) -> void:
 	var t := _burst_age / 0.55
 	var sc: float
@@ -339,6 +360,7 @@ func _draw_burst(canvas: CanvasItem) -> void:
 		Color(COL_HOT, 0.9 * oa))
 	# 중심 흰 원
 	canvas.draw_circle(bc, 14.0 * sc, Color(COL_HOT, oa))
+
 
 class _DrawLayer:
 	extends Node2D

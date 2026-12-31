@@ -9,67 +9,55 @@ extends Node2D
 
 var _particle_scale_override: float = -1.0
 
-func _pcount(n: int) -> int:
-	if _particle_scale_override > 0.0:
-		return maxi(1, int(round(n * _particle_scale_override)))
-	var gs := get_node_or_null("/root/GameSettings")
-	return n if gs == null else maxi(1, int(round(n * gs.particle_count_scale())))
+const COL_BONE_HOT := Color(1.0, 0.980, 0.941)  # #fffaf0 — 송곳니 상단
+const COL_BONE_MID := Color(0.910, 0.875, 0.784)  # #e8dfc8 — 송곳니 중간
+const COL_BONE_COOL := Color(0.773, 0.722, 0.604)  # #c5b89a — 송곳니 하단
+const COL_BONE_SHADOW := Color(0.227, 0.200, 0.149)  # #3a3326 — 송곳니 그림자
+const COL_GUM_TOP := Color(0.290, 0.024, 0.031)  # #4a0608 — 잇몸 상단
+const COL_GUM_BOT := Color(0.102, 0.024, 0.031)  # #1a0608 — 잇몸 하단
+const COL_BLOOD := Color(0.659, 0.063, 0.102)  # #a8101a
+const COL_BLOOD_BRIGHT := Color(0.902, 0.227, 0.227)  # #e63a3a
+const COL_BLOOD_DEEP := Color(0.290, 0.024, 0.031)  # #4a0608
 
-func _scale() -> float:
-	if _particle_scale_override > 0.0:
-		return _particle_scale_override
-	var gs := get_node_or_null("/root/GameSettings")
-	return 1.0 if gs == null else gs.particle_count_scale()
-
-const COL_BONE_HOT      := Color(1.0, 0.980, 0.941)   # #fffaf0 — 송곳니 상단
-const COL_BONE_MID      := Color(0.910, 0.875, 0.784) # #e8dfc8 — 송곳니 중간
-const COL_BONE_COOL     := Color(0.773, 0.722, 0.604) # #c5b89a — 송곳니 하단
-const COL_BONE_SHADOW   := Color(0.227, 0.200, 0.149) # #3a3326 — 송곳니 그림자
-const COL_GUM_TOP       := Color(0.290, 0.024, 0.031) # #4a0608 — 잇몸 상단
-const COL_GUM_BOT       := Color(0.102, 0.024, 0.031) # #1a0608 — 잇몸 하단
-const COL_BLOOD         := Color(0.659, 0.063, 0.102) # #a8101a
-const COL_BLOOD_BRIGHT  := Color(0.902, 0.227, 0.227) # #e63a3a
-const COL_BLOOD_DEEP    := Color(0.290, 0.024, 0.031) # #4a0608
-
-const WINDUP_TIME   := 0.16
-const APPEAR_TIME   := 0.14
-const SNAP_TIME     := 0.12
-const CLAMP_TIME    := 0.6    # 잠시 유지 (이빨 닿은 상태로)
-const FADE_TIME     := 0.3    # release 대신 그냥 alpha 0 페이드
-const DRIP_TIME     := 1.6
-const WAIT_TIME     := 1.0
-const IMPACT_DELAY  := WINDUP_TIME + APPEAR_TIME + SNAP_TIME  # 0.42 — battle_manager 동기화
+const WINDUP_TIME := 0.16
+const APPEAR_TIME := 0.14
+const SNAP_TIME := 0.12
+const CLAMP_TIME := 0.6  # 잠시 유지 (이빨 닿은 상태로)
+const FADE_TIME := 0.3  # release 대신 그냥 alpha 0 페이드
+const DRIP_TIME := 1.6
+const WAIT_TIME := 1.0
+const IMPACT_DELAY := WINDUP_TIME + APPEAR_TIME + SNAP_TIME  # 0.42 — battle_manager 동기화
 const PUNCTURE_TIME := 2.4
 
 # 턱 / 자국 / snarl 위치 — 모두 caster, target 기준 offset (center)
-const SNARL_OFFSET    := Vector2(80.0, -80.0)    # caster 우상단 (lunge 방향)
-const JAWS_OFFSET     := Vector2(0.0, -10.0)     # target 중앙 (몸통 정가운데, 살짝 위)
-const PUNCTURE_OFFSET := Vector2(0.0, -10.0)     # JAWS 와 동일 center — 잇자국 = 무는 위치
-const JAW_OPEN_DIST   := 90.0   # SNAP 전 위/아래 row 떨어진 거리
+const SNARL_OFFSET := Vector2(80.0, -80.0)  # caster 우상단 (lunge 방향)
+const JAWS_OFFSET := Vector2(0.0, -10.0)  # target 중앙 (몸통 정가운데, 살짝 위)
+const PUNCTURE_OFFSET := Vector2(0.0, -10.0)  # JAWS 와 동일 center — 잇자국 = 무는 위치
+const JAW_OPEN_DIST := 90.0  # SNAP 전 위/아래 row 떨어진 거리
 # SNAP 종료 시 위/아래 row 거리. 송곳니가 지그재그로 비집고 들어가는 깊이 결정 —
 # 30 이면 위 송곳니 (h≈48) 끝이 아래 송곳니 중간 정도까지 박힘 (사이즈 mix 자연스러움).
 const JAW_CLOSED_DIST := 30.0
-const JAWS_WIDTH      := 160.0
-const PUNCTURE_AREA   := Vector2(76.0, 80.0)
+const JAWS_WIDTH := 160.0
+const PUNCTURE_AREA := Vector2(76.0, 80.0)
 
 # 위 송곳니 6개 — 좌우 대칭 (small/big/huge/huge/big/small)
 const FANG_TOP := [
 	# {width, height}
-	[6.0, 22.8],   # small
+	[6.0, 22.8],  # small
 	[10.8, 40.8],  # big
 	[13.2, 48.0],  # huge
 	[13.2, 48.0],  # huge
 	[10.8, 40.8],  # big
-	[6.0, 22.8],   # small
+	[6.0, 22.8],  # small
 ]
 # 아래 송곳니 5개 — 위 6개 사이 5 gap 에 정확히 맞물리는 사이즈/배치 (좌우 대칭).
 # 양 끝 small (위 small↔big 사이) / 중간 big (위 big↔huge 사이) / 가운데 huge (위 huge↔huge 사이).
 const FANG_BOT := [
-	[6.0, 22.8],   # small  — 양 끝
+	[6.0, 22.8],  # small  — 양 끝
 	[10.8, 40.8],  # big    — 중간
 	[13.2, 48.0],  # huge   — 가운데
 	[10.8, 40.8],  # big    — 중간
-	[6.0, 22.8],   # small  — 양 끝
+	[6.0, 22.8],  # small  — 양 끝
 ]
 
 # SFX
@@ -80,8 +68,8 @@ signal screen_effect
 var _caster := Vector2.ZERO
 var _target := Vector2.ZERO
 
-var _snarl_age: float = -1.0       # WINDUP 시 0.3s 페이드
-var _jaws_age: float = -1.0        # JAWS APPEAR 부터 진행
+var _snarl_age: float = -1.0  # WINDUP 시 0.3s 페이드
+var _jaws_age: float = -1.0  # JAWS APPEAR 부터 진행
 var _jaws_phase: String = "hidden"  # hidden | appear | snap | clamp | release | done
 var _puncture_age: float = -1.0
 var _drip_timer: float = 0.0
@@ -89,10 +77,26 @@ var _drip_active_time: float = -1.0  # > 0 동안 drip emit
 
 var _particles: Array = []  # {pos, vel, life, max_life, r, kind, grav, rot, vrot}
 
+
+func _pcount(n: int) -> int:
+	if _particle_scale_override > 0.0:
+		return maxi(1, int(round(n * _particle_scale_override)))
+	var gs := get_node_or_null("/root/GameSettings")
+	return n if gs == null else maxi(1, int(round(n * gs.particle_count_scale())))
+
+
+func _scale() -> float:
+	if _particle_scale_override > 0.0:
+		return _particle_scale_override
+	var gs := get_node_or_null("/root/GameSettings")
+	return 1.0 if gs == null else gs.particle_count_scale()
+
+
 func play(caster: Vector2, target: Vector2) -> void:
 	_caster = caster
 	_target = target
 	_run_sequence()
+
 
 func _run_sequence() -> void:
 	# 1. WINDUP — caster 위 snarl marks 페이드인
@@ -124,6 +128,7 @@ func _run_sequence() -> void:
 	# 6. DRIP 잔여 시간 + WAIT
 	await get_tree().create_timer(maxf(0.0, DRIP_TIME - CLAMP_TIME - FADE_TIME) + WAIT_TIME).timeout
 	queue_free()
+
 
 func _process(delta: float) -> void:
 	# 페이즈별 age 진행
@@ -162,6 +167,7 @@ func _process(delta: float) -> void:
 			p["rot"] = float(p.get("rot", 0.0)) + float(p["vrot"]) * delta
 	queue_redraw()
 
+
 func _draw() -> void:
 	if _snarl_age >= 0.0:
 		_draw_snarl()
@@ -171,6 +177,7 @@ func _draw() -> void:
 	if _jaws_phase != "hidden" and _jaws_phase != "done":
 		_draw_jaws()
 	_draw_particles()
+
 
 # ── SNARL — caster 우상단 3개 빛 라인, 0.3s 페이드 (40% 시점 peak) ──
 func _draw_snarl() -> void:
@@ -193,8 +200,19 @@ func _draw_snarl() -> void:
 		var dir := Vector2(cos(rot), sin(rot))
 		var end: Vector2 = start + dir * float(c["len"])
 		# gradient — 가운데 밝게, 끝 페이드. 단순화로 2 segment 그라데이션.
-		draw_line(start + dir * float(c["len"]) * 0.2, end, Color(COL_BONE_HOT.r, COL_BONE_HOT.g, COL_BONE_HOT.b, alpha * 0.8), 3.0)
-		draw_line(start, start + dir * float(c["len"]) * 0.3, Color(COL_BONE_MID.r, COL_BONE_MID.g, COL_BONE_MID.b, alpha * 0.4), 2.5)
+		draw_line(
+				start + dir * float(c["len"]) * 0.2,
+				end,
+				Color(COL_BONE_HOT.r, COL_BONE_HOT.g, COL_BONE_HOT.b, alpha * 0.8),
+				3.0
+		)
+		draw_line(
+				start,
+				start + dir * float(c["len"]) * 0.3,
+				Color(COL_BONE_MID.r, COL_BONE_MID.g, COL_BONE_MID.b, alpha * 0.4),
+				2.5
+		)
+
 
 # ── JAWS — 위/아래 송곳니 줄 ──
 # appear: open 상태 (위로 -90, 아래로 +90 떨어짐)
@@ -244,6 +262,7 @@ func _draw_jaws() -> void:
 	# 아래 송곳니
 	_draw_jaw_row(center + Vector2(0.0, bot_offset_y), FANG_BOT, false, alpha)
 
+
 # 송곳니 한 줄 + gum (잇몸 아치)
 func _draw_jaw_row(center: Vector2, fangs: Array, is_top: bool, alpha: float) -> void:
 	var total_width: float = 0.0
@@ -276,16 +295,27 @@ func _draw_jaw_row(center: Vector2, fangs: Array, is_top: bool, alpha: float) ->
 			base_y = gum_y - gum_h * 0.5 + 2.0
 			apex_y = base_y - fh
 		var poly := PackedVector2Array()
-		poly.push_back(Vector2(x, base_y))                       # 좌상
-		poly.push_back(Vector2(x + fw, base_y))                  # 우상
-		poly.push_back(Vector2(x + fw * 0.5, apex_y))            # 뾰족 끝
+		poly.push_back(Vector2(x, base_y))  # 좌상
+		poly.push_back(Vector2(x + fw, base_y))  # 우상
+		poly.push_back(Vector2(x + fw * 0.5, apex_y))  # 뾰족 끝
 		# gradient 매핑 — 단색 (mid) + 하이라이트 (좌 edge) + 그림자 (우 edge)
 		draw_polygon(poly, [Color(COL_BONE_MID.r, COL_BONE_MID.g, COL_BONE_MID.b, alpha)])
 		# 좌 edge 하이라이트
-		draw_line(Vector2(x, base_y), Vector2(x + fw * 0.5, apex_y), Color(COL_BONE_HOT.r, COL_BONE_HOT.g, COL_BONE_HOT.b, alpha * 0.85), 1.2)
+		draw_line(
+				Vector2(x, base_y),
+				Vector2(x + fw * 0.5, apex_y),
+				Color(COL_BONE_HOT.r, COL_BONE_HOT.g, COL_BONE_HOT.b, alpha * 0.85),
+				1.2
+		)
 		# 우 edge 그림자
-		draw_line(Vector2(x + fw, base_y), Vector2(x + fw * 0.5, apex_y), Color(COL_BONE_SHADOW.r, COL_BONE_SHADOW.g, COL_BONE_SHADOW.b, alpha * 0.7), 1.0)
+		draw_line(
+				Vector2(x + fw, base_y),
+				Vector2(x + fw * 0.5, apex_y),
+				Color(COL_BONE_SHADOW.r, COL_BONE_SHADOW.g, COL_BONE_SHADOW.b, alpha * 0.7),
+				1.0
+		)
 		x += fw + 2.0
+
 
 # SNAP 트레일 블러 — 위/아래 호 모양 빛 (단순화: 두 ellipse)
 func _draw_jaw_blur(center: Vector2, alpha: float) -> void:
@@ -299,6 +329,7 @@ func _draw_jaw_blur(center: Vector2, alpha: float) -> void:
 	draw_set_transform(center + Vector2(0.0, 30.0), 0.0, Vector2(1.0, 0.5))
 	draw_circle(Vector2.ZERO, 60.0, col)
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
 
 # ── PUNCTURES — 8개 핏자국 (위 4 + 아래 4) + drip line ──
 func _draw_punctures() -> void:
@@ -322,6 +353,7 @@ func _draw_punctures() -> void:
 		# 아래 자국 + drip line 위로
 		_draw_one_puncture(Vector2(px, bot_y), alpha, false)
 
+
 func _draw_one_puncture(pos: Vector2, alpha: float, drip_down: bool) -> void:
 	# 핏자국 점 (radial: bright → blood → deep)
 	draw_circle(pos, 4.0, Color(COL_BLOOD_BRIGHT.r, COL_BLOOD_BRIGHT.g, COL_BLOOD_BRIGHT.b, alpha))
@@ -331,7 +363,13 @@ func _draw_one_puncture(pos: Vector2, alpha: float, drip_down: bool) -> void:
 	var drip_len: float = 14.0
 	var end: Vector2 = pos + Vector2(0.0, drip_len if drip_down else -drip_len)
 	draw_line(pos, end, Color(COL_BLOOD.r, COL_BLOOD.g, COL_BLOOD.b, alpha * 0.7), 1.5)
-	draw_line(end, pos + Vector2(0.0, (drip_len + 4.0) if drip_down else -(drip_len + 4.0)), Color(COL_BLOOD_DEEP.r, COL_BLOOD_DEEP.g, COL_BLOOD_DEEP.b, alpha * 0.3), 1.0)
+	draw_line(
+			end,
+			pos + Vector2(0.0, (drip_len + 4.0) if drip_down else -(drip_len + 4.0)),
+			Color(COL_BLOOD_DEEP.r, COL_BLOOD_DEEP.g, COL_BLOOD_DEEP.b, alpha * 0.3),
+			1.0
+	)
+
 
 # ── 파티클 spawn ──
 func _spawn_blood_burst() -> void:
@@ -368,6 +406,7 @@ func _spawn_blood_burst() -> void:
 			"rot": randf() * PI, "vrot": (randf() - 0.5) * 24.0,
 		})
 
+
 func _spawn_drip() -> void:
 	var pos: Vector2 = _target + JAWS_OFFSET
 	for _i in _pcount(3):
@@ -380,6 +419,7 @@ func _spawn_drip() -> void:
 			"r": 2.0 + randf() * 1.5, "kind": "drip", "grav": 0.12 * 60.0,
 		})
 
+
 func _draw_particles() -> void:
 	for p in _particles:
 		var k: float = float(p["life"]) / float(p["max_life"])
@@ -388,7 +428,9 @@ func _draw_particles() -> void:
 		var r: float = float(p["r"])
 		match p["kind"]:
 			"blood", "drip":
-				var col := Color(COL_BLOOD.r * (1.0 - k * 0.4), COL_BLOOD.g, COL_BLOOD.b, 0.95 * alpha)
+				var col := Color(
+						COL_BLOOD.r * (1.0 - k * 0.4), COL_BLOOD.g, COL_BLOOD.b, 0.95 * alpha
+				)
 				var vel: Vector2 = p["vel"]
 				if vel.length() > 130.0:
 					var ang := vel.angle()

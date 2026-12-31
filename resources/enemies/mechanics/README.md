@@ -8,9 +8,9 @@ extends RefCounted
 const ID := "sig_greek"
 
 static func enemy_damaged(bm: Object, me: int, ev: Dictionary) -> void:
-	if ev.target != me or ev.is_poison or ev.amount < bm._combat_literal(150):
+	if ev.target != me or ev.is_poison or ev.amount < bm.combat_literal(150):
 		return
-	bm._apply_status_to_enemy(me, "strength", bm._combat_literal(10))
+	bm._apply_status_to_enemy(me, "strength", bm.combat_literal(10))
 	bm.mech_notify("enemy_%d" % me)
 ```
 
@@ -23,7 +23,7 @@ static func enemy_damaged(bm: Object, me: int, ev: Dictionary) -> void:
 - 전역 장치를 적에 명시로도 붙일 수 있다. 그러면 `me = -1` 과 `me = 적 번호` 로 따로 불리고 상태도 따로다.
 - **깃발**: 장치 파일에 `const FLAGS := ["no_mark_crit"]` 를 적으면, 그 장치가 전역이거나 살아 있는 적에 붙어 있는 동안 `EnemyMechanics.has_flag(bm, "no_mark_crit")` 가 true. 기본 규칙이 읽는 깃발은 지금 하나: `no_mark_crit` = 표식 찍힌 영웅을 적이 때릴 때의 치명타 확률 증가를 끈다(영웅이 적에게 찍는 표식은 그대로).
 - 매개변수 이름: `amt_` = 옛 단위(×10) 체력류 정수, 전투에 들어갈 때 한 번 나뉜다. `pct_` = 퍼센트, `n_` = 횟수·턴, 둘은 그대로다. 막·엘리트 배율은 `amt_` 를 키우지 않으니 체력에 비례해야 하면 `pct_`.
-- 코드 안의 체력류 상수는 `bm._combat_literal(150)`(지금 수치 15, 옛 수치 150).
+- 코드 안의 체력류 상수는 `bm.combat_literal(150)`(지금 수치 15, 옛 수치 150).
 
 ## 사건 훅 — `static func <이름>(bm, me, ev)`
 

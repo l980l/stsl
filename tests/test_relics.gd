@@ -14,6 +14,7 @@ var passed: int = 0
 var failed: int = 0
 var _to_free: Array = []
 
+
 func run_all() -> Dictionary:
 	test_relic_pool_size()
 	test_trigger_type_values()
@@ -48,6 +49,7 @@ func run_all() -> Dictionary:
 	_to_free.clear()
 	return {"passed": passed, "failed": failed}
 
+
 func _assert(cond: bool, msg: String) -> void:
 	if cond:
 		passed += 1
@@ -55,6 +57,7 @@ func _assert(cond: bool, msg: String) -> void:
 	else:
 		failed += 1
 		print("  FAIL: " + msg)
+
 
 func _build_pool() -> Array:
 	# game_manager.gd와 동일한 로직 인라인
@@ -74,16 +77,19 @@ func _build_pool() -> Array:
 		pool.append(r)
 	return pool
 
+
 func _make_tm() -> TeamManagerClass:
 	var tm := TeamManagerClass.new()
 	_to_free.append(tm)
 	return tm
+
 
 func _make_hero(id: String, hp: int) -> Resource:
 	var h := HeroRes.new()
 	h.hero_id = id
 	h.max_hp = hp
 	return h
+
 
 func _make_enemy(hp: int) -> Resource:
 	var e := EnemyRes.new()
@@ -95,13 +101,15 @@ func _make_enemy(hp: int) -> Resource:
 	e.intent_pattern = [intent]
 	return e
 
+
 # ──────────────────────────────────────────────
 
 func test_relic_pool_size() -> void:
 	print("[TestRelics] test_relic_pool_size")
-	var RelicsGd = load("res://resources/relics/relics.gd")
+	var RelicsGd: GDScript = load("res://resources/relics/relics.gd")
 	var pool: Array = RelicsGd.build_pool()
 	_assert(pool.size() == 42, "릴릭 풀 42종 (40 + speed 2: 신속의 인장, 시간의 모래시계)")
+
 
 func test_trigger_type_values() -> void:
 	print("[TestRelics] test_trigger_type_values")
@@ -110,6 +118,7 @@ func test_trigger_type_values() -> void:
 	_assert(RelicRes.TriggerType.PLAYER_TURN_START == 2, "PLAYER_TURN_START == 2")
 	_assert(RelicRes.TriggerType.ON_HERO_DAMAGED == 4, "ON_HERO_DAMAGED == 4 (BATTLE_WIN 폐기)")
 
+
 func test_effect_type_values() -> void:
 	print("[TestRelics] test_effect_type_values")
 	_assert(RelicRes.EffectType.HEAL == 0, "HEAL == 0")
@@ -117,6 +126,7 @@ func test_effect_type_values() -> void:
 	_assert(RelicRes.EffectType.BLOCK == 8, "BLOCK == 8")
 	_assert(RelicRes.EffectType.DAMAGE_HERO == 9, "DAMAGE_HERO == 9")
 	_assert(RelicRes.EffectType.RUN_STRENGTH == 10, "RUN_STRENGTH == 10")
+
 
 func test_relic_battle_start_trigger() -> void:
 	print("[TestRelics] test_relic_battle_start_trigger")
@@ -129,6 +139,7 @@ func test_relic_battle_start_trigger() -> void:
 	_assert(relic.trigger == RelicRes.TriggerType.BATTLE_START, "독약 병 트리거 BATTLE_START")
 	_assert(relic.value == 3, "독약 병 value == 3")
 
+
 func test_relic_owner_hero_id_set() -> void:
 	print("[TestRelics] test_relic_owner_hero_id_set")
 	# 캐릭터 전용 릴릭 3종 검증
@@ -139,6 +150,7 @@ func test_relic_owner_hero_id_set() -> void:
 			owned_count += 1
 	_assert(owned_count == 3, "전용 릴릭 3종 확인")
 
+
 func test_relic_no_duplicate_names() -> void:
 	print("[TestRelics] test_relic_no_duplicate_names")
 	var pool := _build_pool()
@@ -146,6 +158,7 @@ func test_relic_no_duplicate_names() -> void:
 	for r in pool:
 		_assert(r.relic_name not in names, "중복 없음: %s" % r.relic_name)
 		names.append(r.relic_name)
+
 
 func test_increase_max_hp() -> void:
 	print("[TestRelics] test_increase_max_hp")
@@ -155,6 +168,7 @@ func test_increase_max_hp() -> void:
 	tm.increase_max_hp("napoleon", 15)
 	_assert(tm.get_hero("napoleon").max_hp == old_max + 15, "increase_max_hp +15")
 	_assert(tm.get_current_hp("napoleon") == old_max + 15, "현재 HP도 +15 증가")
+
 
 func test_relic_heal_fields() -> void:
 	print("[TestRelics] test_relic_heal_fields")
@@ -168,10 +182,12 @@ func test_relic_heal_fields() -> void:
 	_assert(relic.effect_type == RelicRes.EffectType.HEAL, "버닝 블러드 효과 HEAL")
 	_assert(relic.value == 2, "버닝 블러드 회복량 2")
 
+
 func test_is_cursed_field_exists() -> void:
 	print("[TestRelics] test_is_cursed_field_exists")
 	var r := RelicRes.new()
 	_assert(r.is_cursed == false, "is_cursed 기본값 false")
+
 
 func test_penalty_fields_exist() -> void:
 	print("[TestRelics] test_penalty_fields_exist")
@@ -183,6 +199,7 @@ func test_penalty_fields_exist() -> void:
 	_assert(r.penalty_value == 3, "penalty_value 설정 가능")
 	_assert(r.penalty_trigger == RelicRes.TriggerType.PLAYER_TURN_START, "penalty_trigger 설정 가능")
 
+
 func test_damage_hero_effect_bypasses_block() -> void:
 	print("[TestRelics] test_damage_hero_effect_bypasses_block")
 	var tm := _make_tm()
@@ -190,6 +207,7 @@ func test_damage_hero_effect_bypasses_block() -> void:
 	tm.add_hero(hero)
 	tm.take_damage("napoleon", 5)
 	_assert(tm.get_current_hp("napoleon") == 65, "take_damage 직접 호출 시 HP 감소")
+
 
 func test_cursed_relic_has_is_cursed_true() -> void:
 	print("[TestRelics] test_cursed_relic_has_is_cursed_true")
@@ -199,11 +217,16 @@ func test_cursed_relic_has_is_cursed_true() -> void:
 	_assert(r.is_cursed == true, "저주 렐릭 is_cursed=true")
 	_assert(r.relic_name == "악마의 계약", "저주 렐릭 이름 확인")
 
+
 func test_penalty_effect_type_settable() -> void:
 	print("[TestRelics] test_penalty_effect_type_settable")
 	var r := RelicRes.new()
 	r.penalty_effect_type = RelicRes.EffectType.DAMAGE_HERO
-	_assert(r.penalty_effect_type == RelicRes.EffectType.DAMAGE_HERO, "penalty_effect_type DAMAGE_HERO 설정 가능")
+	_assert(
+			r.penalty_effect_type == RelicRes.EffectType.DAMAGE_HERO,
+			"penalty_effect_type DAMAGE_HERO 설정 가능"
+	)
+
 
 func test_relic_pool_has_new_relics() -> void:
 	print("[TestRelics] test_relic_pool_has_new_relics")
@@ -221,6 +244,7 @@ func test_relic_pool_has_new_relics() -> void:
 				break
 		_assert(found, "렐릭 존재: %s" % name)
 
+
 func test_cursed_relics_in_pool() -> void:
 	print("[TestRelics] test_cursed_relics_in_pool")
 	var cursed_names := ["악마의 계약", "저주받은 왕관", "피의 서약"]
@@ -229,6 +253,7 @@ func test_cursed_relics_in_pool() -> void:
 		r.relic_name = name
 		r.is_cursed = true
 		_assert(r.is_cursed, "저주 렐릭 is_cursed: %s" % name)
+
 
 func test_hero_relics_second_set() -> void:
 	print("[TestRelics] test_hero_relics_second_set")
@@ -242,10 +267,15 @@ func test_hero_relics_second_set() -> void:
 				break
 		_assert(found, "2번째 전용 렐릭 존재: %s" % name)
 
+
 func test_act2_relics_exist() -> void:
 	print("[TestRelics] test_act2_relics_exist")
-	var act2_names := ["relic.ankh_of_life.name", "relic.eye_of_horus.name", "relic.scarab_talisman.name"]
-	var RelicsGd = load("res://resources/relics/relics.gd")
+	var act2_names := [
+		"relic.ankh_of_life.name",
+		"relic.eye_of_horus.name",
+		"relic.scarab_talisman.name",
+	]
+	var RelicsGd: GDScript = load("res://resources/relics/relics.gd")
 	var pool: Array = RelicsGd.build_pool()
 	for name in act2_names:
 		var found := false
@@ -256,55 +286,64 @@ func test_act2_relics_exist() -> void:
 		_assert(found, "Act2 렐릭 존재: %s" % name)
 	var eye: Resource = null
 	for r in pool:
-		if r.relic_name == "relic.eye_of_horus.name": eye = r
+		if r.relic_name == "relic.eye_of_horus.name":
+			eye = r
 	_assert(eye != null and eye.owner_hero_id == "cleopatra", "호루스의 눈 — 클레오파트라 전용")
+
 
 func test_buddhist_relics_exist() -> void:
 	print("[TestRelics] test_buddhist_relics_exist")
-	var RelicsGd = load("res://resources/relics/relics.gd")
+	var RelicsGd: GDScript = load("res://resources/relics/relics.gd")
 	var pool: Array = RelicsGd.build_pool()
 	var names := pool.map(func(r): return r.relic_name)
 	_assert("relic.dharma_seal.name" in names, "법인 존재")
 	_assert("relic.dharma_drum.name" in names, "법고 존재")
 	_assert("relic.prayer_beads.name" in names, "염주 존재")
-	var RelicRes = load("res://resources/relic_resource.gd")
+	var RelicRes: GDScript = load("res://resources/relic_resource.gd")
 	# 차별화: BATTLE_START → ENERGY +1 (iron_will과 100% 동일) → PASSIVE → MAX_HP +20
-	var seal = pool.filter(func(r): return r.relic_name == "relic.dharma_seal.name")[0]
+	var seal: Variant = pool.filter(func(r): return r.relic_name == "relic.dharma_seal.name")[0]
 	_assert(seal.trigger == RelicRes.TriggerType.PASSIVE, "법인 트리거=PASSIVE")
 	_assert(seal.effect_type == RelicRes.EffectType.MAX_HP, "법인 효과=MAX_HP")
 	_assert(seal.value == 20, "법인 value=20")
 
+
 func test_daoist_relics_exist() -> void:
 	print("[TestRelics] test_daoist_relics_exist")
-	var RelicsGd = load("res://resources/relics/relics.gd")
+	var RelicsGd: GDScript = load("res://resources/relics/relics.gd")
 	var pool: Array = RelicsGd.build_pool()
 	_assert(pool.size() == 42, "릴릭 풀 42종 (40 + speed 2: 신속의 인장, 시간의 모래시계)")
 	var names := pool.map(func(r): return r.relic_name)
 	_assert("relic.yin_yang_mirror.name" in names, "음양경 존재")
 	_assert("relic.five_elements_jade.name" in names, "오행 옥 존재")
 	_assert("relic.immortal_crane_feather.name" in names, "선학 깃털 존재")
-	var RelicRes2 = load("res://resources/relic_resource.gd")
-	var mirror = pool.filter(func(r): return r.relic_name == "relic.yin_yang_mirror.name")[0]
+	var RelicRes2: GDScript = load("res://resources/relic_resource.gd")
+	var mirror: Variant = pool.filter(
+			func(r): return r.relic_name == "relic.yin_yang_mirror.name"
+	)[0]
 	_assert(mirror.trigger == RelicRes2.TriggerType.BATTLE_START, "음양경 트리거=BATTLE_START")
 	_assert(mirror.effect_type == RelicRes2.EffectType.COST_REDUCTION, "음양경 효과=COST_REDUCTION")
 	_assert(mirror.value == 1, "음양경 value=1")
 
+
 func test_japanese_relics_exist() -> void:
 	print("[TestRelics] test_japanese_relics_exist")
-	var RelicsGd = load("res://resources/relics/relics.gd")
+	var RelicsGd: GDScript = load("res://resources/relics/relics.gd")
 	var pool: Array = RelicsGd.build_pool()
 	_assert(pool.size() == 42, "릴릭 풀 42종 (40 + speed 2: 신속의 인장, 시간의 모래시계)")
 	var names := pool.map(func(r): return r.relic_name)
 	_assert("relic.ghost_talisman.name" in names, "귀신 부적 존재")
 	_assert("relic.tengu_feather.name" in names, "텐구의 깃털 존재")
 	_assert("relic.orochi_scale.name" in names, "오로치의 비늘 존재")
-	var RelicRes2 = load("res://resources/relic_resource.gd")
+	var RelicRes2: GDScript = load("res://resources/relic_resource.gd")
 	# 재설계: BATTLE_START → RUN_STRENGTH (점점 강해지는 렐릭, BATTLE_WIN 폐기)
-	var feather = pool.filter(func(r): return r.relic_name == "relic.tengu_feather.name")[0]
+	var feather: Variant = pool.filter(
+			func(r): return r.relic_name == "relic.tengu_feather.name"
+	)[0]
 	_assert(feather.trigger == RelicRes2.TriggerType.BATTLE_START, "텐구의 깃털 트리거=BATTLE_START")
 	_assert(feather.effect_type == RelicRes2.EffectType.RUN_STRENGTH, "텐구의 깃털 효과=RUN_STRENGTH")
 	_assert(feather.status_type == "battles_strength", "텐구의 깃털 status_type=battles_strength")
 	_assert(feather.value == 2, "텐구의 깃털 value=2")
+
 
 # ──────────────────────────────────────────────
 # Phase 3 신규 렐릭 동작 통합 테스트
@@ -312,19 +351,22 @@ func test_japanese_relics_exist() -> void:
 
 const GameManagerClass = preload("res://autoload/game_manager.gd")
 
+
 func _make_gm_with_tm(tm: TeamManagerClass) -> GameManagerClass:
 	var gm := GameManagerClass.new()
 	gm._test_tm_override = tm
 	_to_free.append(gm)
 	return gm
 
+
 func _find_relic(name: String) -> Resource:
-	var RelicsGd = load("res://resources/relics/relics.gd")
+	var RelicsGd: GDScript = load("res://resources/relics/relics.gd")
 	var pool: Array = RelicsGd.build_pool()
 	for r in pool:
 		if r.relic_name == name:
 			return r
 	return null
+
 
 func test_dharma_seal_increases_max_hp_on_add() -> void:
 	print("[TestRelics] test_dharma_seal_increases_max_hp_on_add")
@@ -341,6 +383,7 @@ func test_dharma_seal_increases_max_hp_on_add() -> void:
 	_assert(tm.get_hero("napoleon").max_hp == old_max + 20,
 		"법인 추가 직후 max_hp +20 (이전: %d, 현재: %d)" % [old_max, tm.get_hero("napoleon").max_hp])
 
+
 func test_passive_max_hp_applied_to_all_heroes() -> void:
 	print("[TestRelics] test_passive_max_hp_applied_to_all_heroes")
 	var tm := _make_tm()
@@ -355,6 +398,7 @@ func test_passive_max_hp_applied_to_all_heroes() -> void:
 	gm.add_relic(artifact)
 	_assert(tm.get_hero("napoleon").max_hp == 115, "napoleon max_hp 100+15=115")
 	_assert(tm.get_hero("cleopatra").max_hp == 95, "cleopatra max_hp 80+15=95")
+
 
 func test_ankh_of_life_condition_value_threshold() -> void:
 	print("[TestRelics] test_ankh_of_life_condition_value_threshold")
@@ -372,6 +416,7 @@ func test_ankh_of_life_condition_value_threshold() -> void:
 	gm.trigger_relics(RelicRes.TriggerType.ON_HERO_DAMAGED, {"amount": 15})
 	_assert(tm.get_current_hp("napoleon") == 55, "15 피해 시 ankh HEAL 5 (HP 50→55)")
 
+
 func test_idun_apple_heals_on_turn_end_trigger() -> void:
 	print("[TestRelics] test_idun_apple_heals_on_turn_end_trigger")
 	var tm := _make_tm()
@@ -382,6 +427,7 @@ func test_idun_apple_heals_on_turn_end_trigger() -> void:
 	gm.trigger_relics(RelicRes.TriggerType.PLAYER_TURN_END)
 	_assert(tm.get_current_hp("napoleon") == 73,
 		"이둔 사과 PLAYER_TURN_END HEAL 3 (70→73, 실제: %d)" % tm.get_current_hp("napoleon"))
+
 
 func test_tengu_feather_run_strength() -> void:
 	print("[TestRelics] test_tengu_feather_run_strength")
@@ -409,6 +455,7 @@ func test_tengu_feather_run_strength() -> void:
 	var sp2: int = bm2._active_powers.get("power.strength_player:napoleon", {}).get("value", 0)
 	_assert(sp2 == 7, "enemies_killed=7 → 운명의 룬 strength_player +7 (실제: %d)" % sp2)
 
+
 func test_scarab_talisman_uses_status_type_field() -> void:
 	print("[TestRelics] test_scarab_talisman_uses_status_type_field")
 	# 필드 검증 — APPLY_STATUS_ENEMY 처리에서 status_type을 읽도록 수정됐는지 (Phase 3 버그 수정)
@@ -416,7 +463,10 @@ func test_scarab_talisman_uses_status_type_field() -> void:
 	_assert(scarab != null, "스카라베 부적 풀 존재")
 	if scarab == null:
 		return
-	_assert(scarab.effect_type == RelicRes.EffectType.APPLY_STATUS_ENEMY, "스카라베 effect_type=APPLY_STATUS_ENEMY")
+	_assert(
+			scarab.effect_type == RelicRes.EffectType.APPLY_STATUS_ENEMY,
+			"스카라베 effect_type=APPLY_STATUS_ENEMY"
+	)
 	_assert(scarab.status_type == "poison", "스카라베 status_type=poison (Phase 3에서 명시)")
 	_assert(scarab.value == 40, "스카라베 value=40")
 	# orochi_scale도 status_type 검증 — 이전엔 무시되던 weak 부여가 살아남
@@ -425,6 +475,7 @@ func test_scarab_talisman_uses_status_type_field() -> void:
 	if orochi == null:
 		return
 	_assert(orochi.status_type == "weak", "오로치 status_type=weak (이전 버그로 poison 부여)")
+
 
 func test_sacred_scroll_draws_only_on_matching_turn() -> void:
 	print("[TestRelics] test_sacred_scroll_draws_only_on_matching_turn")
@@ -436,9 +487,9 @@ func test_sacred_scroll_draws_only_on_matching_turn() -> void:
 	var gm := _make_gm_with_tm(tm)
 	gm._test_dm_override = dm
 	# 2번째 턴 두루마리 — condition_value=2
-	var RelicsGd = load("res://resources/relics/relics.gd")
+	var RelicsGd: GDScript = load("res://resources/relics/relics.gd")
 	gm.relics.append(RelicsGd._make_sacred_scroll(2))
-	var CardRes = load("res://resources/card_resource.gd")
+	var CardRes: GDScript = load("res://resources/card_resource.gd")
 	for i in range(5):
 		dm._heroes["napoleon"]["draw"].append(CardRes.new())
 	# 1턴 — condition_value 2 != turn 1 → 미발동

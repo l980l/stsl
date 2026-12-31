@@ -1,21 +1,26 @@
 extends SceneTree
 
+
 class DeathTurnBattle extends "res://autoload/battle_manager.gd":
 	var progressed := false
 	func _run_next_actor_turn() -> void:
 		progressed = true
 
+
 func _initialize() -> void:
 	call_deferred("_run")
 
+
 func _run() -> void:
-	if not ProjectSettings.globalize_path("user://").get_base_dir().get_file().begins_with("STSL-campaign-bot-"):
+	if not ProjectSettings.globalize_path("user://").get_base_dir().get_file().begins_with(
+			"STSL-campaign-bot-"
+	):
 		printerr("Use a fresh isolated campaign-bot project")
 		quit(2)
 		return
-	var tm = root.get_node("TeamManager")
-	var gm = root.get_node("GameManager")
-	var bm = root.get_node("BattleManager")
+	var tm: Node = root.get_node("TeamManager")
+	var gm: Node = root.get_node("GameManager")
+	var bm: Node = root.get_node("BattleManager")
 	tm.clear()
 	for id in ["napoleon", "yi_sun_sin"]:
 		tm.add_hero(gm._make_hero_by_id(id))
@@ -25,7 +30,7 @@ func _run() -> void:
 	var ok: bool = bm._hero_status.napoleon.silence == 1 and bm._hero_status.yi_sun_sin.silence == 1
 	bm._phase_hero_post("napoleon")
 	ok = ok and bm._hero_status.napoleon.silence == 0
-	var local_team = load("res://autoload/team_manager.gd").new()
+	var local_team: Variant = load("res://autoload/team_manager.gd").new()
 	for id in ["napoleon", "yi_sun_sin"]:
 		local_team.add_hero(gm._make_hero_by_id(id))
 	var death_battle := DeathTurnBattle.new()

@@ -10,6 +10,7 @@ var _fireball_made: bool = false
 var _ambient_smoke: GPUParticles2D
 var _ambient_made: bool = false
 
+
 func _spawn_fireball(pos: Vector2) -> void:
 	if _fireball_made:
 		return
@@ -22,7 +23,9 @@ func _spawn_fireball(pos: Vector2) -> void:
 		"direction": Vector2.UP, "spread": 180.0,
 		"gravity": -36.0 * bs, "damping": 3.0,
 		"size_min": 23.0 * bs, "size_max": 44.0 * bs,
-		"color_ramp": _Helpers.make_color_ramp(COL_HOT, Color(1.0, 0.85, 0.55), COL_MID, 0.95, 0.8, 0.0),
+		"color_ramp": _Helpers.make_color_ramp(
+				COL_HOT, Color(1.0, 0.85, 0.55), COL_MID, 0.95, 0.8, 0.0
+		),
 	})
 	core.position = pos
 	add_child(core)
@@ -33,7 +36,9 @@ func _spawn_fireball(pos: Vector2) -> void:
 		"direction": Vector2.UP, "spread": 180.0,
 		"gravity": -90.0 * bs, "damping": 3.0,
 		"size_min": 23.0 * bs, "size_max": 62.0 * bs,
-		"color_ramp": _Helpers.make_color_ramp(COL_HOT, Color(1.0, 0.85, 0.5), COL_DEEP, 0.95, 0.75, 0.0),
+		"color_ramp": _Helpers.make_color_ramp(
+				COL_HOT, Color(1.0, 0.85, 0.5), COL_DEEP, 0.95, 0.75, 0.0
+		),
 	})
 	fireball.position = pos
 	add_child(fireball)
@@ -44,7 +49,9 @@ func _spawn_fireball(pos: Vector2) -> void:
 		"direction": Vector2.UP, "spread": 180.0,
 		"gravity": -54.0 * bs, "damping": 3.0,
 		"size_min": 10.0 * bs, "size_max": 29.0 * bs,
-		"color_ramp": _Helpers.make_color_ramp(COL_HOT, Color(1.0, 0.85, 0.5), COL_DEEP, 0.95, 0.75, 0.0),
+		"color_ramp": _Helpers.make_color_ramp(
+				COL_HOT, Color(1.0, 0.85, 0.5), COL_DEEP, 0.95, 0.75, 0.0
+		),
 	})
 	flame.position = pos
 	add_child(flame)
@@ -120,6 +127,7 @@ func _spawn_fireball(pos: Vector2) -> void:
 		240.0 * bs, 720.0 * bs, 1260.0 * bs, 3.0 * bs, 8.0 * bs)
 	chunk.position = pos
 	add_child(chunk)
+
 
 func _spawn_ambient_smoke() -> void:
 	if _ambient_made:

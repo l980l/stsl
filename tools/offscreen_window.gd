@@ -7,14 +7,18 @@ extends Node
 ## window no longer covers the desktop or takes the developer's clicks.
 const VISIBLE_SLIVER := 2
 
+
 func _ready() -> void:
 	if OS.get_environment("STSL_RENDER_OFFSCREEN") != "1" or DisplayServer.get_name() == "headless":
 		set_process(false)
 		return
 	process_mode = Node.PROCESS_MODE_ALWAYS
 
+
 func _process(_delta: float) -> void:
 	var screen := DisplayServer.window_get_current_screen()
-	var corner := DisplayServer.screen_get_position(screen) + DisplayServer.screen_get_size(screen) - Vector2i(VISIBLE_SLIVER, VISIBLE_SLIVER)
+	var corner := DisplayServer.screen_get_position(
+			screen
+	) + DisplayServer.screen_get_size(screen) - Vector2i(VISIBLE_SLIVER, VISIBLE_SLIVER)
 	if DisplayServer.window_get_position() != corner:
 		DisplayServer.window_set_position(corner)

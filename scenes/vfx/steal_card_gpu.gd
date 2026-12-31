@@ -8,12 +8,14 @@ const _Helpers = preload("res://scenes/vfx/gpu_particle_helpers.gd")
 
 var _peak_made: bool = false
 
+
 func _process(delta: float) -> void:
 	super._process(delta)
 	var ga: float = _global_alpha()
 	for child in get_children():
 		if child is GPUParticles2D:
 			child.modulate.a = ga
+
 
 func _spawn_catch_burst() -> void:
 	if _peak_made:

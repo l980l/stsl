@@ -7,10 +7,12 @@ const DISPLAY_SECONDS := 3.0
 
 @onready var _label: Label = $Label
 
+
 func _ready() -> void:
-	var pm = get_node_or_null("/root/ProgressManager")
+	var pm: Node = get_node_or_null("/root/ProgressManager")
 	if pm:
 		pm.hero_unlocked.connect(_on_hero_unlocked)
+
 
 func _on_hero_unlocked(hero_id: String) -> void:
 	var info: Dictionary = _HR.get_display_info(hero_id)

@@ -12,13 +12,17 @@ var pm: Node
 var sm: Node
 var saved_run := ""
 
+
 func _initialize() -> void:
 	call_deferred("_run")
+
 
 func _run() -> void:
 	t = load("res://tests/tutorial_play.gd").new(self)
 	if not t.isolated():
-		printerr("Use an isolated STSL-tutorial-validation-* user directory (docs/tutorial-validation.md).")
+		printerr(
+				"Use an isolated STSL-tutorial-validation-* user directory (docs/tutorial-validation.md)."
+		)
 		quit(2)
 		return
 	gm = t.gm
@@ -39,11 +43,15 @@ func _run() -> void:
 	await _loss()
 	_check_all_lines_seen()
 	t.check(FileAccess.get_file_as_string(sm.SAVE_PATH) == saved_run, "하던 판의 저장이 그대로다")
-	t.check(sm.load_save() and gm.gold == 321 and gm.tutorial_lesson_id == "", "튜토리얼 뒤에 하던 판을 이어서 할 수 있다")
+	t.check(
+			sm.load_save() and gm.gold == 321 and gm.tutorial_lesson_id == "",
+			"튜토리얼 뒤에 하던 판을 이어서 할 수 있다"
+	)
 	pm.load_progress()
 	for id in ["first_battle", "together", "myth"]:
 		t.check(pm.is_tutorial_completed(id), "완료 기록이 파일에 남는다: " + id)
 	await t.finish("Tutorial integration")
+
 
 # 레슨 1 → 다음 레슨 → 목록 → 목록에서 레슨 3 → 메인 메뉴
 func _course() -> void:
@@ -66,17 +74,27 @@ func _course() -> void:
 	t.press(done.next_button)
 	await t.wait_for(t.at.bind("main_menu_scene.tscn"), "하던 판이 있으면 마지막 단추는 메인 메뉴로 간다")
 
+
 # 권하지 않는 순서로 해도 막히지 않고, 한 일에 맞는 말이 나온다.
 func _other_ways() -> void:
-	for way: Array in [["first_battle", "bad"], ["first_battle", "idle"], ["together", "bad"], ["myth", "bad"], ["myth", "idle"]]:
+	for way: Array in [
+		["first_battle", "bad"],
+		["first_battle", "idle"],
+		["together", "bad"],
+		["myth", "bad"],
+		["myth", "idle"],
+	]:
 		gm.start_tutorial(way[0])
 		if await t.wait_for(t.in_lesson.bind(way[0]), "%s 를 다시 시작한다" % way[0]):
 			await t.play(way[0], way[1], _check_words_are_true)
 
+
 # 화면의 말이 지금 전투와 맞는지 본다.
 func _check_words_are_true(c: Node) -> void:
 	var where := "%s %d단계" % [c.lesson_id, c.index + 1]
-	var strikes: int = dm.get_hand("napoleon").filter(func(card: Resource) -> bool: return card.card_name == "card.napoleon.strike.name").size()
+	var strikes: int = dm.get_hand("napoleon").filter(
+			func(card: Resource) -> bool: return card.card_name == "card.napoleon.strike.name"
+	).size()
 	var reach: int = mini(strikes, dm.current_energy) * 10  # 레슨 1의 스트라이크는 한 장에 10
 	match t.key_of(c):
 		"tutorial.first_battle.no_attack_waste":
@@ -85,8 +103,17 @@ func _check_words_are_true(c: Node) -> void:
 			t.check(c.enemy_hp() <= reach, where + ": 먼저 쓰러뜨리라고 할 때 그럴 수 있다")
 		"tutorial.first_battle.decide_block":
 			t.check(c.enemy_hp() > reach, where + ": 막으라고 할 때는 이번에 쓰러뜨릴 수 없다")
-			t.check(dm.get_hand("napoleon").any(func(card: Resource) -> bool: return card.card_name == "card.napoleon.defend.name"), where + ": 막을 카드가 손에 있다")
-	t.check((current_scene._enemy_nodes[0]["sig_icon"] != null) == bm.get_enemy(0).signatures_enabled, where + ": 신화 규칙을 쓰는 적에게만 문양이 붙는다")
+			var names: Array = dm.get_hand("napoleon").map(
+					func(card: Resource) -> String: return card.card_name
+			)
+			t.check("card.napoleon.defend.name" in names, where + ": 막을 카드가 손에 있다")
+	t.check(
+			(current_scene._enemy_nodes[0]["sig_icon"] != null) == bm.get_enemy(
+					0
+			).signatures_enabled,
+			where + ": 신화 규칙을 쓰는 적에게만 문양이 붙는다"
+	)
+
 
 # 단계마다 허락하지 않은 조작이 먹히지 않는지 본다.
 func _try_wrong_moves(c: Node) -> void:
@@ -100,8 +127,8 @@ func _try_wrong_moves(c: Node) -> void:
 		for card: Resource in hand:
 			if c.mode() != "play" or not card.card_name in c.step()["cards"]:
 				t.check(not bm.play_card(card, 0), where + ": 다른 카드는 쓸 수 없다")
-				scene._on_card_drag_started(card, Vector2(960, 700))
-				t.check(scene._drag_card == null, where + ": 다른 카드는 집을 수 없다")
+				scene.drag.on_drag_started(card, Vector2(960, 700))
+				t.check(scene.drag.card == null, where + ": 다른 카드는 집을 수 없다")
 		if c.mode() != "end_turn":
 			scene._on_end_turn_pressed()
 			bm.end_player_turn()
@@ -121,15 +148,23 @@ func _try_wrong_moves(c: Node) -> void:
 		t.check(c.index == index + 1, where + ": Space 로도 넘어간다")
 	t.check(c.guide.exit_button.disabled == false, where + ": 언제든 나갈 수 있다")
 
+
 # 레슨 파일의 말은 모두 한 번씩 화면에 나와야 한다. 나오지 않는 말은 죽은 문구다.
 func _check_all_lines_seen() -> void:
 	var skip := ["name", "desc", "learn1", "learn2", "learn3"]
-	var file := FileAccess.open("res://resources/translations/strings_tutorial.csv", FileAccess.READ)
+	var file := FileAccess.open(
+			"res://resources/translations/strings_tutorial.csv", FileAccess.READ
+	)
 	while file != null and not file.eof_reached():
 		var key: String = file.get_csv_line()[0]
 		var parts := key.split(".")
-		if parts.size() == 3 and parts[1] in ["first_battle", "together", "myth"] and not parts[2] in skip:
+		if (
+				parts.size() == 3
+				and parts[1] in ["first_battle", "together", "myth"]
+				and not parts[2] in skip
+		):
 			t.check(t.seen_keys.has(key), "화면에 나온 적이 있는 말: " + key)
+
 
 func _exit() -> void:
 	pm.tutorial_completed.erase("myth")
@@ -147,8 +182,17 @@ func _exit() -> void:
 		var rect := button.get_global_rect()
 		var codex: Rect2 = current_scene.get_node("CodexButton/Btn").get_global_rect()
 		t.check(rect == Rect2(1770, 10, 40, 40), "나가기 단추의 자리: " + locale)
-		t.check(rect.end.x + 10.0 == codex.position.x and rect.position.y == codex.position.y, "도감 단추 바로 왼쪽: " + locale)
-		t.check(button.icon != null and button.text == "" and button.tooltip_text == tr("tutorial.exit") and tr("tutorial.exit") != "tutorial.exit", "그림 단추와 번역된 설명: " + locale)
+		t.check(
+				rect.end.x + 10.0 == codex.position.x and rect.position.y == codex.position.y,
+				"도감 단추 바로 왼쪽: " + locale
+		)
+		t.check(
+				button.icon != null
+						and button.text == ""
+						and button.tooltip_text == tr("tutorial.exit")
+						and tr("tutorial.exit") != "tutorial.exit",
+				"그림 단추와 번역된 설명: " + locale
+		)
 	root.get_node("LocaleManager").set_locale(before)
 	await process_frame
 	t.press(button)
@@ -156,6 +200,7 @@ func _exit() -> void:
 	t.check(not pm.is_tutorial_completed("myth"), "나가면 완료로 적지 않는다")
 	t.check(gm.tutorial_lesson_id == "" and not bm.tutorial_active, "나가면 튜토리얼 상태가 풀린다")
 	pm.complete_tutorial("myth")
+
 
 func _loss() -> void:
 	pm.tutorial_completed.erase("together")
@@ -187,10 +232,18 @@ func _loss() -> void:
 		else:
 			t.press(buttons[1 - choice])
 		if choice == 0:
-			await t.wait_for(func() -> bool: return t.in_lesson("together") and t.coach().get_instance_id() != first_id, "다시 하기가 같은 레슨을 처음부터 연다")
+			await t.wait_for(
+					func() -> bool: return t.in_lesson(
+							"together"
+					) and t.coach().get_instance_id() != first_id,
+					"다시 하기가 같은 레슨을 처음부터 연다"
+			)
 			t.check(t.coach().index == 0, "첫 단계부터 시작한다")
 		else:
-			await t.wait_for(t.at.bind(SELECT), "%s 선택 화면으로 돌아간다" % ("ESC 로 닫아도 갇히지 않고" if choice == 2 else "나가기 단추로"))
+			await t.wait_for(
+					t.at.bind(SELECT),
+					"%s 선택 화면으로 돌아간다" % ("ESC 로 닫아도 갇히지 않고" if choice == 2 else "나가기 단추로")
+			)
 	t.check(is_equal_approx(Engine.time_scale, 8.0), "쓰러지는 연출 뒤 게임 속도가 돌아온다")
 	t.check(not pm.is_tutorial_completed("together"), "지면 완료로 적지 않는다")
 	pm.complete_tutorial("together")

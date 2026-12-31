@@ -3,6 +3,7 @@
 class_name LabelUtils
 extends RefCounted
 
+
 # 한국어는 낱말 가운데에서도 줄이 바뀐다. 띄어쓰기에서만 바뀌도록 미리 줄을 나눠 준다.
 # 다른 언어는 그대로 돌려준다. *강조 표시*는 폭에 넣지 않는다.
 static func keep_words(text: String, font: Font, px: int, width: float) -> String:
@@ -13,7 +14,12 @@ static func keep_words(text: String, font: Font, px: int, width: float) -> Strin
 		var line := ""
 		for word in para.split(" "):
 			var longer := word if line == "" else line + " " + word
-			if line != "" and font.get_string_size(longer.replace("*", ""), HORIZONTAL_ALIGNMENT_LEFT, -1, px).x > width:
+			if (
+					line != ""
+					and font.get_string_size(
+							longer.replace("*", ""), HORIZONTAL_ALIGNMENT_LEFT, -1, px
+					).x > width
+			):
 				out.append(line)
 				line = word
 			else:
@@ -21,11 +27,19 @@ static func keep_words(text: String, font: Font, px: int, width: float) -> Strin
 		out.append(line)
 	return "\n".join(out)
 
+
 # Control 의 폰트를 영역에 맞게 자동 축소.
 # - Label + autowrap 있음 → 세로 초과 시 축소 (줄바꿈 발생, width 고정)
 # - Label autowrap 없음 / Button / 기타 Control → 가로 초과 시 축소 (1줄 유지)
 # target_w: size.x 가 레이아웃 패스 전에 0일 수 있으므로, layout_mode=0 라벨은 명시 전달 권장.
-static func fit_text(control: Control, max_px: int, min_px: int, target_w: float = -1.0, target_h: float = -1.0, wrap_fallback: bool = false) -> void:
+static func fit_text(
+		control: Control,
+		max_px: int,
+		min_px: int,
+		target_w: float = -1.0,
+		target_h: float = -1.0,
+		wrap_fallback: bool = false
+) -> void:
 	if not control.is_inside_tree():
 		return
 	# wrap_fallback 모드: 이전 호출에서 활성화된 wrap 상태를 매번 reset
@@ -36,7 +50,10 @@ static func fit_text(control: Control, max_px: int, min_px: int, target_w: float
 		l.clip_text = true
 	control.add_theme_font_size_override("font_size", max_px)
 
-	var is_wrap_label := control is Label and (control as Label).autowrap_mode != TextServer.AUTOWRAP_OFF
+	var is_wrap_label := (
+			control is Label
+			and (control as Label).autowrap_mode != TextServer.AUTOWRAP_OFF
+	)
 	if is_wrap_label:
 		# 줄바꿈 라벨: layout 정착 후 한 프레임씩 줄임
 		var lbl := control as Label
@@ -81,7 +98,9 @@ static func fit_text(control: Control, max_px: int, min_px: int, target_w: float
 			control.add_theme_font_size_override("font_size", fs)
 			# 최소 폰트에서도 여전히 가로 초과면 줄바꿈 활성화 (Label 만, target_w 명시된 경우만)
 			if fs == min_px and control is Label and target_w > 0.0 and font:
-				var min_w: float = font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, min_px).x
+				var min_w: float = font.get_string_size(
+						text, HORIZONTAL_ALIGNMENT_LEFT, -1, min_px
+				).x
 				if min_w > check_w:
 					var lbl := control as Label
 					lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART

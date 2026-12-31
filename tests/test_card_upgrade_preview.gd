@@ -6,8 +6,10 @@ extends SceneTree
 var passed := 0
 var failed := 0
 
+
 func _init() -> void:
 	call_deferred("_run")
+
 
 func _check(ok: bool, message: String) -> void:
 	if ok:
@@ -16,11 +18,13 @@ func _check(ok: bool, message: String) -> void:
 		failed += 1
 		printerr("FAIL: " + message)
 
+
 func _texts(card: Resource) -> Array:
 	var out: Array = [card.cost]
 	for effect in card.effects:
 		out.append(effect.display_text())
 	return out
+
 
 func _run() -> void:
 	# Loaded after autoloads exist; the scene script refers to them by name.
@@ -36,10 +40,16 @@ func _run() -> void:
 		var before := _texts(card)
 		var level: int = card.upgrade_level
 		var preview: Resource = UpgradeScene.upgraded_copy(card)
-		_check(_texts(card) == before and card.upgrade_level == level, "%s: preview leaves the deck card unchanged" % card.card_name)
+		_check(
+				_texts(card) == before and card.upgrade_level == level,
+				"%s: preview leaves the deck card unchanged" % card.card_name
+		)
 		var actual: Resource = card.duplicate(true)
 		gm.upgrade_card(actual)
-		_check(_texts(preview) == _texts(actual), "%s: preview matches the real upgrade" % card.card_name)
+		_check(
+				_texts(preview) == _texts(actual),
+				"%s: preview matches the real upgrade" % card.card_name
+		)
 		if not UpgradeScene.upgrade_diff_lines(card, preview).is_empty():
 			with_diff += 1
 	_check(with_diff > 0, "some upgrades produce visible change lines")

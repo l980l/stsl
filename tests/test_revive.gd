@@ -1,19 +1,20 @@
-﻿# tests/test_revive.gd
+﻿  # tests/test_revive.gd
 # 부활(REVIVE) 버그 수정 검증 테스트 (Plan 28-B)
 class_name TestRevive
 extends RefCounted
 
-const TeamManagerClass   = preload("res://autoload/team_manager.gd")
+const TeamManagerClass = preload("res://autoload/team_manager.gd")
 const BattleManagerClass = preload("res://autoload/battle_manager.gd")
-const DeckManagerClass   = preload("res://autoload/deck_manager.gd")
-const HeroRes            = preload("res://resources/hero_resource.gd")
-const EnemyRes           = preload("res://resources/enemy_resource.gd")
-const IntentRes          = preload("res://resources/intent_resource.gd")
+const DeckManagerClass = preload("res://autoload/deck_manager.gd")
+const HeroRes = preload("res://resources/hero_resource.gd")
+const EnemyRes = preload("res://resources/enemy_resource.gd")
+const IntentRes = preload("res://resources/intent_resource.gd")
 
 var passed: int = 0
 var failed: int = 0
 var _signal_counter: int = 0
 var _to_free: Array = []
+
 
 func run_all() -> Dictionary:
 	print("[TestRevive] 부활 버그 수정 테스트 시작")
@@ -28,6 +29,7 @@ func run_all() -> Dictionary:
 	_to_free.clear()
 	return { "passed": passed, "failed": failed }
 
+
 func _assert(cond: bool, msg: String) -> void:
 	if cond:
 		print("  PASS: " + msg)
@@ -35,6 +37,7 @@ func _assert(cond: bool, msg: String) -> void:
 	else:
 		print("  FAIL: " + msg)
 		failed += 1
+
 
 # ────────────────────────────────────────────
 # 헬퍼
@@ -50,12 +53,14 @@ func _make_bm() -> BattleManagerClass:
 	_to_free.append(bm.deck_mgr)
 	return bm
 
+
 func _make_hero(id: String, hp: int) -> Resource:
 	var h := HeroRes.new()
 	h.hero_id = id
 	h.hero_name = id
 	h.max_hp = hp
 	return h
+
 
 func _make_dummy_enemy() -> Resource:
 	var e := EnemyRes.new()
@@ -67,6 +72,7 @@ func _make_dummy_enemy() -> Resource:
 	intent.target = IntentRes.TargetType.RANDOM
 	e.intent_pattern = [intent]
 	return e
+
 
 # ────────────────────────────────────────────
 # 1. revive() → 블록 0 초기화
@@ -88,6 +94,7 @@ func test_revive_clears_block() -> void:
 
 	_assert(bm._hero_block.get("napoleon", -1) == 0,
 		"revive() 후 _hero_block == 0")
+
 
 # ────────────────────────────────────────────
 # 2. revive() → 상태(독 등) 초기화
@@ -111,11 +118,13 @@ func test_revive_clears_status() -> void:
 	_assert(status.is_empty(),
 		"revive() 후 _hero_status 비어있음")
 
+
 # ────────────────────────────────────────────
 # 3. revive() → hero_revived 시그널 1회 emit
 # ────────────────────────────────────────────
 func _on_test_revived(_id: String) -> void:
 	_signal_counter += 1
+
 
 func test_revive_emits_signal() -> void:
 	print("[TestRevive] test_revive_emits_signal")
@@ -132,6 +141,7 @@ func test_revive_emits_signal() -> void:
 
 	_assert(_signal_counter == 1,
 		"revive() 호출 시 hero_revived 시그널 1회 emit")
+
 
 # ────────────────────────────────────────────
 # 4. to_dict() → from_dict() : alive==false 유지
@@ -157,6 +167,7 @@ func test_team_manager_saves_alive_state() -> void:
 		"저장/로드 후 사망한 napoleon은 alive==false 유지")
 	_assert(tm2.is_alive("cleopatra") == true,
 		"저장/로드 후 생존한 cleopatra는 alive==true 유지")
+
 
 # ────────────────────────────────────────────
 # 5. hero_alive 키 없는 dict → from_dict → 전원 alive==true

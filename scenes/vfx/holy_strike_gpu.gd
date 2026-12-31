@@ -15,11 +15,13 @@ var _channel_made: bool = false
 var _impact_made: bool = false
 var _linger_made: bool = false
 
+
 # z order: GPU haze/feather(0) < _glow_layer(5, 빛의 칼/십자/충격파) < GPU mote/linger(10)
 func _ready() -> void:
 	super._ready()
 	if _glow_layer != null:
 		_glow_layer.z_index = 5
+
 
 # 채널 mote — super: 0.45 확률/frame × 60fps = 27/s × lifetime 1.6 ≈ 43 동시
 # 시전자 손 위 (±11, -50~-34) 에서 spawn, vel (±0.3*60, -0.6*60~-1.4*60).
@@ -45,6 +47,7 @@ func _spawn_channel_mote() -> void:
 	add_child(_gpu_channel)
 	get_tree().create_timer(CHANNEL_TIME).timeout.connect(func() -> void:
 		if is_instance_valid(_gpu_channel): _gpu_channel.emitting = false)
+
 
 # 명중 burst — mote 40 + feather 35 + haze 26 + bottom_haze 24
 func _spawn_impact() -> void:
@@ -109,6 +112,7 @@ func _spawn_impact() -> void:
 	})
 	bottom_haze.position = _target + Vector2(0.0, 70.0)
 	add_child(bottom_haze)
+
 
 # 잔류 mote — 0.35 확률/frame × 60fps = 21/s × lifetime 1.85 ≈ 39 동시
 func _spawn_linger() -> void:

@@ -9,37 +9,24 @@ extends Node2D
 # 파티클 갯수 — GameSettings.particle_count_scale 적용
 var _particle_scale_override: float = -1.0
 
-func _pcount(n: int) -> int:
-	if _particle_scale_override > 0.0:
-		return maxi(1, int(round(n * _particle_scale_override)))
-	var gs := get_node_or_null("/root/GameSettings")
-	return n if gs == null else maxi(1, int(round(n * gs.particle_count_scale())))
+const COL_HOT := Color(1.0, 1.0, 1.0)
+const COL_MARK := Color(0.850, 0.290, 0.313)  # #d94a50 blood
+const COL_MARK_HOT := Color(1.0, 0.313, 0.376)  # #ff5060 brighter
+const COL_MARK_DEEP := Color(0.419, 0.078, 0.094)  # #6b1418
+const COL_WARN := Color(0.909, 0.784, 0.470)  # #e8c878 brass
+const COL_SCAN := Color(0.360, 0.862, 1.0)  # #5cdcff cyan (charge)
 
-func _scale() -> float:
-	if _particle_scale_override > 0.0:
-		return _particle_scale_override
-	var gs := get_node_or_null("/root/GameSettings")
-	return 1.0 if gs == null else gs.particle_count_scale()
-
-
-const COL_HOT       := Color(1.0, 1.0, 1.0)
-const COL_MARK      := Color(0.850, 0.290, 0.313)        # #d94a50 blood
-const COL_MARK_HOT  := Color(1.0, 0.313, 0.376)          # #ff5060 brighter
-const COL_MARK_DEEP := Color(0.419, 0.078, 0.094)        # #6b1418
-const COL_WARN      := Color(0.909, 0.784, 0.470)        # #e8c878 brass
-const COL_SCAN      := Color(0.360, 0.862, 1.0)          # #5cdcff cyan (charge)
-
-const CHARGE_TIME  := 0.2     # caster aim glow
-const TRAVEL_TIME  := 0.3     # tracer + reticle travel
-const PEAK_DELAY   := CHARGE_TIME + TRAVEL_TIME  # = 0.5s — IMPACT_DELAY
+const CHARGE_TIME := 0.2  # caster aim glow
+const TRAVEL_TIME := 0.3  # tracer + reticle travel
+const PEAK_DELAY := CHARGE_TIME + TRAVEL_TIME  # = 0.5s — IMPACT_DELAY
 const IMPACT_DELAY := PEAK_DELAY
-const HOLD_TIME    := 0.6     # brackets pulse + mark glyph hold
-const FADE_TIME    := 0.35
-const RETICLE_R    := 56.0    # reticle outer radius
-const BRACKET_W    := 70.0    # corner bracket bbox half-width
-const BRACKET_H    := 65.0
+const HOLD_TIME := 0.6  # brackets pulse + mark glyph hold
+const FADE_TIME := 0.35
+const RETICLE_R := 56.0  # reticle outer radius
+const BRACKET_W := 70.0  # corner bracket bbox half-width
+const BRACKET_H := 65.0
 const MARK_Y_OFFSET := -100.0  # 머리 위
-const PSPEED       := 60.0
+const PSPEED := 60.0
 
 ## 화면 플래시 + SFX 트리거 (peak = lock 시점)
 signal screen_effect
@@ -49,6 +36,27 @@ var _target := Vector2.ZERO
 var _ground_pos := Vector2.ZERO
 var _has_ground: bool = false
 
+var _age := -1.0
+var _impact_emitted := false
+var _particles: Array = []
+var _ground_layer: Node2D  # red wash + 발치 ember
+var _glow_layer: Node2D  # tracer / reticle / brackets / mark / sparks / rune
+
+
+func _pcount(n: int) -> int:
+	if _particle_scale_override > 0.0:
+		return maxi(1, int(round(n * _particle_scale_override)))
+	var gs := get_node_or_null("/root/GameSettings")
+	return n if gs == null else maxi(1, int(round(n * gs.particle_count_scale())))
+
+
+func _scale() -> float:
+	if _particle_scale_override > 0.0:
+		return _particle_scale_override
+	var gs := get_node_or_null("/root/GameSettings")
+	return 1.0 if gs == null else gs.particle_count_scale()
+
+
 func set_ground_anchor(pos: Vector2) -> void:
 	_ground_pos = pos
 	_has_ground = true
@@ -56,14 +64,10 @@ func set_ground_anchor(pos: Vector2) -> void:
 		_ground_layer.z_as_relative = false
 		_ground_layer.z_index = int(pos.y) - 1
 
+
 func _foot_pos() -> Vector2:
 	return _ground_pos if _has_ground else _target + Vector2(0.0, 60.0)
 
-var _age := -1.0
-var _impact_emitted := false
-var _particles: Array = []
-var _ground_layer: Node2D   # red wash + 발치 ember
-var _glow_layer: Node2D     # tracer / reticle / brackets / mark / sparks / rune
 
 func _ready() -> void:
 	set_process(false)
@@ -76,6 +80,7 @@ func _ready() -> void:
 	add_child(_glow_layer)
 	_glow_layer.set_meta("pass", "glow")
 
+
 func play(caster_pos: Vector2, target_pos: Vector2) -> void:
 	_caster = caster_pos
 	_target = target_pos
@@ -84,6 +89,7 @@ func play(caster_pos: Vector2, target_pos: Vector2) -> void:
 	await get_tree().create_timer(PEAK_DELAY + HOLD_TIME + FADE_TIME + 0.1).timeout
 	if is_inside_tree():
 		queue_free()
+
 
 # lock 시점 폭발 — 외곽 → target 으로 수렴하는 빨간/황동 motes + rune 글리프
 func _spawn_lock_sparks() -> void:
@@ -114,6 +120,7 @@ func _spawn_lock_sparks() -> void:
 			"glyph_idx": randi() % 5,
 		})
 
+
 # hold 동안 빨간 ember 모트 — target 주변 위로 솟구침
 func _spawn_hold_ember() -> void:
 	if randf() < 0.4 * _scale():
@@ -126,6 +133,7 @@ func _spawn_hold_ember() -> void:
 			"kind": "mote",
 			"tint": "red",
 		})
+
 
 func _process(delta: float) -> void:
 	_age += delta
@@ -153,11 +161,13 @@ func _process(delta: float) -> void:
 	_ground_layer.queue_redraw()
 	_glow_layer.queue_redraw()
 
+
 func _global_alpha() -> float:
 	if _age < PEAK_DELAY + HOLD_TIME:
 		return clampf(_age / 0.15, 0.0, 1.0)
 	var t: float = (_age - (PEAK_DELAY + HOLD_TIME)) / FADE_TIME
 	return clampf(1.0 - t, 0.0, 1.0)
+
 
 # ── ground (가산, 영웅 뒤) — red wash overlay (radial) ──
 func _draw_ground_pass(canvas: CanvasItem) -> void:
@@ -177,6 +187,7 @@ func _draw_ground_pass(canvas: CanvasItem) -> void:
 				var a: float = TAU * float(i) / float(seg)
 				pts.append(_target + Vector2(cos(a) * 180.0, sin(a) * 140.0))
 			canvas.draw_colored_polygon(pts, Color(COL_MARK_DEEP, wash_alpha))
+
 
 # ── glow (가산, 영웅 앞) — tracer / reticle / brackets / mark / sparks / rune ──
 func _draw_glow_pass(canvas: CanvasItem) -> void:
@@ -217,11 +228,16 @@ func _draw_glow_pass(canvas: CanvasItem) -> void:
 	if _impact_emitted:
 		_draw_lock_shock(canvas, ga)
 
+
 func _mote_color(tint: String, a: float) -> Color:
 	match tint:
-		"cyan":  return Color(0.627, 0.901, 1.0, a)
-		"amber": return Color(0.909, 0.784, 0.470, a)
-		_:        return Color(1.0, 0.470, 0.501, a)  # red
+		"cyan":
+			return Color(0.627, 0.901, 1.0, a)
+		"amber":
+			return Color(0.909, 0.784, 0.470, a)
+		_:  # red
+			return Color(1.0, 0.470, 0.501, a)
+
 
 # 시전자 → 타겟 tracer (charge 후 등장, peak 후 빠르게 페이드)
 func _draw_tracer(canvas: CanvasItem, ga: float) -> void:
@@ -241,6 +257,7 @@ func _draw_tracer(canvas: CanvasItem, ga: float) -> void:
 	# warning gradient — caster→tracer 끝까지, alpha 점진 증가
 	canvas.draw_line(_caster, endp, Color(COL_WARN, 0.4 * alpha), 1.2, true)
 	canvas.draw_line(_caster, endp, Color(COL_MARK_HOT, 0.85 * alpha), 0.5, true)
+
 
 # reticle — travel 중 caster→target 으로 이동, lock 후 잠시 hold, fade
 func _draw_reticle(canvas: CanvasItem, ga: float) -> void:
@@ -270,10 +287,34 @@ func _draw_reticle(canvas: CanvasItem, ga: float) -> void:
 	canvas.draw_arc(pos, r * 0.26, 0.0, TAU, 16, Color(COL_HOT, 0.9 * alpha), 1.0, true)
 	# crosshair cross (4 stub)
 	var _stub: float = r * 0.36
-	canvas.draw_line(pos + Vector2(0, -r * 1.1), pos + Vector2(0, -r * 0.55), Color(COL_HOT, 0.95 * alpha), 1.4, true)
-	canvas.draw_line(pos + Vector2(0, r * 1.1), pos + Vector2(0, r * 0.55), Color(COL_HOT, 0.95 * alpha), 1.4, true)
-	canvas.draw_line(pos + Vector2(-r * 1.1, 0), pos + Vector2(-r * 0.55, 0), Color(COL_HOT, 0.95 * alpha), 1.4, true)
-	canvas.draw_line(pos + Vector2(r * 1.1, 0), pos + Vector2(r * 0.55, 0), Color(COL_HOT, 0.95 * alpha), 1.4, true)
+	canvas.draw_line(
+			pos + Vector2(0, -r * 1.1),
+			pos + Vector2(0, -r * 0.55),
+			Color(COL_HOT, 0.95 * alpha),
+			1.4,
+			true
+	)
+	canvas.draw_line(
+			pos + Vector2(0, r * 1.1),
+			pos + Vector2(0, r * 0.55),
+			Color(COL_HOT, 0.95 * alpha),
+			1.4,
+			true
+	)
+	canvas.draw_line(
+			pos + Vector2(-r * 1.1, 0),
+			pos + Vector2(-r * 0.55, 0),
+			Color(COL_HOT, 0.95 * alpha),
+			1.4,
+			true
+	)
+	canvas.draw_line(
+			pos + Vector2(r * 1.1, 0),
+			pos + Vector2(r * 0.55, 0),
+			Color(COL_HOT, 0.95 * alpha),
+			1.4,
+			true
+	)
 	# center dot
 	canvas.draw_circle(pos, 2.0, Color(COL_HOT, alpha))
 	# 대각 tick (4 모서리)
@@ -283,6 +324,7 @@ func _draw_reticle(canvas: CanvasItem, ga: float) -> void:
 		var p0: Vector2 = pos + Vector2(dx * r * 0.55, dy * r * 0.55)
 		var p1: Vector2 = pos + Vector2(dx * r * 0.72, dy * r * 0.72)
 		canvas.draw_line(p0, p1, Color(COL_MARK_HOT, 0.7 * alpha), 1.0, true)
+
 
 # 4 corner brackets (lock 시점 snap, hold pulse, fade)
 @warning_ignore("shadowed_variable_base_class")
@@ -322,8 +364,21 @@ func _draw_brackets(canvas: CanvasItem, ga: float) -> void:
 	canvas.draw_line(bl, bl + Vector2(arm, 0), Color(COL_MARK_HOT, alpha), thick, true)
 	canvas.draw_line(bl, bl + Vector2(0, -arm), Color(COL_MARK_HOT, alpha), thick, true)
 	# side ticks (작은 양옆 tick)
-	canvas.draw_line(_target + Vector2(-bw - 8, 0), _target + Vector2(-bw, 0), Color(COL_MARK_HOT, alpha * 0.85), 1.5, true)
-	canvas.draw_line(_target + Vector2(bw, 0), _target + Vector2(bw + 8, 0), Color(COL_MARK_HOT, alpha * 0.85), 1.5, true)
+	canvas.draw_line(
+			_target + Vector2(-bw - 8, 0),
+			_target + Vector2(-bw, 0),
+			Color(COL_MARK_HOT, alpha * 0.85),
+			1.5,
+			true
+	)
+	canvas.draw_line(
+			_target + Vector2(bw, 0),
+			_target + Vector2(bw + 8, 0),
+			Color(COL_MARK_HOT, alpha * 0.85),
+			1.5,
+			true
+	)
+
 
 # mark glyph (머리 위 chevron + diamond)
 func _draw_mark_glyph(canvas: CanvasItem, ga: float) -> void:
@@ -351,8 +406,20 @@ func _draw_mark_glyph(canvas: CanvasItem, ga: float) -> void:
 	var cw2: float = 18.0 * sc
 	var ch2: float = 10.0 * sc
 	var dy: float = 10.0 * sc
-	canvas.draw_line(ctr + Vector2(-cw2, -ch2 + dy), ctr + Vector2(0, ch2 * 0.6 + dy), Color(COL_HOT, 0.9 * alpha), 2.0, true)
-	canvas.draw_line(ctr + Vector2(0, ch2 * 0.6 + dy), ctr + Vector2(cw2, -ch2 + dy), Color(COL_HOT, 0.9 * alpha), 2.0, true)
+	canvas.draw_line(
+			ctr + Vector2(-cw2, -ch2 + dy),
+			ctr + Vector2(0, ch2 * 0.6 + dy),
+			Color(COL_HOT, 0.9 * alpha),
+			2.0,
+			true
+	)
+	canvas.draw_line(
+			ctr + Vector2(0, ch2 * 0.6 + dy),
+			ctr + Vector2(cw2, -ch2 + dy),
+			Color(COL_HOT, 0.9 * alpha),
+			2.0,
+			true
+	)
 	# 다이아몬드 (마크 코어)
 	var dsz: float = 6.0 * sc
 	var dctr: Vector2 = ctr + Vector2(0, 22.0 * sc)
@@ -360,6 +427,7 @@ func _draw_mark_glyph(canvas: CanvasItem, ga: float) -> void:
 		dctr + Vector2(0, -dsz), dctr + Vector2(dsz, 0),
 		dctr + Vector2(0, dsz), dctr + Vector2(-dsz, 0),
 	]), Color(COL_MARK_HOT, alpha))
+
 
 # lock 시점 짧은 shockwave (target 중심)
 func _draw_lock_shock(canvas: CanvasItem, ga: float) -> void:
@@ -379,9 +447,12 @@ func _draw_lock_shock(canvas: CanvasItem, ga: float) -> void:
 	var thick: float = lerpf(4.0, 1.0, t)
 	canvas.draw_arc(_target, rad, 0.0, TAU, 48, Color(COL_MARK_HOT, alpha), thick, true)
 
+
 # rune 글리프 — + × ◇ □ ◯ 단순 도형 (text 대신)
 @warning_ignore("shadowed_variable_base_class")
-func _draw_rune_glyph(canvas: CanvasItem, pos: Vector2, size: float, rot: float, idx: int, col: Color) -> void:
+func _draw_rune_glyph(
+		canvas: CanvasItem, pos: Vector2, size: float, rot: float, idx: int, col: Color
+) -> void:
 	var r: float = size
 	var c: Vector2 = pos
 	var cs := cos(rot)
@@ -391,11 +462,19 @@ func _draw_rune_glyph(canvas: CanvasItem, pos: Vector2, size: float, rot: float,
 		return Vector2(p.x * cs - p.y * sn, p.x * sn + p.y * cs)
 	match idx:
 		0:  # +
-			canvas.draw_line(c + rotate.call(Vector2(-r, 0)), c + rotate.call(Vector2(r, 0)), col, 1.5, true)
-			canvas.draw_line(c + rotate.call(Vector2(0, -r)), c + rotate.call(Vector2(0, r)), col, 1.5, true)
+			canvas.draw_line(
+					c + rotate.call(Vector2(-r, 0)), c + rotate.call(Vector2(r, 0)), col, 1.5, true
+			)
+			canvas.draw_line(
+					c + rotate.call(Vector2(0, -r)), c + rotate.call(Vector2(0, r)), col, 1.5, true
+			)
 		1:  # ×
-			canvas.draw_line(c + rotate.call(Vector2(-r, -r)), c + rotate.call(Vector2(r, r)), col, 1.5, true)
-			canvas.draw_line(c + rotate.call(Vector2(-r, r)), c + rotate.call(Vector2(r, -r)), col, 1.5, true)
+			canvas.draw_line(
+					c + rotate.call(Vector2(-r, -r)), c + rotate.call(Vector2(r, r)), col, 1.5, true
+			)
+			canvas.draw_line(
+					c + rotate.call(Vector2(-r, r)), c + rotate.call(Vector2(r, -r)), col, 1.5, true
+			)
 		2:  # ◇
 			var pts := PackedVector2Array([
 				c + rotate.call(Vector2(0, -r)),
@@ -416,6 +495,7 @@ func _draw_rune_glyph(canvas: CanvasItem, pos: Vector2, size: float, rot: float,
 			canvas.draw_polyline(pts2, col, 1.5, true)
 		_:  # ◯
 			canvas.draw_arc(c, r, 0.0, TAU, 16, col, 1.5, true)
+
 
 # ── 블렌드 분리 레이어 ──
 class _DrawLayer:

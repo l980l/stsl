@@ -1,6 +1,7 @@
 # scenes/vfx/form_change_gpu.gd
 # 폼 변환 GPU 하이브리드 — form_change.gd 상속.
-# _spawn_shatter_burst(cyan_shard 50) / _spawn_reveal_burst(brass_spark 70 + ground_dust 20 + brass_ember 18)
+# _spawn_shatter_burst(cyan_shard 50) / _spawn_reveal_burst(brass_spark 70 + ground_dust 20 +
+# brass_ember 18)
 #   → GPUParticles2D 버스트로 대체.
 # cyan_mote(차지 중 매 프레임 랜덤 누출 — 단일 이미터로 표현 곤란) / pillar·crack·ring·flash 폴리곤
 #   → CPU _draw() 상속 유지.
@@ -8,12 +9,14 @@ extends "res://scenes/vfx/form_change.gd"
 
 const _Helpers = preload("res://scenes/vfx/gpu_particle_helpers.gd")
 
+
 # ground dust — 시간에 따라 1.0 → 2.2 배 확장 (원본 r * (1 + k*1.2))
 static func _dust_grow_curve() -> Curve:
 	var c := Curve.new()
 	c.add_point(Vector2(0.0, 1.0))
 	c.add_point(Vector2(1.0, 2.2))
 	return c
+
 
 # SHATTER — 이전 폼 cyan shard 폭발
 func _spawn_shatter_burst() -> void:
@@ -29,6 +32,7 @@ func _spawn_shatter_burst() -> void:
 	})
 	shard.position = _target
 	_glow_layer.add_child(shard)
+
 
 # REVEAL — 새 폼 brass spark + 발치 ground dust + 떠다니는 brass ember
 func _spawn_reveal_burst() -> void:

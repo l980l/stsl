@@ -1,5 +1,6 @@
 extends "res://tests/run_archetype_deck_balance.gd"
 
+
 # Post-hoc wounded-entry boundary, not the normal difficulty target.
 # STSL_STRESS_SEED_COUNT=N widens the sample to seeds 101, 202, ... 101*N (default 2).
 func _stress_seeds() -> Array:
@@ -8,6 +9,7 @@ func _stress_seeds() -> Array:
 	for i in range(count):
 		seeds.append(101 * (i + 1))
 	return seeds
+
 
 # Every deck meets every pair of the other five heroes, so no deck is judged by
 # a partner set the others never face. STSL_STRESS_PARTNERS=fixed restores the
@@ -29,6 +31,7 @@ func _partner_pairs(owner: String) -> Array:
 			pairs.append([others[i], others[j]])
 	return pairs
 
+
 func _party_summary(rows: Array) -> Dictionary:
 	var out := {}
 	for row in rows:
@@ -38,6 +41,7 @@ func _party_summary(rows: Array) -> Dictionary:
 		out[key].n += 1
 		out[key].wins += int(row.result.won)
 	return out
+
 
 func _run() -> void:
 	AudioServer.set_bus_mute(0, true)
@@ -65,12 +69,25 @@ func _run() -> void:
 			var heroes: Array = [_owner] + partners
 			expected += 2 * _stress_seeds().size()
 			for encounter in ["sekhmet", "surtr"]:
-				_encounter = [enemies["enemy." + ("egyptian." if encounter == "sekhmet" else "norse.") + encounter]]
+				var myth := "egyptian" if encounter == "sekhmet" else "norse"
+				_encounter = [enemies["enemy.%s.%s" % [myth, encounter]]]
 				for seed_value in _stress_seeds():
 					var segment := {"label": definition.id, "hero_ids": heroes, "probe_card": ""}
 					_revert_martyr = false
 					var result := await _simulate(_encounter[0], segment, 0, seed_value, true)
-					var row := {"deck": definition.id, "hero": _owner, "archetype": definition.archetype, "heroes": heroes.duplicate(), "cards": _package.duplicate(), "partners": partners.duplicate(), "encounter": encounter, "initial_hp_percent": 25, "grade": 0, "seed": seed_value, "result": result}
+					var row := {
+						"deck": definition.id,
+						"hero": _owner,
+						"archetype": definition.archetype,
+						"heroes": heroes.duplicate(),
+						"cards": _package.duplicate(),
+						"partners": partners.duplicate(),
+						"encounter": encounter,
+						"initial_hp_percent": 25,
+						"grade": 0,
+						"seed": seed_value,
+						"result": result,
+					}
 					if definition.id == "joan_martyr":
 						_revert_martyr = true
 						var before := await _simulate(_encounter[0], segment, 0, seed_value, true)
@@ -88,9 +105,32 @@ func _run() -> void:
 					rows.append(row)
 		print("Archetype stress completed: " + definition.id)
 	var hashes := _fingerprints()
-	for path in ["res://tests/run_archetype_deck_stress.gd", "res://tests/run_archetype_deck_balance.gd", "res://tests/archetype_balance_decks.gd", "res://tests/run_block_balance.gd", "res://tests/block_balance_battle_manager.gd", "res://tests/run_archetype_playtest.gd"]:
+	for path in [
+		"res://tests/run_archetype_deck_stress.gd",
+		"res://tests/run_archetype_deck_balance.gd",
+		"res://tests/archetype_balance_decks.gd",
+		"res://tests/run_block_balance.gd",
+		"res://tests/block_balance_battle_manager.gd",
+		"res://tests/run_archetype_playtest.gd",
+	]:
 		hashes[path] = FileAccess.get_sha256(path)
-	var report := {"schema": 1, "contract": "docs/game_design/archetype_deck_balance_evaluation.md", "post_hoc": true, "seeds": _stress_seeds(), "partners": "fixed" if OS.get_environment("STSL_STRESS_PARTNERS") == "fixed" else "all pairs of the other five heroes", "source_commit": _source_commit, "dirty": _dirty, "source_sha256": hashes, "boundary": "25 percent wounded entry; base cards; same hand-order policy; not a normal target win-rate", "integrity_failures": invalid, "summary": _deck_summary(rows), "by_party": _party_summary(rows), "runs": rows}
+	var report := {
+		"schema": 1,
+		"contract": "docs/game_design/archetype_deck_balance_evaluation.md",
+		"post_hoc": true,
+		"seeds": _stress_seeds(),
+		"partners": "fixed"
+				if OS.get_environment("STSL_STRESS_PARTNERS") == "fixed"
+				else "all pairs of the other five heroes",
+		"source_commit": _source_commit,
+		"dirty": _dirty,
+		"source_sha256": hashes,
+		"boundary": "25 percent wounded entry; base cards; same hand-order policy; not a normal target win-rate",
+		"integrity_failures": invalid,
+		"summary": _deck_summary(rows),
+		"by_party": _party_summary(rows),
+		"runs": rows,
+	}
 	var path := "user://archetype_deck_stress.json"
 	var file := FileAccess.open(path, FileAccess.WRITE)
 	if file == null:

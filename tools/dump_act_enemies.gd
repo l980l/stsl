@@ -5,12 +5,13 @@
 extends SceneTree
 
 const ELITE_OUT := "res://docs/balance/elite_enemies.csv"
-const BOSS_OUT  := "res://docs/balance/boss_enemies.csv"
+const BOSS_OUT := "res://docs/balance/boss_enemies.csv"
 
 const MYTHOLOGIES := ["greek", "egyptian", "norse", "buddhist", "daoist", "japanese"]
 const ACTS := [1, 2, 3]
 
 const COMMON_HEADER := "mythology,act,key,hp,speed,pattern_len,damage_types,max_atk,buff_str,buff_blk,debuff_weak,debuff_vul,debuff_poison,has_all,has_special,has_prepare,signatures_enabled,has_phases,phase_count,has_card_trigger,charm_resistance,pattern_summary"
+
 
 func _initialize() -> void:
 	var elite_rows: Array = [COMMON_HEADER]
@@ -38,6 +39,7 @@ func _initialize() -> void:
 	print("[dump_act_enemies] %d bosses → %s" % [boss_rows.size() - 1, BOSS_OUT])
 	quit(0)
 
+
 func _format_row(myth: String, act: int, key: String, enemy: Resource) -> String:
 	var damage_types: Dictionary = {}
 	var buff_str := 0
@@ -58,37 +60,55 @@ func _format_row(myth: String, act: int, key: String, enemy: Resource) -> String
 		var stype: String = intent.status_type
 		var dtype: String = intent.damage_type
 		# IntentResource.ActionType: ATTACK=0, BUFF=1, DEBUFF=2, BLOCK=3, HEAL=4, SPECIAL=5,
-		# PREPARE=6, HEAL_ALLY=7, BUFF_ALLY=8, COUNTER_PREPARE=9, MARK_TARGET=10, SACRIFICE=11, WARD=12, SUMMON=13
+		# PREPARE=6, HEAL_ALLY=7, BUFF_ALLY=8, COUNTER_PREPARE=9, MARK_TARGET=10, SACRIFICE=11,
+		# WARD=12, SUMMON=13
 		match atype:
 			0:  # ATTACK
-				if dtype != "": damage_types[dtype] = true
-				if v > max_atk: max_atk = v
+				if dtype != "":
+					damage_types[dtype] = true
+				if v > max_atk:
+					max_atk = v
 				parts.append("A%d/%s" % [v, dtype if dtype != "" else "?"])
 			1:  # BUFF
-				if stype == "strength": buff_str += v
-				elif stype == "block": buff_blk += v
+				if stype == "strength":
+					buff_str += v
+				elif stype == "block":
+					buff_blk += v
 				parts.append("B:%s+%d" % [stype, v])
 			2:  # DEBUFF
-				if stype == "weak": debuff_weak += v
-				elif stype == "vulnerable": debuff_vul += v
-				elif stype == "poison": debuff_poison += v
+				if stype == "weak":
+					debuff_weak += v
+				elif stype == "vulnerable":
+					debuff_vul += v
+				elif stype == "poison":
+					debuff_poison += v
 				parts.append("D:%s+%d" % [stype, v])
-			3: parts.append("BLK%d" % v)
-			4: parts.append("HEAL%d" % v)
+			3:
+				parts.append("BLK%d" % v)
+			4:
+				parts.append("HEAL%d" % v)
 			5:
 				has_special = true
 				parts.append("SP:%s" % stype if stype != "" else "SP")
 			6:
 				has_prepare = true
 				parts.append("PREP")
-			7: parts.append("HA%d" % v)
-			8: parts.append("BA:%s+%d" % [stype, v])
-			9: parts.append("CPR")
-			10: parts.append("MARK")
-			11: parts.append("SAC%d" % v)
-			12: parts.append("WARD")
-			13: parts.append("SUM")
-			_: parts.append("?%d" % atype)
+			7:
+				parts.append("HA%d" % v)
+			8:
+				parts.append("BA:%s+%d" % [stype, v])
+			9:
+				parts.append("CPR")
+			10:
+				parts.append("MARK")
+			11:
+				parts.append("SAC%d" % v)
+			12:
+				parts.append("WARD")
+			13:
+				parts.append("SUM")
+			_:
+				parts.append("?%d" % atype)
 		if tgt == 3:  # TargetType.ALL
 			has_all = true
 
@@ -110,6 +130,7 @@ func _format_row(myth: String, act: int, key: String, enemy: Resource) -> String
 		enemy.charm_resistance,
 		"->".join(parts),
 	]
+
 
 func _write_csv(path: String, rows: Array) -> void:
 	var f := FileAccess.open(path, FileAccess.WRITE)

@@ -13,6 +13,7 @@ var _impact_made: bool = false
 var _snow_emitter: GPUParticles2D
 var _snow_made: bool = false
 
+
 # frost_mist — 비행 중 꽁무니. continuous emitter (첫 호출 시 만들고 매 프레임 위치 동기)
 func _spawn_frost_mist(pos: Vector2, _intensity: float) -> void:
 	if not _frost_made:
@@ -49,15 +50,20 @@ func _spawn_frost_mist(pos: Vector2, _intensity: float) -> void:
 		_frost_trail_mist.position = pos
 		_frost_trail_spark.position = pos
 
+
 func _spawn_impact_shatter(pos: Vector2) -> void:
 	if _impact_made:
 		return
 	_impact_made = true
 	# trail off
-	if is_instance_valid(_frost_trail_mist): _frost_trail_mist.emitting = false
-	if is_instance_valid(_frost_trail_spark): _frost_trail_spark.emitting = false
+	if is_instance_valid(_frost_trail_mist):
+		_frost_trail_mist.emitting = false
+	if is_instance_valid(_frost_trail_spark):
+		_frost_trail_spark.emitting = false
 	# chunk 28 (회전 파편)
-	var chunk := _Helpers.make_chunk_emitter(COL_BODY, _pcount(28), 1.2, 120.0, 420.0, 216.0, 3.0, 8.0)
+	var chunk := _Helpers.make_chunk_emitter(
+			COL_BODY, _pcount(28), 1.2, 120.0, 420.0, 216.0, 3.0, 8.0
+	)
 	chunk.position = pos
 	add_child(chunk)
 	# mist 60 (큰 안개)
@@ -85,6 +91,7 @@ func _spawn_impact_shatter(pos: Vector2) -> void:
 	})
 	sparkle.position = pos
 	add_child(sparkle)
+
 
 # snow — 명중 후 천천히 흩날림. continuous emitter.
 func _spawn_snow() -> void:

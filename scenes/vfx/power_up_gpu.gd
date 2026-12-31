@@ -9,8 +9,8 @@ extends "res://scenes/vfx/power_up.gd"
 
 const _Helpers = preload("res://scenes/vfx/gpu_particle_helpers.gd")
 
-const _COL_WARM_HOT  := Color(1.0, 0.823, 0.549)   # _mote_color warm
-const _COL_CYAN_HOT  := Color(0.588, 0.921, 1.0)   # _mote_color cyan
+const _COL_WARM_HOT := Color(1.0, 0.823, 0.549)  # _mote_color warm
+const _COL_CYAN_HOT := Color(0.588, 0.921, 1.0)  # _mote_color cyan
 const _COL_WHITE_HOT := Color(1.0, 1.0, 1.0)
 
 var _peak_made: bool = false
@@ -20,6 +20,7 @@ var _gpu_inflow_white: GPUParticles2D
 var _gpu_charge_dust: GPUParticles2D
 var _inflow_made: bool = false
 
+
 func _process(delta: float) -> void:
 	super._process(delta)
 	var ga: float = _global_alpha()
@@ -27,11 +28,13 @@ func _process(delta: float) -> void:
 		if child is GPUParticles2D:
 			child.modulate.a = ga
 
+
 static func _dust_scale_curve() -> Curve:
 	var c := Curve.new()
 	c.add_point(Vector2(0.0, 1.0))
 	c.add_point(Vector2(1.0, 2.3))
 	return c
+
 
 func _make_inflow(col: Color, count: int) -> GPUParticles2D:
 	return _Helpers.make_emitter({
@@ -45,6 +48,7 @@ func _make_inflow(col: Color, count: int) -> GPUParticles2D:
 		"one_shot": false, "explosiveness": 0.0,
 		"start_alpha": 1.0, "mid_alpha": 0.5, "end_alpha": 0.0,
 	})
+
 
 func _spawn_inflow(_n: int) -> void:
 	if not _inflow_made:
@@ -66,6 +70,7 @@ func _spawn_inflow(_n: int) -> void:
 			if is_instance_valid(_gpu_inflow_cyan): _gpu_inflow_cyan.emitting = false
 			if is_instance_valid(_gpu_inflow_white): _gpu_inflow_white.emitting = false)
 
+
 func _spawn_dust(_n: int) -> void:
 	# charge phase 의 dust — continuous lazy.
 	# super 의 _spawn_dust 는 _spawn_inflow 호출 후 0.7 확률로. 평균 0.7×60×1.5 = 63 동시.
@@ -86,6 +91,7 @@ func _spawn_dust(_n: int) -> void:
 		add_child(_gpu_charge_dust)
 		get_tree().create_timer(CHARGE_TIME).timeout.connect(func() -> void:
 			if is_instance_valid(_gpu_charge_dust): _gpu_charge_dust.emitting = false)
+
 
 # peak burst: mote 40 (warm 12 + cyan 28) caster 외곽 + dust 16 (foot ring)
 func _spawn_peak_burst() -> void:

@@ -4,8 +4,10 @@ extends RefCounted
 # 전투 중에는 purse 에만 적고, 실제 금화는 battle_end 에서만 바꾼다. loss 는 보상 화면이 읽는다.
 const ID := "ferry_toll"
 
+
 static func on_attach(bm: Object, me: int, _ev: Dictionary) -> void:
 	bm.mech_state(me, ID).merge({"purse": 0, "turns": 0, "expired": false, "loss": 0})
+
 
 static func hero_damaged(bm: Object, me: int, ev: Dictionary) -> void:
 	if ev.from_enemy != me or ev.amount <= 0:
@@ -21,6 +23,7 @@ static func hero_damaged(bm: Object, me: int, ev: Dictionary) -> void:
 		s["purse"] += toll
 		bm.mech_notify("enemy_%d" % me)
 
+
 static func enemy_turn_end(bm: Object, me: int, _ev: Dictionary) -> void:
 	var s: Dictionary = bm.mech_state(me, ID)
 	s["turns"] += 1
@@ -29,12 +32,14 @@ static func enemy_turn_end(bm: Object, me: int, _ev: Dictionary) -> void:
 		bm.mech_toast.emit(me, "mech.ferry_toll.toast_expired", [], "ui:clock")
 	bm.mech_notify("enemy_%d" % me)
 
+
 static func enemy_death(bm: Object, me: int, ev: Dictionary) -> void:
 	var s: Dictionary = bm.mech_state(me, ID)
 	if ev.dead != me or s["expired"] or s["purse"] == 0:
 		return
 	bm.mech_toast.emit(me, "mech.ferry_toll.toast_back", [s["purse"]], "status:sacrifice_bank")
 	s["purse"] = 0
+
 
 static func battle_end(bm: Object, me: int, ev: Dictionary) -> void:
 	var s: Dictionary = bm.mech_state(me, ID)
@@ -48,16 +53,40 @@ static func battle_end(bm: Object, me: int, ev: Dictionary) -> void:
 		gm.spend_gold(s["loss"])
 	bm.mech_toast.emit(me, "mech.ferry_toll.toast_lost", [s["loss"]], "status:sacrifice_bank")
 
+
 static func readouts(bm: Object, me: int) -> Array:
 	var s: Dictionary = bm.mech_state(me, ID)
 	var p: Dictionary = bm.mech_params(me, ID)
 	if s["expired"]:
-		return [{"icon": "status:sacrifice_bank", "text": str(s["purse"]), "tip_key": "mech.ferry_toll.lost_tip", "tip_args": [s["purse"]], "color": Color(1, 0.4, 0.4)}]
+		return [{
+			"icon": "status:sacrifice_bank",
+			"text": str(s["purse"]),
+			"tip_key": "mech.ferry_toll.lost_tip",
+			"tip_args": [s["purse"]],
+			"color": Color(1, 0.4, 0.4),
+		}]
 	var left: int = int(p.n_turns) - s["turns"]
-	var out: Array = [{"icon": "ui:clock", "text": str(left), "tip_key": "mech.ferry_toll.tip", "tip_args": [p.n_toll, left, s["purse"]]}]
+	var out: Array = [{
+		"icon": "ui:clock",
+		"text": str(left),
+		"tip_key": "mech.ferry_toll.tip",
+		"tip_args": [p.n_toll, left, s["purse"]],
+	}]
 	if s["purse"] > 0:
-		out.append({"icon": "status:sacrifice_bank", "text": str(s["purse"]), "tip_key": "mech.ferry_toll.purse_tip", "tip_args": [s["purse"]]})
+		out.append(
+				{
+					"icon": "status:sacrifice_bank",
+					"text": str(s["purse"]),
+					"tip_key": "mech.ferry_toll.purse_tip",
+					"tip_args": [s["purse"]],
+				}
+		)
 	return out
 
+
 static func describe(_enemy: Resource, params: Dictionary) -> Dictionary:
-	return {"name_key": "mech.ferry_toll.name", "desc_key": "mech.ferry_toll.desc", "desc_args": [params.n_toll, params.n_turns]}
+	return {
+		"name_key": "mech.ferry_toll.name",
+		"desc_key": "mech.ferry_toll.desc",
+		"desc_args": [params.n_toll, params.n_turns],
+	}

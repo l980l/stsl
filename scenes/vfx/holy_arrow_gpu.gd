@@ -13,6 +13,7 @@ var _channel_made: bool = false
 var _muzzle_made: bool = false
 var _impact_made: bool = false
 
+
 # 채널 mote — 0.7 확률/frame × 60 = 42/s × lifetime 1.2 ≈ 50 동시
 func _spawn_channel_mote() -> void:
 	if _channel_made:
@@ -37,6 +38,7 @@ func _spawn_channel_mote() -> void:
 	get_tree().create_timer(DRAW_TIME).timeout.connect(func() -> void:
 		if is_instance_valid(_gpu_channel): _gpu_channel.emitting = false)
 
+
 # 머즐 14 — dir 방향 cone 으로 spark
 func _spawn_muzzle() -> void:
 	if _muzzle_made:
@@ -56,6 +58,7 @@ func _spawn_muzzle() -> void:
 	})
 	emitter.position = _caster
 	add_child(emitter)
+
 
 # 명중 — spark 20 (반사 방향) + haze 14
 func _spawn_impact(pos: Vector2, ang: float) -> void:

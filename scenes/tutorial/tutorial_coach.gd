@@ -23,7 +23,7 @@ const Result := preload("res://scenes/tutorial/tutorial_result.gd")
 const ConfirmPopup := preload("res://scenes/ui/confirm_popup.gd")
 const SELECT_SCENE := "res://scenes/tutorial/tutorial_select_scene.tscn"
 
-const SETTLE := 0.5       # 차례가 바뀌거나 카드를 쓴 뒤 카메라가 자리를 잡을 때까지
+const SETTLE := 0.5  # 차례가 바뀌거나 카드를 쓴 뒤 카메라가 자리를 잡을 때까지
 const HOVER_TIME := 0.7
 const WIN_PAUSE := 1.5
 
@@ -35,10 +35,10 @@ var index := -1
 var guide: Guide
 
 # 말에 넣을 기록
-var played: Array[String] = []     # 이번 레슨에서 쓴 카드 이름
+var played: Array[String] = []  # 이번 레슨에서 쓴 카드 이름
 var last_turn: Array[String] = []  # 직전 내 차례에 쓴 카드 이름
 var last_turn_damage := 0
-var dealt := 0       # 이번 차례에 카드로 준 피해
+var dealt := 0  # 이번 차례에 카드로 준 피해
 var dealt_base := 0  # 상태 효과가 없었다면 주었을 피해
 
 var _this_turn: Array[String] = []
@@ -46,13 +46,15 @@ var _enemy_hit := 0
 var _decks: Dictionary = {}
 var _hands: Dictionary = {}
 var _names: Array = []
-var _done := 0        # play 단계에서 쓴 장수
+var _done := 0  # play 단계에서 쓴 장수
 var _hovered := 0.0
 var _shown := false
 var _wait := SETTLE
 var _camera_moving := false
+var _placed_view := Transform2D.IDENTITY  # 말 상자를 놓을 때의 카메라 자리와 배율
 var _turn_over := false
 var _over := false
+
 
 static func attach(to: Node, id: String) -> Node:
 	var coach: Node = new()
@@ -61,12 +63,15 @@ static func attach(to: Node, id: String) -> Node:
 	to.add_child(coach)
 	return coach
 
+
 func _ready() -> void:
 	lesson = Lessons.script_of(lesson_id)
 	steps = lesson.steps()
 	_hands = lesson.hands().duplicate(true)
 	for hero in TeamManager.heroes:
-		var cards: Array = DeckManager.get_full_deck().filter(func(c: Resource) -> bool: return c.owner_id == hero.hero_id)
+		var cards: Array = DeckManager.get_full_deck().filter(
+				func(c: Resource) -> bool: return c.owner_id == hero.hero_id
+		)
 		_decks[hero.hero_id] = cards
 		_names.append_array(cards.map(func(c: Resource) -> String: return c.card_name))
 		_deal_next(hero.hero_id)
@@ -90,16 +95,20 @@ func _ready() -> void:
 	DeckManager.card_played.connect(_on_card_played)
 	_go(0)
 
+
 # ── 단계 진행 ──
 
 func step() -> Dictionary:
 	return steps[index] if index >= 0 and index < steps.size() else {}
 
+
 func mode() -> String:
 	return "" if _over else step().get("do", "")
 
+
 func is_free() -> bool:
 	return mode() in ["turn", "win"]
+
 
 func _go(to: int) -> void:
 	index = to
@@ -110,9 +119,11 @@ func _go(to: int) -> void:
 	guide.hide_step()
 	refresh_battle()
 
+
 func _advance() -> void:
 	if index + 1 < steps.size():
 		_go(index + 1)
+
 
 func _process(delta: float) -> void:
 	if _over:
@@ -125,13 +136,14 @@ func _process(delta: float) -> void:
 			guide.hide_step()
 		_wait = SETTLE
 		return
-	guide.quiet = not calm or battle._drag_card != null
+	guide.quiet = not calm or battle.drag.card != null
 	if not calm:
 		return
 	# 카메라가 움직이는 동안에는 체력과 예고의 자리가 달라지므로, 멈춘 뒤에 말 상자를 놓는다.
-	var was_moving := _camera_moving
-	_camera_moving = battle._cam_tween != null and battle._cam_tween.is_running()
-	if was_moving and not _camera_moving and _shown:
+	_camera_moving = battle.camera.is_moving()
+	# 멈춘 자리를 견준다. 움직이는 중인지만 보면 한 프레임 안에 끝난 움직임을 놓친다.
+	if _shown and not _camera_moving and _camera_view() != _placed_view:
+		_placed_view = _camera_view()
 		guide.place_again()
 	if not _shown:
 		if _camera_moving:
@@ -141,24 +153,44 @@ func _process(delta: float) -> void:
 			_show()
 		return
 	if mode() == "hover" and _hovered < HOVER_TIME:
-		var on: bool = focus_rects().any(func(r: Rect2) -> bool: return r.grow(6.0).has_point(guide.mouse_at))
+		var on: bool = focus_rects().any(
+				func(r: Rect2) -> bool: return r.grow(6.0).has_point(guide.mouse_at)
+		)
 		_hovered = _hovered + delta if on else 0.0
 		if _hovered >= HOVER_TIME:
 			guide.wait = Guide.Wait.CLICK
 			guide.set_note(_note())
 
+
 func _is_calm() -> bool:
-	return BattleManager.is_battle_active and BattleManager.is_player_turn and not BattleManager.tutorial_effect_pending
+	return (
+			BattleManager.is_battle_active
+			and BattleManager.is_player_turn
+			and not BattleManager.tutorial_effect_pending
+	)
+
 
 func _show() -> void:
 	_shown = true
-	var how: int = {"read": Guide.Wait.CLICK, "hover": Guide.Wait.HOVER, "turn": Guide.Wait.FREE, "win": Guide.Wait.FREE}.get(mode(), Guide.Wait.ACT)
+	_placed_view = _camera_view()
+	var how: int = {
+		"read": Guide.Wait.CLICK,
+		"hover": Guide.Wait.HOVER,
+		"turn": Guide.Wait.FREE,
+		"win": Guide.Wait.FREE,
+	}.get(mode(), Guide.Wait.ACT)
 	guide.show_step(_text(), _progress(), _note(), how)
 	step_shown.emit(index)
+
+
+func _camera_view() -> Transform2D:
+	return Transform2D(0.0, battle.camera.zoom, 0.0, battle.camera.position)
+
 
 func _refresh_text() -> void:
 	if _shown and not _over:
 		guide.set_text(_text(), _progress(), _note())
+
 
 func _text() -> String:
 	var say: Variant = step()["say"]
@@ -169,8 +201,10 @@ func _text() -> String:
 			out = out.replace("{%s}" % key, str(values[key]))
 	return out
 
+
 func _progress() -> String:
 	return "%d / %d" % [index + 1, steps.size()]
+
 
 func _note() -> String:
 	match mode():
@@ -185,9 +219,15 @@ func _note() -> String:
 			return tr("tutorial.note.end_turn")
 	return tr("tutorial.note.free")
 
+
 func _on_clicked() -> void:
-	if _shown and _is_calm() and (mode() == "read" or (mode() == "hover" and _hovered >= HOVER_TIME)):
+	if (
+			_shown
+			and _is_calm()
+			and (mode() == "read" or (mode() == "hover" and _hovered >= HOVER_TIME))
+	):
 		_advance()
+
 
 func _on_turn_started() -> void:
 	_this_turn = []
@@ -199,6 +239,7 @@ func _on_turn_started() -> void:
 			_advance()
 	refresh_battle()
 
+
 func _on_turn_ended(actor: String) -> void:
 	if not actor.begins_with("hero:"):
 		return
@@ -207,8 +248,10 @@ func _on_turn_ended(actor: String) -> void:
 	last_turn_damage = dealt
 	_deal_next(actor.substr(5))
 
+
 func _on_enemy_turn_started() -> void:
 	_enemy_hit = intent_damage()
+
 
 func _on_card_played(card: Resource) -> void:
 	played.append(card.card_name)
@@ -216,9 +259,11 @@ func _on_card_played(card: Resource) -> void:
 	dealt_base += _damage_of(card, -1)
 	refresh_battle()
 
+
 func _on_enemy_damaged(_i: int, amount: int, _type: String, _crit: bool) -> void:
 	if BattleManager.is_player_turn:
 		dealt += amount
+
 
 # 카드의 연출과 효과가 모두 끝난 뒤에만 다음으로 넘어간다.
 func _on_card_resolved(_card: Resource) -> void:
@@ -232,21 +277,30 @@ func _on_card_resolved(_card: Resource) -> void:
 	_refresh_text()
 	refresh_battle()
 
+
 # 그 영웅의 다음 차례 손패를 뽑을 더미 맨 위에 올려 둔다.
 func _deal_next(hero_id: String) -> void:
 	var queue: Array = _hands.get(hero_id, [])
 	if not queue.is_empty():
 		DeckManager.stack_draw(hero_id, queue.pop_front())
 
+
 # ── 카드와 차례 종료 잠그기 ──
 
 func can_play(card: Resource) -> bool:
-	return _is_calm() and card.card_name in _allowed() and DeckManager.can_play(card) and TeamManager.is_alive(card.owner_id)
+	return (
+			_is_calm()
+			and card.card_name in _allowed()
+			and DeckManager.can_play(card)
+			and TeamManager.is_alive(card.owner_id)
+	)
+
 
 func _allowed() -> Array:
 	if is_free():
 		return _names
 	return step().get("cards", []) if mode() == "play" else []
+
 
 func refresh_battle() -> void:
 	if _over:
@@ -255,12 +309,12 @@ func refresh_battle() -> void:
 	BattleManager.tutorial_allow_end_turn = mode() == "end_turn" or is_free()
 	for node in battle._card_buttons:
 		if is_instance_valid(node) and node.has_meta("_card_res"):
-			battle._apply_card_state(node, node.get_meta("_card_res"))
-	battle._set_end_turn_btn_disabled(not (_is_calm() and BattleManager.tutorial_allow_end_turn))
-	battle._deck_btn.disabled = true
-	battle._deck_btn.self_modulate = Color(1, 1, 1, 0.4)
+			battle.hand.apply_state(node, node.get_meta("_card_res"))
+	battle.end_turn_btn.set_enabled(_is_calm() and BattleManager.tutorial_allow_end_turn)
+	battle.deck_btn.set_enabled(false)
 
-## battle_scene._apply_card_state 가 카드마다 부른다. 써야 할 카드만 밝히는 단계면 직접 꾸미고 true 를 돌려준다.
+
+## hand_view.apply_state 가 카드마다 부른다. 써야 할 카드만 밝히는 단계면 직접 꾸미고 true 를 돌려준다.
 func style_card(node: Control, card: Resource) -> bool:
 	if _over or mode() != "play":
 		node.modulate = Color.WHITE
@@ -279,6 +333,7 @@ func style_card(node: Control, card: Resource) -> bool:
 		if not BattleManager.tutorial_effect_pending:
 			node.modulate = Color(0.4, 0.4, 0.48, 0.95)
 	return true
+
 
 # ── 짚어 줄 곳 ──
 
@@ -302,12 +357,19 @@ func focus_rects() -> Array[Rect2]:
 			out.append(_rect_of(n))
 	return out.filter(func(r: Rect2) -> bool: return r.has_area())
 
+
 func _heroes_hp() -> Array[Rect2]:
 	var out: Array[Rect2] = []
 	for entry: Dictionary in battle._hero_nodes:
 		if entry["hero_id"] != "":
-			out.append(_union([entry["hp_bar"], entry["hp_lbl"], entry["name_lbl"]] + entry["status_box"].get_children()))
+			out.append(
+					_union(
+							[entry["hp_bar"], entry["hp_lbl"], entry["name_lbl"]]
+									+ entry["status_box"].get_children()
+					)
+			)
 	return out
+
 
 func _rect_of(target: String) -> Rect2:
 	var foe: Dictionary = battle._enemy_nodes[0]
@@ -318,7 +380,11 @@ func _rect_of(target: String) -> Rect2:
 		"enemy.hp":
 			return _union([foe["hp_bar"], foe["hp_lbl"]])
 		"enemy.intent":
-			return _union([foe["intent_lbl"]] if foe["intent_lbl"].visible else foe["intent_box"].get_children())
+			return _union(
+					[foe["intent_lbl"]]
+							if foe["intent_lbl"].visible
+							else foe["intent_box"].get_children()
+			)
 		"enemy.status":
 			return _union(foe["status_box"].get_children())
 		"enemy.emblem":
@@ -326,15 +392,18 @@ func _rect_of(target: String) -> Rect2:
 		"hand":
 			return _union(battle._card_buttons)
 		"energy":
-			return _union(battle._energy_hbox.get_children())
+			return _union(battle.energy.get_children())
 		"end_turn":
-			return _union([battle._end_turn_btn])
+			return _union([battle.end_turn_btn])
 		"queue":
-			return _union(battle._turn_queue_slots.map(func(s: Dictionary) -> Control: return s["root"]))
+			return _union(
+					battle.turn_queue.slots.map(func(s: Dictionary) -> Control: return s["root"])
+			)
 		"synergy":
-			return _union(battle._relic_container.get_children())
+			return _union(battle.relics.get_children())
 	push_error("tutorial: unknown target " + target)
 	return Rect2()
+
 
 func _hero_entry() -> Dictionary:
 	var hid: String = BattleManager.get_current_hero_id()
@@ -342,6 +411,7 @@ func _hero_entry() -> Dictionary:
 		if entry["hero_id"] == hid:
 			return entry
 	return battle._hero_nodes[0]
+
 
 func _playable_rects() -> Array[Rect2]:
 	var out: Array[Rect2] = []
@@ -355,16 +425,24 @@ func _playable_rects() -> Array[Rect2]:
 		out = [all]
 	return out
 
+
 # 지금 쓸 카드를 놓을 적. 적이 화면 밖이면 오른쪽 위 목록의 이름을 가리킨다 (카드를 집으면 카메라가 물러나 적이 보인다).
 func _drop_rect() -> Rect2:
 	for node in battle._card_buttons:
 		if is_instance_valid(node) and can_play(node.get_meta("_card_res", null)):
-			if battle._card_target_type(node.get_meta("_card_res")) == "enemy":
+			if battle.drag.CardTargeting.target_type(
+					node.get_meta("_card_res"), battle.board
+			) == "enemy":
 				var foe: Dictionary = battle._enemy_nodes[0]
 				var body := _enemy_body()
-				return body if body.get_center().x < 1880.0 else _union([foe["hp_bar"], foe["hp_lbl"], foe["name_lbl"]])
+				return (
+						body
+						if body.get_center().x < 1880.0
+						else _union([foe["hp_bar"], foe["hp_lbl"], foe["name_lbl"]])
+				)
 			return Rect2()
 	return Rect2()
+
 
 func _enemy_body() -> Rect2:
 	var node: Node2D = battle._enemy_char_nodes[0]
@@ -373,6 +451,7 @@ func _enemy_body() -> Rect2:
 	var box: Rect2 = node.pixel.box()
 	# get_viewport_transform() 은 창 확대 비율까지 곱해 1920×1080 이 아닌 창에서 어긋난다.
 	return (node.get_canvas_transform() * Transform2D(0.0, node.global_position)) * box
+
 
 func _drag_path() -> Array:
 	if mode() != "play" or not _shown:
@@ -385,35 +464,60 @@ func _drag_path() -> Array:
 			return [from, goal.clamp(Vector2(60, 60), Vector2(1860, 1000))]
 	return []
 
+
 func _keep_clear() -> Array:
 	var foe: Dictionary = battle._enemy_nodes[0]
 	var out: Array = _heroes_hp() + [
-		_union([foe["hp_bar"], foe["hp_lbl"], foe["name_lbl"], foe["sig_icon"]] + foe["status_box"].get_children()),
+		_union(
+				[foe["hp_bar"], foe["hp_lbl"], foe["name_lbl"], foe["sig_icon"]]
+						+ foe["status_box"].get_children()
+		),
 		_rect_of("enemy.intent"), _rect_of("hand"), _rect_of("energy"), _rect_of("end_turn"),
 		_rect_of("queue"), Rect2(660, 0, 600, 72), Rect2(1760, 0, 160, 60),
 	]
 	if mode() == "hover":  # 마우스 오른쪽 아래에 뜨는 설명
 		for r in focus_rects():
-			out.append(Rect2(minf(r.position.x + 8.0, 1500.0), r.position.y + 24.0, r.size.x + 410.0, 230.0))
+			out.append(
+					Rect2(
+							minf(r.position.x + 8.0, 1500.0),
+							r.position.y + 24.0,
+							r.size.x + 410.0,
+							230.0
+					)
+			)
 	elif mode() == "play":
 		out.append(_enemy_body())
 		out.append(Rect2(24, 560, 420, 200))  # 카드를 집으면 뜨는 설명
 		var path := _drag_path()
 		for i in range(1, 6 if path.size() == 2 else 0):
-			out.append(Rect2((path[0] as Vector2).lerp(path[1], i / 6.0) - Vector2(50, 100), Vector2(100, 130)))
+			out.append(
+					Rect2(
+							(path[0] as Vector2).lerp(path[1], i / 6.0) - Vector2(50, 100),
+							Vector2(100, 130)
+					)
+			)
 	return out.filter(func(r: Rect2) -> bool: return r.has_area())
+
 
 static func _rect(node: Control) -> Rect2:
 	return node.get_global_transform_with_canvas() * Rect2(Vector2.ZERO, node.size)
 
+
 static func _union(nodes: Array) -> Rect2:
 	var out := Rect2()
 	for node: Variant in nodes:
-		if node == null or not is_instance_valid(node) or not (node is Control) or node.is_queued_for_deletion() or not node.is_visible_in_tree():
+		if (
+				node == null
+				or not is_instance_valid(node)
+				or not (node is Control)
+				or node.is_queued_for_deletion()
+				or not node.is_visible_in_tree()
+		):
 			continue
 		var r := _rect(node)
 		out = r if not out.has_area() else out.merge(r)
 	return out
+
 
 # ── 레슨의 말에 넣을 값 ──
 
@@ -424,6 +528,7 @@ func _card_named(name: String) -> Resource:
 				return c
 	return null
 
+
 func _damage_of(card: Resource, target: int) -> int:
 	var total := 0
 	for e: Resource in card.effects:
@@ -431,11 +536,14 @@ func _damage_of(card: Resource, target: int) -> int:
 			total += BattleManager.estimate_effect_damage(e, card.owner_id, target, card)
 	return total
 
+
 func card_title(name: String) -> String:
 	return tr(name)
 
+
 func hero_title(hero_id: String) -> String:
 	return tr(TeamManager.get_hero(hero_id).hero_name)
+
 
 ## 카드에 적힌 숫자 (공격이면 피해, 아니면 방어)
 func card_value(name: String) -> int:
@@ -448,17 +556,22 @@ func card_value(name: String) -> int:
 			return e.value
 	return 0
 
+
 ## 지금 이 적에게 쓰면 들어갈 피해
 func card_damage(name: String) -> int:
 	return _damage_of(_card_named(name), 0)
 
+
 func max_energy() -> int:
 	return DeckManager.MAX_ENERGY
+
 
 ## 지금 손패와 에너지로 이번 차례에 적을 쓰러뜨릴 수 있나
 func can_finish() -> bool:
 	var hand: Array = DeckManager.get_hand(BattleManager.get_current_hero_id()).duplicate()
-	hand.sort_custom(func(a: Resource, b: Resource) -> bool: return _damage_of(a, 0) > _damage_of(b, 0))
+	hand.sort_custom(
+			func(a: Resource, b: Resource) -> bool: return _damage_of(a, 0) > _damage_of(b, 0)
+	)
 	var energy: int = DeckManager.current_energy
 	var total := 0
 	for card: Resource in hand:
@@ -467,11 +580,14 @@ func can_finish() -> bool:
 			total += _damage_of(card, 0)
 	return total >= enemy_hp()
 
+
 func enemy_hp() -> int:
 	return BattleManager.get_enemy_hp(0)
 
+
 func intent_damage() -> int:
 	return _attack_sum(BattleManager.get_enemy_current_intents(0))
+
 
 ## 적이 힘을 모으고 있을 때, 다 모으면 날아올 피해
 func charged_damage() -> int:
@@ -480,6 +596,7 @@ func charged_damage() -> int:
 			return _attack_sum(it.payoff_intents)
 	return intent_damage()
 
+
 func _attack_sum(intents: Array) -> int:
 	var total := 0
 	for it: Resource in intents:
@@ -487,11 +604,14 @@ func _attack_sum(intents: Array) -> int:
 			total += BattleManager.get_intent_display_damage(0, it)
 	return total
 
+
 func last_enemy_hit() -> int:
 	return _enemy_hit
 
+
 func ward_up() -> bool:
 	return BattleManager.mech_state(0, "sig_japanese").get("ward", 0) == 1
+
 
 # ── 끝 ──
 
@@ -503,6 +623,7 @@ func finish() -> void:
 	if is_inside_tree():
 		Result.open(self, lesson_id, leave.bind(SELECT_SCENE), _start_next)
 
+
 ## battle_scene 이 졌을 때 부른다.
 func fail() -> void:
 	_close_down()
@@ -512,16 +633,19 @@ func fail() -> void:
 		[tr("tutorial.defeat.retry"), _start.bind(lesson_id)],
 		leave.bind(SELECT_SCENE))
 
+
 func _close_down() -> void:
 	_over = true
 	guide.hide_step()
 	guide.quiet = true
 	guide.set_exit(false, tr("tutorial.exit"))
 
+
 func _on_exit() -> void:
 	if _is_calm():
 		_close_down()
 		leave(SELECT_SCENE)
+
 
 func leave(to: String) -> void:
 	BattleManager.clear()
@@ -530,9 +654,11 @@ func leave(to: String) -> void:
 	DeckManager.clear()
 	SceneTransition.go(to)
 
+
 func _start(id: String) -> void:
 	BattleManager.clear()
 	GameManager.start_tutorial(id)
+
 
 # 다음 레슨. 마지막이면 새 게임으로 — 하던 판이 있으면 지우지 않도록 메뉴로 간다.
 func _start_next() -> void:

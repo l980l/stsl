@@ -8,29 +8,23 @@ extends Node2D
 # 파티클 갯수 — GameSettings.particle_count_scale 적용 (하/중/상 = 0.25/0.5/1.0배)
 var _particle_scale_override: float = -1.0  # vfx_preview 3-way 비교용 (음수=GameSettings)
 
-func _pcount(n: int) -> int:
-	if _particle_scale_override > 0.0:
-		return maxi(1, int(round(n * _particle_scale_override)))
-	var gs := get_node_or_null("/root/GameSettings")
-	return n if gs == null else maxi(1, int(round(n * gs.particle_count_scale())))
-
-const COL_HOT       := Color(1, 1, 1)             # 흰 코어
-const COL_DUST_HOT  := Color(1.0, 0.965, 0.863)   # #fff6dc — 밝은 먼지
-const COL_DUST_MID  := Color(0.831, 0.769, 0.627) # #d4c4a0 — 먼지
-const COL_DUST_DEEP := Color(0.478, 0.416, 0.290) # #7a6a4a — 어두운 먼지
-const COL_HIT_RING  := Color(1.0, 0.816, 0.416)   # #ffd06a — 황금 충격
-const COL_CRACK     := Color(0.227, 0.165, 0.078) # #3a2a14 — 균열
-const COL_CHUNK     := Color(0.431, 0.353, 0.235) # rgba(110,90,60) — 파편
+const COL_HOT := Color(1, 1, 1)  # 흰 코어
+const COL_DUST_HOT := Color(1.0, 0.965, 0.863)  # #fff6dc — 밝은 먼지
+const COL_DUST_MID := Color(0.831, 0.769, 0.627)  # #d4c4a0 — 먼지
+const COL_DUST_DEEP := Color(0.478, 0.416, 0.290)  # #7a6a4a — 어두운 먼지
+const COL_HIT_RING := Color(1.0, 0.816, 0.416)  # #ffd06a — 황금 충격
+const COL_CRACK := Color(0.227, 0.165, 0.078)  # #3a2a14 — 균열
+const COL_CHUNK := Color(0.431, 0.353, 0.235)  # rgba(110,90,60) — 파편
 
 # 크기/타이밍 — 이 상수만 만지면 된다.
 const WINDUP_TIME := 0.35  # 휘두르기 준비 (캐릭터 애니메이션 — VFX는 대기만)
-const SLAM_TIME   := 0.25  # 슬램 동작 — 시전자 머리 위 호로 휘두르기 표시
+const SLAM_TIME := 0.25  # 슬램 동작 — 시전자 머리 위 호로 휘두르기 표시
 const IMPACT_DELAY := WINDUP_TIME + SLAM_TIME  # battle_manager 동기화용
-const ARC_RADIUS  := 90.0  # 휘두르기 호 반경(px) — 검 궤적 크기
-const ARC_OFFSET  := -30.0 # 호 중심 — 시전자 어깨 높이로(px)
-const STUN_TIME   := 2.0   # 명중 후 균열·분화구 유지(s)
-const DUST_SCALE  := 0.5   # 흙먼지 분출 범위·크기 배율
-const PSPEED      := 60.0  # HTML(dt*0.06) → Godot(delta*60) 환산 계수
+const ARC_RADIUS := 90.0  # 휘두르기 호 반경(px) — 검 궤적 크기
+const ARC_OFFSET := -30.0  # 호 중심 — 시전자 어깨 높이로(px)
+const STUN_TIME := 2.0  # 명중 후 균열·분화구 유지(s)
+const DUST_SCALE := 0.5  # 흙먼지 분출 범위·크기 배율
+const PSPEED := 60.0  # HTML(dt*0.06) → Godot(delta*60) 환산 계수
 
 ## 슬램 명중 순간 — 화면 플래시·흔들림·SFX·피격 피드백 요청 (battle_scene이 수신)
 signal screen_effect
@@ -41,22 +35,34 @@ var _target := Vector2.ZERO
 var _ground_pos := Vector2.ZERO
 var _has_ground: bool = false
 
+var _smoke_layer: Node2D  # 일반 블렌드 — 먼지·파편·균열·분화구
+var _glow_layer: Node2D  # 가산 블렌드 — 스트라이크·스파크·충격파·별폭발·머리 위 별
+var _particles: Array = []  # [{pos, vel, life, max_life, r, kind, grav, rot, spin}]
+var _cracks: Array = []  # [PackedVector2Array] — 8개 균열선
+var _strike_age := -1.0  # <0 = 비활성, 경과 초 (모션 스트라이크)
+var _ring_life := -1.0  # <0 = 비활성, 0~1 = 충격파 링
+var _burst_age := -1.0  # <0 = 비활성, 경과 초 (별 폭발)
+var _crater_age := -1.0  # <0 = 비활성, 경과 초 (분화구)
+var _crack_age := -1.0  # <0 = 비활성, 경과 초 (균열)
+
+
+func _pcount(n: int) -> int:
+	if _particle_scale_override > 0.0:
+		return maxi(1, int(round(n * _particle_scale_override)))
+	var gs := get_node_or_null("/root/GameSettings")
+	return n if gs == null else maxi(1, int(round(n * gs.particle_count_scale())))
+
+
 func set_ground_anchor(pos: Vector2) -> void:
 	_ground_pos = pos
 	_has_ground = true
-var _smoke_layer: Node2D  # 일반 블렌드 — 먼지·파편·균열·분화구
-var _glow_layer: Node2D   # 가산 블렌드 — 스트라이크·스파크·충격파·별폭발·머리 위 별
-var _particles: Array = []  # [{pos, vel, life, max_life, r, kind, grav, rot, spin}]
-var _cracks: Array = []   # [PackedVector2Array] — 8개 균열선
-var _strike_age := -1.0   # <0 = 비활성, 경과 초 (모션 스트라이크)
-var _ring_life := -1.0    # <0 = 비활성, 0~1 = 충격파 링
-var _burst_age := -1.0    # <0 = 비활성, 경과 초 (별 폭발)
-var _crater_age := -1.0   # <0 = 비활성, 경과 초 (분화구)
-var _crack_age := -1.0    # <0 = 비활성, 경과 초 (균열)
+
 
 # ── 별 모양 윤곽 (autoload 비의존 static — 단위 테스트 가능) ──
 # points 개의 꼭짓점을 가진 별 — 바깥/안쪽 꼭짓점 교대로 총 points*2 개 점.
-static func star_poly(center: Vector2, outer_r: float, inner_r: float, points: int, rot: float) -> PackedVector2Array:
+static func star_poly(
+		center: Vector2, outer_r: float, inner_r: float, points: int, rot: float
+) -> PackedVector2Array:
 	var n := points * 2
 	var out := PackedVector2Array()
 	for i in range(n):
@@ -64,6 +70,7 @@ static func star_poly(center: Vector2, outer_r: float, inner_r: float, points: i
 		var r: float = outer_r if i % 2 == 0 else inner_r
 		out.append(center + Vector2(cos(ang), sin(ang)) * r)
 	return out
+
 
 func _ready() -> void:
 	set_process(false)
@@ -76,11 +83,13 @@ func _ready() -> void:
 	_glow_layer.setup(self, true)
 	add_child(_glow_layer)
 
+
 # caster_pos / target_pos 는 global 좌표 (노드가 (0,0)에 있다는 전제)
 func play(caster_pos: Vector2, target_pos: Vector2) -> void:
 	_caster = caster_pos + Vector2(0.0, -30.0)  # 손 높이로 살짝 올림
 	_target = target_pos
 	_run()
+
 
 func _run() -> void:
 	# 1) 휘두르기 준비 (캐릭터 애니메이션 — VFX는 대기만)
@@ -100,10 +109,12 @@ func _run() -> void:
 	if is_inside_tree():
 		queue_free()
 
+
 func _mk(pos: Vector2, vel: Vector2, max_life: float, r: float, kind: String,
 		grav: float, rot: float = 0.0, spin: float = 0.0) -> Dictionary:
 	return {"pos": pos, "vel": vel, "life": 0.0, "max_life": max_life, "r": r,
 		"kind": kind, "grav": grav, "rot": rot, "spin": spin}
+
 
 # 명중 — 바닥 먼지 + 디버리스 + 스파크 + 위로 솟는 먼지 기둥
 # 흙먼지(dust) 만 DUST_SCALE 적용 — 파편/스파크는 영향 없음.
@@ -112,7 +123,9 @@ func _spawn_impact_dust() -> void:
 	for _i in range(_pcount(80)):
 		var a := randf() * TAU
 		var sp := 2.0 + randf() * 5.0
-		_particles.append(_mk(gy, Vector2(cos(a) * sp, sin(a) * sp * 0.25 - 0.6 - randf() * 1.2) * DUST_SCALE,
+		_particles.append(_mk(gy, Vector2(
+				cos(a) * sp, sin(a) * sp * 0.25 - 0.6 - randf() * 1.2
+		) * DUST_SCALE,
 			1.4 + randf() * 0.9, (20.0 + randf() * 22.0) * DUST_SCALE, "dust", -0.005))
 	for _i in range(_pcount(24)):
 		var a := randf() * TAU
@@ -130,6 +143,7 @@ func _spawn_impact_dust() -> void:
 			Vector2(randf_range(-0.25, 0.25), -3.0 - randf() * 3.0) * DUST_SCALE,
 			1.2 + randf() * 0.7, (16.0 + randf() * 16.0) * DUST_SCALE, "dust", -0.005))
 
+
 # 명중 — 8개 방사형 균열 생성
 func _spawn_cracks() -> void:
 	var gy: Vector2 = _ground_pos if _has_ground else _target + Vector2(0.0, 80.0)
@@ -145,6 +159,7 @@ func _spawn_cracks() -> void:
 				gy.x + (x2 - gy.x) * t + randf_range(-4.0, 4.0),
 				gy.y + (y2 - gy.y) * t + randf_range(-2.0, 2.0)))
 		_cracks.append(segs)
+
 
 func _process(delta: float) -> void:
 	# 진행 시간들
@@ -177,6 +192,7 @@ func _process(delta: float) -> void:
 	_smoke_layer.queue_redraw()
 	_glow_layer.queue_redraw()
 
+
 func _on_impact() -> void:
 	_spawn_impact_dust()
 	_spawn_cracks()
@@ -185,6 +201,7 @@ func _on_impact() -> void:
 	_crater_age = 0.0
 	_crack_age = 0.0
 	screen_effect.emit()
+
 
 # ── 그리기 패스 — _DrawLayer 가 블렌드 모드별로 호출 ──
 func _draw_smoke_pass(canvas: CanvasItem) -> void:
@@ -228,6 +245,7 @@ func _draw_smoke_pass(canvas: CanvasItem) -> void:
 			p["pos"] + fwd * r + side * (r * 0.7), p["pos"] + fwd * -r + side * (r * 0.7),
 		]), Color(COL_CHUNK, a))
 
+
 func _draw_glow_pass(canvas: CanvasItem) -> void:
 	# 모션 스트라이크 (시전자 → 타겟 방향, 짧고 빠르게)
 	if _strike_age >= 0.0 and _strike_age < SLAM_TIME:
@@ -260,6 +278,7 @@ func _draw_glow_pass(canvas: CanvasItem) -> void:
 	if _burst_age >= 0.0 and _burst_age < 0.55:
 		_draw_burst(canvas)
 
+
 # 시전자 어깨 위 검 궤적 호 — 머리 뒤(왼쪽 수평)에서 앞쪽 약간 아래(타겟 방향)로 내려치는 모션.
 # 약 210° 호. caster→target 방향에 따라 좌우 미러.
 func _draw_strike(canvas: CanvasItem) -> void:
@@ -279,7 +298,7 @@ func _draw_strike(canvas: CanvasItem) -> void:
 	var center := _caster + Vector2(0.0, ARC_OFFSET)
 	var dir_x: float = 1.0 if _target.x >= _caster.x else -1.0
 	var start_ang := deg_to_rad(-180.0)  # 머리 뒤 (왼쪽 수평)
-	var end_ang := deg_to_rad(30.0)      # 앞쪽 약간 아래로 내려친 끝
+	var end_ang := deg_to_rad(30.0)  # 앞쪽 약간 아래로 내려친 끝
 	var current_end := lerpf(start_ang, end_ang, prog)
 	var n := 22
 	var pts := PackedVector2Array()
@@ -288,6 +307,7 @@ func _draw_strike(canvas: CanvasItem) -> void:
 		pts.append(center + Vector2(cos(a) * dir_x, sin(a)) * ARC_RADIUS)
 	canvas.draw_polyline(pts, Color(COL_HIT_RING, 0.85 * oa), 10.0)
 	canvas.draw_polyline(pts, Color(COL_HOT, 0.9 * oa), 4.0)
+
 
 func _draw_burst(canvas: CanvasItem) -> void:
 	var t := _burst_age / 0.55
@@ -314,6 +334,7 @@ func _draw_burst(canvas: CanvasItem) -> void:
 		Color(COL_HOT, 0.9 * oa))
 	# 중심 흰 원
 	canvas.draw_circle(bc, 14.0 * sc, Color(COL_HOT, oa))
+
 
 # ── 블렌드 모드가 다른 두 그리기 레이어 ──
 # 어두운 먼지·균열은 가산이면 안 보이므로 일반 블렌드, 스파크·충격파는 글로우용 가산 블렌드.

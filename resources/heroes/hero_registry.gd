@@ -7,11 +7,13 @@ extends RefCounted
 const CombatScale = preload("res://resources/balance/combat_scale.gd")
 const BASE_MAX_HP := 1000
 
+
 static func all_hero_ids() -> Array:
 	return ["napoleon", "cleopatra", "yi_sun_sin", "joan_of_arc", "genghis_khan", "musashi"]
 
+
 static func make_hero(hero_id: String) -> Resource:
-	var HeroRes = load("res://resources/hero_resource.gd")
+	var HeroRes: GDScript = load("res://resources/hero_resource.gd")
 	var hero: Resource = HeroRes.new()
 	hero.hero_id = hero_id
 	match hero_id:
@@ -61,6 +63,7 @@ static func make_hero(hero_id: String) -> Resource:
 			return null
 	return hero
 
+
 static func get_display_info(hero_id: String) -> Dictionary:
 	var h: Resource = make_hero(hero_id)
 	if h == null:
@@ -71,6 +74,7 @@ static func get_display_info(hero_id: String) -> Dictionary:
 		"desc": _get_hero_desc(hero_id),
 		"unlock_description": h.unlock_description,
 	}
+
 
 static func _get_hero_desc(hero_id: String) -> String:
 	match hero_id:

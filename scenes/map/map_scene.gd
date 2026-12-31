@@ -2,47 +2,40 @@
 extends Node2D
 
 const PixelBackdrop := preload("res://scenes/components/pixel_backdrop.gd")
+const ScreenParts := preload("res://scenes/components/screen_parts.gd")
 const ConfirmPopup := preload("res://scenes/ui/confirm_popup.gd")
 const MapNodeRes = preload("res://resources/map_node_resource.gd")
-const CARD_SCENE := preload("res://scenes/card/card_scene_v2.tscn")
-func _make_card() -> Control:
-	return CARD_SCENE.instantiate()
+const MapDeckViewer := preload("res://scenes/map/map_deck_viewer.gd")
 
-const NODE_SIZE      := 56
-const COL_GAP        := 130   # MapGenerator.COLS=7 과 동기화: 7×130=910
-const FLOOR_GAP      := 180
-const MAP_PAD_TOP    := 48    # 보스 노드 위 여백
-const MAP_PAD_BOT    := 64    # floor 0 노드 아래 여백
-const MAP_SCROLL_TOP := 150   # 스크롤 영역 시작 Y (타이틀·렐릭 아래)
-const _MAP_W         := 7 * COL_GAP
-const COL_X_BASE     := int((1920 - _MAP_W) / 2.0) + int(COL_GAP / 2.0)
+const NODE_SIZE := 56
+const COL_GAP := 130  # MapGenerator.COLS=7 과 동기화: 7×130=910
+const FLOOR_GAP := 180
+const MAP_PAD_TOP := 48  # 보스 노드 위 여백
+const MAP_PAD_BOT := 64  # floor 0 노드 아래 여백
+const MAP_SCROLL_TOP := 150  # 스크롤 영역 시작 Y (타이틀·렐릭 아래)
+const _MAP_W := 7 * COL_GAP
+const COL_X_BASE := int((1920 - _MAP_W) / 2.0) + int(COL_GAP / 2.0)
 
 var _node_buttons: Dictionary = {}  # node_id → Button
 var _relic_container: FlowContainer
-var _map_scroll:        ScrollContainer = null
-var _map_content:       Control         = null
-var _deck_viewer:       CanvasLayer     = null
-var _deck_group:        Control         = null
-var _deck_overlay:      Control         = null
-var _deck_scroll:       ScrollContainer = null
-var _deck_card_tweens:  Dictionary      = {}
-var _deck_card_parents: Dictionary      = {}
-var _active_scroll:     ScrollContainer = null
-var _confirm_popup:     CanvasLayer     = null
+var _map_scroll: ScrollContainer = null
+var _map_content: Control = null
+var _deck_viewer: MapDeckViewer = null
+var _confirm_popup: CanvasLayer = null
 
 # 스토리 오버레이 상태 (풀블랙 막 위 한 줄씩 노출 + 클릭 advance)
-const _STORY_DWELL := 2.0                   # 다음 줄 자동 노출까지 대기(초)
-var _story_layer:      CanvasLayer    = null
-var _story_root:       Control        = null
-var _story_prompt:     Label          = null
-var _story_timer:      Timer          = null
-var _story_pulse:      Tween          = null
-var _story_labels:     Array[Label]   = []
-var _story_tweens:     Array[Tween]   = []
-var _story_lines:      Array[String]  = []
-var _story_idx:        int            = 0
-var _story_active:     bool           = false
-var _story_dismissing: bool           = false
+const _STORY_DWELL := 2.0  # 다음 줄 자동 노출까지 대기(초)
+var _story_layer: CanvasLayer = null
+var _story_root: Control = null
+var _story_prompt: Label = null
+var _story_timer: Timer = null
+var _story_pulse: Tween = null
+var _story_labels: Array[Label] = []
+var _story_tweens: Array[Tween] = []
+var _story_lines: Array[String] = []
+var _story_idx: int = 0
+var _story_active: bool = false
+var _story_dismissing: bool = false
 
 
 func _trf(key: String, args) -> String:
@@ -51,26 +44,26 @@ func _trf(key: String, args) -> String:
 		return s % args
 	return s
 
+
 func _ready() -> void:
 	_build_ui()
 	_refresh_map()
 	call_deferred("_init_map_scroll")
 	_show_story_overlays()
 
+
 # 스토리 오버레이 — 신역 진입(act 변경 시 1회) + 각성(런당 1회, act1 진입).
 # 100% 불투명 검정 막 위에 문구를 한 줄씩 노출. 클릭하면 다음 줄 즉시, 마지막 줄 뒤 클릭하면 해제.
 func _show_story_overlays() -> void:
 	var lines: Array[String] = []
 	# 각성 — 런당 1회(act1 진입). "눈을 뜬다" 가 신역 인식보다 먼저.
-	if GameManager.current_act == 1 and not GameManager._awakening_shown_run:
-		GameManager._awakening_shown_run = true
+	if GameManager.claim_awakening_line():
 		var ak: String = GameManager.pick_story_key("awakening")
 		var at: String = tr(ak)
 		if at != "" and at != ak:
 			lines.append(at)
 	# 신역 진입 — act 변경 시 1회.
-	if GameManager.current_act != GameManager._realm_intro_act:
-		GameManager._realm_intro_act = GameManager.current_act
+	if GameManager.claim_realm_intro():
 		var idx: int = GameManager.current_act - 1
 		if idx >= 0 and idx < GameManager.act_mythologies.size():
 			var rk: String = "story.realm.%s.intro" % GameManager.act_mythologies[idx]
@@ -85,6 +78,7 @@ func _show_story_overlays() -> void:
 	_story_dismissing = false
 	get_viewport().gui_release_focus()
 	_build_story_overlay()
+
 
 func _build_story_overlay() -> void:
 	_story_layer = CanvasLayer.new()
@@ -130,6 +124,7 @@ func _build_story_overlay() -> void:
 	tw.tween_property(_story_root, "modulate:a", 1.0, 0.3)
 	tw.tween_callback(_story_step)
 
+
 # 현재 인덱스 줄을 노출하고 다음 줄을 예약. 마지막이면 프롬프트 표시.
 func _story_step() -> void:
 	if not _story_active or _story_dismissing:
@@ -143,6 +138,7 @@ func _story_step() -> void:
 		_story_timer.start(_STORY_DWELL)
 	else:
 		_show_story_prompt()
+
 
 # 한 줄 라벨 추가 — 폭 1100 으로 1프레임 대기 후 실제 높이를 재서 전체를 세로 중앙에 배치.
 func _spawn_story_line(text: String) -> void:
@@ -167,6 +163,7 @@ func _spawn_story_line(text: String) -> void:
 		return
 	_relayout_story_labels(lbl)
 
+
 # 모든 줄의 실제 렌더 높이를 합해 세로 중앙 배치. 새 줄은 살짝 아래서 올라오며 페이드 인, 기존 줄은 새 위치로 이동.
 func _relayout_story_labels(new_lbl: Label) -> void:
 	for t in _story_tweens:
@@ -190,20 +187,26 @@ func _relayout_story_labels(new_lbl: Label) -> void:
 		var lbl: Label = _story_labels[i]
 		var tw := create_tween()
 		if lbl == new_lbl:
-			lbl.position = Vector2(410, y + 14.0)   # 살짝 아래서 시작
+			lbl.position = Vector2(410, y + 14.0)  # 살짝 아래서 시작
 			tw.set_parallel(true)
 			tw.tween_property(lbl, "modulate:a", 0.96, 0.5)
-			tw.tween_property(lbl, "position:y", y, 0.45).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+			tw.tween_property(
+					lbl, "position:y", y, 0.45
+			).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 		else:
-			lbl.modulate.a = 0.96   # 이전 fade 가 중단됐을 수 있어 가시성 보장
-			tw.tween_property(lbl, "position:y", y, 0.45).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+			lbl.modulate.a = 0.96  # 이전 fade 가 중단됐을 수 있어 가시성 보장
+			tw.tween_property(
+					lbl, "position:y", y, 0.45
+			).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 		_story_tweens.append(tw)
 		y += heights[i] + gap
+
 
 func _show_story_prompt() -> void:
 	var tw := create_tween()
 	tw.tween_property(_story_prompt, "modulate:a", 0.85, 0.6)
 	tw.tween_callback(_start_story_pulse)
+
 
 func _start_story_pulse() -> void:
 	if not is_instance_valid(_story_prompt) or _story_dismissing:
@@ -212,15 +215,17 @@ func _start_story_pulse() -> void:
 	_story_pulse.tween_property(_story_prompt, "modulate:a", 0.45, 1.1).set_trans(Tween.TRANS_SINE)
 	_story_pulse.tween_property(_story_prompt, "modulate:a", 0.85, 1.1).set_trans(Tween.TRANS_SINE)
 
+
 func _on_story_gui_input(ev: InputEvent) -> void:
 	if not _story_active or _story_dismissing:
 		return
 	if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
 		_story_root.accept_event()
 		if _story_idx < _story_lines.size():
-			_story_step()       # 다음 줄 즉시
+			_story_step()  # 다음 줄 즉시
 		else:
 			_story_dismiss()
+
 
 # 키보드로도 진행 — Space/Enter 는 다음 줄, Esc 는 전체 건너뛰기.
 func _story_handle_key(ev: InputEvent) -> void:
@@ -236,6 +241,7 @@ func _story_handle_key(ev: InputEvent) -> void:
 				_story_step()
 			else:
 				_story_dismiss()
+
 
 func _story_dismiss() -> void:
 	if _story_dismissing:
@@ -253,6 +259,7 @@ func _story_dismiss() -> void:
 	tw.tween_property(_story_root, "modulate:a", 0.0, 0.5)
 	tw.tween_callback(_free_story_overlay)
 
+
 func _free_story_overlay() -> void:
 	_story_active = false
 	_story_dismissing = false
@@ -266,47 +273,25 @@ func _free_story_overlay() -> void:
 	_story_labels = []
 	_story_tweens = []
 
+
 func _input(ev: InputEvent) -> void:
 	if _story_active:
 		_story_handle_key(ev)
 		return
-	if _active_scroll != null and ev is InputEventMouseButton:
-		if ev.button_index == MOUSE_BUTTON_WHEEL_UP:
-			_active_scroll.scroll_vertical -= 40
-			get_viewport().set_input_as_handled()
-			return
-		elif ev.button_index == MOUSE_BUTTON_WHEEL_DOWN:
-			_active_scroll.scroll_vertical += 40
-			get_viewport().set_input_as_handled()
-			return
+
 
 func _unhandled_input(ev: InputEvent) -> void:
 	if _story_active:
 		return
 	if ev is InputEventKey and ev.pressed and ev.keycode == KEY_ESCAPE:
 		if _deck_viewer:
-			_hide_deck_viewer()
+			_deck_viewer.close()
 			get_viewport().set_input_as_handled()
+
 
 func _build_ui() -> void:
 	# 배경
-	var bg := ColorRect.new()
-	bg.color = SacredPalette.INK_1000
-	bg.position = Vector2.ZERO
-	bg.size = Vector2(1920, 1080)
-	add_child(bg)
-
-	# 상단 블룸
-	var bloom := SacredTheme.make_top_ellipse_bloom(0.0)
-	bloom.position = Vector2.ZERO
-	bloom.size = Vector2(1920, 560)
-	add_child(bloom)
-
-	var crosshatch := SacredTheme.make_crosshatch_overlay()
-	crosshatch.position = Vector2.ZERO
-	crosshatch.size = Vector2(1920, 1080)
-	add_child(crosshatch)
-	PixelBackdrop.apply(bg, bloom, crosshatch)
+	PixelBackdrop.build(self)
 
 	var title := Label.new()
 	title.theme_type_variation = "TitleLabel"
@@ -318,15 +303,7 @@ func _build_ui() -> void:
 	LabelUtils.fit_text(title, 40, 22)
 
 	# 골드 소지량 (좌측 상단 — 상점씬과 동일)
-	var gold_lbl := Label.new()
-	gold_lbl.name = "GoldLabel"
-	gold_lbl.theme_type_variation = "EyebrowLabel"
-	gold_lbl.add_theme_font_size_override("font_size", 21)
-	gold_lbl.position = Vector2(30, 22)
-	gold_lbl.size     = Vector2(200, 32)
-	add_child(gold_lbl)
-	IconUtils.set_gold_text(gold_lbl, GameManager.gold)
-	LabelUtils.fit_text(gold_lbl, 21, SacredTheme.FS_SMALL)
+	ScreenParts.add_gold_label(self)
 
 	# 릴릭 표시
 	_relic_container = FlowContainer.new()
@@ -338,21 +315,14 @@ func _build_ui() -> void:
 	_refresh_relics()
 
 	# 타이틀~스크롤 구분선
-	var div_line := TextureRect.new()
-	div_line.texture = SacredTheme.make_center_bright_h_tex()
-	div_line.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	div_line.stretch_mode = TextureRect.STRETCH_SCALE
-	div_line.position = Vector2(64, 146)
-	div_line.size = Vector2(1920 - 128, 2)
-	div_line.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(div_line)
+	ScreenParts.add_gold_line(self, Vector2(64, 146), Vector2(1920 - 128, 2))
 
 	# 맵 스크롤 영역
 	var content_h := MAP_PAD_TOP + (MapGenerator.FLOORS - 1) * FLOOR_GAP + NODE_SIZE + MAP_PAD_BOT
 	_map_scroll = ScrollContainer.new()
-	_map_scroll.position               = Vector2(0, MAP_SCROLL_TOP)
-	_map_scroll.size                   = Vector2(1920, 1080 - MAP_SCROLL_TOP)
-	_map_scroll.vertical_scroll_mode   = ScrollContainer.SCROLL_MODE_SHOW_NEVER
+	_map_scroll.position = Vector2(0, MAP_SCROLL_TOP)
+	_map_scroll.size = Vector2(1920, 1080 - MAP_SCROLL_TOP)
+	_map_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
 	_map_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	add_child(_map_scroll)
 
@@ -380,18 +350,10 @@ func _build_ui() -> void:
 	add_child(deck_btn)
 	_attach_icon_hover_anim(deck_btn)
 
-	# 뒤로 — 아이콘만 (Serif arrow), 호버 시 살짝 위로 + 커짐
-	var btn_back := TextureButton.new()
-	IconUtils.dress_button(btn_back, "back_arrow")
-	btn_back.ignore_texture_size = true
-	btn_back.stretch_mode = TextureButton.STRETCH_KEEP_ASPECT_CENTERED
-	btn_back.position = Vector2(60, 960)
-	btn_back.size = Vector2(64, 44)
-	btn_back.pressed.connect(_on_back_pressed)
-	add_child(btn_back)
-	SacredTheme.attach_icon_hover_anim(btn_back)
+	ScreenParts.add_back_button(self, _on_back_pressed)
 
 	_build_party_panel()
+
 
 func _build_party_panel() -> void:
 	var tm := get_node_or_null("/root/TeamManager")
@@ -412,7 +374,7 @@ func _build_party_panel() -> void:
 
 	var panel_x := 1600.0
 	var panel_y := 518.0
-	var bar_w   := 260.0
+	var bar_w := 260.0
 
 	var party_vbox := VBoxContainer.new()
 	party_vbox.add_theme_constant_override("separation", 18)
@@ -421,7 +383,11 @@ func _build_party_panel() -> void:
 	add_child(party_vbox)
 
 	for hero in tm.heroes:
-		var cur_hp: int = tm.get_current_hp(hero.hero_id) if tm.has_method("get_current_hp") else hero.max_hp
+		var cur_hp: int = (
+				tm.get_current_hp(hero.hero_id)
+				if tm.has_method("get_current_hp")
+				else hero.max_hp
+		)
 		var ratio: float = float(cur_hp) / float(hero.max_hp)
 
 		var hero_col := VBoxContainer.new()
@@ -451,15 +417,15 @@ func _build_party_panel() -> void:
 		hp_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		hero_col.add_child(hp_lbl)
 
+
 func _make_map_hp_bar(bar_w: float, ratio: float) -> Control:
 	var height := 12.0
-	var P := SacredPalette
 
 	var outer := Panel.new()
 	outer.custom_minimum_size = Vector2(bar_w, height)
 	var sb := StyleBoxFlat.new()
-	sb.bg_color = P.INK_1000
-	sb.border_color = P.BRASS_700
+	sb.bg_color = SacredPalette.INK_1000
+	sb.border_color = SacredPalette.BRASS_700
 	sb.set_border_width_all(1)
 	outer.add_theme_stylebox_override("panel", sb)
 
@@ -469,15 +435,21 @@ func _make_map_hp_bar(bar_w: float, ratio: float) -> Control:
 
 	var g := Gradient.new()
 	if ratio <= 0.15:
-		g.set_color(0, P.BLOOD_500); g.set_offset(0, 0.0)
-		g.set_color(1, P.BLOOD_300); g.set_offset(1, 1.0)
+		g.set_color(0, SacredPalette.BLOOD_500)
+		g.set_offset(0, 0.0)
+		g.set_color(1, SacredPalette.BLOOD_300)
+		g.set_offset(1, 1.0)
 	elif ratio <= 0.5:
-		g.set_color(0, P.BLOOD_600); g.set_offset(0, 0.0)
-		g.set_color(1, P.BLOOD_400); g.set_offset(1, 1.0)
+		g.set_color(0, SacredPalette.BLOOD_600)
+		g.set_offset(0, 0.0)
+		g.set_color(1, SacredPalette.BLOOD_400)
+		g.set_offset(1, 1.0)
 	else:
-		g.set_color(0, P.BLOOD_700); g.set_offset(0, 0.0)
-		g.set_color(1, P.BLOOD_400); g.set_offset(1, 1.0)
-		g.add_point(0.6, P.BLOOD_500)
+		g.set_color(0, SacredPalette.BLOOD_700)
+		g.set_offset(0, 0.0)
+		g.set_color(1, SacredPalette.BLOOD_400)
+		g.set_offset(1, 1.0)
+		g.add_point(0.6, SacredPalette.BLOOD_500)
 	var tex := GradientTexture1D.new()
 	tex.gradient = g
 
@@ -485,11 +457,11 @@ func _make_map_hp_bar(bar_w: float, ratio: float) -> Control:
 	if IconUtils.PixelSprite.enabled:
 		fill_w = ceilf(fill_w / 2.0) * 2.0
 	var fill := TextureRect.new()
-	fill.position     = Vector2(inset, inset)
-	fill.texture      = tex
-	fill.expand_mode  = TextureRect.EXPAND_IGNORE_SIZE
+	fill.position = Vector2(inset, inset)
+	fill.texture = tex
+	fill.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	fill.stretch_mode = TextureRect.STRETCH_SCALE
-	fill.size         = Vector2(fill_w, inner_h)
+	fill.size = Vector2(fill_w, inner_h)
 	fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	outer.add_child(fill)
 
@@ -497,20 +469,22 @@ func _make_map_hp_bar(bar_w: float, ratio: float) -> Control:
 	hg.set_color(0, Color(1.0, 0.92, 0.82, 0.18))
 	hg.set_color(1, Color(1.0, 0.92, 0.82, 0.0))
 	var hg_tex := GradientTexture2D.new()
-	hg_tex.gradient  = hg
-	hg_tex.fill      = GradientTexture2D.FILL_LINEAR
+	hg_tex.gradient = hg
+	hg_tex.fill = GradientTexture2D.FILL_LINEAR
 	hg_tex.fill_from = Vector2(0.5, 0.0)
-	hg_tex.fill_to   = Vector2(0.5, 0.5)
-	hg_tex.width = 4; hg_tex.height = 16
+	hg_tex.fill_to = Vector2(0.5, 0.5)
+	hg_tex.width = 4
+	hg_tex.height = 16
 	var highlight := TextureRect.new()
-	highlight.texture      = hg_tex
-	highlight.expand_mode  = TextureRect.EXPAND_IGNORE_SIZE
+	highlight.texture = hg_tex
+	highlight.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	highlight.stretch_mode = TextureRect.STRETCH_SCALE
 	highlight.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	highlight.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	fill.add_child(highlight)
 
 	return outer
+
 
 func _draw_connections() -> void:
 	for node in GameManager.run_map:
@@ -524,8 +498,14 @@ func _draw_connections() -> void:
 			line.add_point(from)
 			line.add_point(to)
 			line.width = 2.0
-			line.default_color = Color(SacredPalette.BRASS_700.r, SacredPalette.BRASS_700.g, SacredPalette.BRASS_700.b, 0.4)
+			line.default_color = Color(
+					SacredPalette.BRASS_700.r,
+					SacredPalette.BRASS_700.g,
+					SacredPalette.BRASS_700.b,
+					0.4
+			)
 			_map_content.add_child(line)
+
 
 # 2픽셀 점을 계단처럼 이은 선 (비스듬한 선이 매끈하지 않게)
 func _dot_line(from: Vector2, to: Vector2) -> Node2D:
@@ -533,8 +513,15 @@ func _dot_line(from: Vector2, to: Vector2) -> Node2D:
 	var steps := int(maxf(absf(to.x - from.x), absf(to.y - from.y)) / 2.0)
 	line.draw.connect(func() -> void:
 		for i in steps + 1:
-			line.draw_rect(Rect2((from.lerp(to, float(i) / maxi(steps, 1)) / 2.0).round() * 2.0, Vector2(2, 2)), Color(SacredPalette.BRASS_700, 0.4)))
+			line.draw_rect(
+					Rect2(
+							(from.lerp(to, float(i) / maxi(steps, 1)) / 2.0).round() * 2.0,
+							Vector2(2, 2)
+					),
+					Color(SacredPalette.BRASS_700, 0.4)
+			))
 	return line
+
 
 func _create_node_button(node: Resource) -> void:
 	var btn := Button.new()
@@ -566,9 +553,12 @@ func _create_node_button(node: Resource) -> void:
 	# 헤럴딕 코너 틱 — 타입별 색 (HTML --node-line 매핑)
 	var bracket_color: Color
 	match node.room_type:
-		MapNodeRes.RoomType.ELITE: bracket_color = SacredPalette.BRASS_400
-		MapNodeRes.RoomType.BOSS:  bracket_color = SacredPalette.BLOOD_500
-		_:                          bracket_color = SacredPalette.BONE_300
+		MapNodeRes.RoomType.ELITE:
+			bracket_color = SacredPalette.BRASS_400
+		MapNodeRes.RoomType.BOSS:
+			bracket_color = SacredPalette.BLOOD_500
+		_:
+			bracket_color = SacredPalette.BONE_300
 	SacredTheme.add_corner_brackets(btn, bracket_color, 8, 2, 1)
 	# visited 체크마크 — 우측 하단 작은 ✓, 초기 비활성
 	var check: Control
@@ -595,14 +585,18 @@ func _create_node_button(node: Resource) -> void:
 	var disabled_sb: StyleBox = btn.get_theme_stylebox("normal").duplicate()
 	btn.add_theme_stylebox_override("disabled", disabled_sb)
 
+
 func _init_map_scroll() -> void:
 	if _map_scroll == null:
 		return
 	# 현재 층 노드가 화면 중앙에 오도록 초기 스크롤 설정
 	var cur_floor: int = GameManager.current_floor if GameManager.current_floor >= 0 else 0
-	var node_y := MAP_PAD_TOP + (MapGenerator.FLOORS - 1 - cur_floor) * FLOOR_GAP + int(NODE_SIZE / 2.0)
+	var node_y := MAP_PAD_TOP + (MapGenerator.FLOORS - 1 - cur_floor) * FLOOR_GAP + int(
+			NODE_SIZE / 2.0
+	)
 	var visible_h := 1080 - MAP_SCROLL_TOP
 	_map_scroll.scroll_vertical = max(0, int(node_y - visible_h * 0.5))
+
 
 func _refresh_map() -> void:
 	for node_id in _node_buttons:
@@ -632,11 +626,11 @@ func _refresh_map() -> void:
 			btn.modulate = Color(1.0, 1.0, 0.7)
 
 
-
 func _node_jitter(node: Resource) -> Vector2:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = node.node_id * 7919 + 31337
 	return Vector2(rng.randf_range(-35.0, 35.0), rng.randf_range(-28.0, 28.0))
+
 
 func _node_center(node: Resource) -> Vector2:
 	var base := Vector2(
@@ -645,13 +639,18 @@ func _node_center(node: Resource) -> Vector2:
 	)
 	return base + _node_jitter(node)
 
+
 func _node_top_left(node: Resource) -> Vector2:
 	return _node_center(node) - Vector2(NODE_SIZE / 2.0, NODE_SIZE / 2.0)
+
 
 func _refresh_relics() -> void:
 	for child in _relic_container.get_children():
 		child.queue_free()
-	var pixel_slot: float = IconUtils.hud_slot(BattleManager.get_active_synergies().size() + GameManager.relics.size(), 34)  # 한 줄
+	# 한 줄
+	var pixel_slot: float = IconUtils.hud_slot(
+			BattleManager.get_active_synergies().size() + GameManager.relics.size(), 34
+	)
 	for s in BattleManager.get_active_synergies():
 		var tip: String = "%s\n%s" % [tr(s["name_key"]), tr(s["desc_key"])]
 		var tex: Texture2D = IconUtils.get_synergy_icon(s["name_key"])
@@ -673,7 +672,10 @@ func _refresh_relics() -> void:
 			_relic_container.add_child(lbl)
 			SacredTheme.attach_tooltip(lbl, tip)
 	for relic in GameManager.relics:
-		var tip: String = "%s\n%s" % [tr(relic.relic_name), relic.format_description(tr(relic.display_description_key()))]
+		var tip: String = "%s\n%s" % [
+			tr(relic.relic_name),
+			relic.format_description(tr(relic.display_description_key())),
+		]
 		var _lk: String = relic.lore_key()
 		if _lk != "":
 			var _lt: String = tr(_lk)
@@ -698,16 +700,26 @@ func _refresh_relics() -> void:
 			_relic_container.add_child(lbl)
 			SacredTheme.attach_tooltip(lbl, tip)
 
+
 func _room_type_text(room_type: int) -> String:
 	match room_type:
-		MapNodeRes.RoomType.BATTLE: return tr("ui.map.room_battle")
-		MapNodeRes.RoomType.ELITE: return tr("ui.map.room_elite")
-		MapNodeRes.RoomType.REST: return tr("ui.map.room_rest")
-		MapNodeRes.RoomType.SHOP: return tr("ui.map.room_shop")
-		MapNodeRes.RoomType.BOSS: return tr("ui.map.room_boss")
-		MapNodeRes.RoomType.EVENT: return tr("ui.map.room_event")
-		MapNodeRes.RoomType.SECRET: return tr("ui.map.room_type.secret")
-		_: return "?"
+		MapNodeRes.RoomType.BATTLE:
+			return tr("ui.map.room_battle")
+		MapNodeRes.RoomType.ELITE:
+			return tr("ui.map.room_elite")
+		MapNodeRes.RoomType.REST:
+			return tr("ui.map.room_rest")
+		MapNodeRes.RoomType.SHOP:
+			return tr("ui.map.room_shop")
+		MapNodeRes.RoomType.BOSS:
+			return tr("ui.map.room_boss")
+		MapNodeRes.RoomType.EVENT:
+			return tr("ui.map.room_event")
+		MapNodeRes.RoomType.SECRET:
+			return tr("ui.map.room_type.secret")
+		_:
+			return "?"
+
 
 func _attach_icon_hover_anim(btn: TextureButton) -> void:
 	# 호버 시 살짝 위로 + 살짝 커짐 (배틀씬 _attach_icon_hover_anim 와 동일 패턴)
@@ -717,7 +729,9 @@ func _attach_icon_hover_anim(btn: TextureButton) -> void:
 	btn.mouse_entered.connect(func() -> void:
 		if tw_ref[0] != null:
 			(tw_ref[0] as Tween).kill()
-		var tw := btn.create_tween().set_parallel(true).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
+		var tw := btn.create_tween().set_parallel(true).set_ease(Tween.EASE_OUT).set_trans(
+				Tween.TRANS_CUBIC
+		)
 		tw.tween_property(btn, "position", base_pos + Vector2(0, -3), 0.12)
 		tw.tween_property(btn, "scale", Vector2(1.08, 1.08), 0.12)
 		tw_ref[0] = tw
@@ -725,204 +739,31 @@ func _attach_icon_hover_anim(btn: TextureButton) -> void:
 	btn.mouse_exited.connect(func() -> void:
 		if tw_ref[0] != null:
 			(tw_ref[0] as Tween).kill()
-		var tw := btn.create_tween().set_parallel(true).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_CUBIC)
+		var tw := btn.create_tween().set_parallel(true).set_ease(Tween.EASE_IN).set_trans(
+				Tween.TRANS_CUBIC
+		)
 		tw.tween_property(btn, "position", base_pos, 0.12)
 		tw.tween_property(btn, "scale", Vector2.ONE, 0.12)
 		tw_ref[0] = tw
 	)
 
+
 func _show_deck_viewer() -> void:
-	if _deck_viewer:
+	if _deck_viewer != null:
 		return
+	var cards: Array = DeckManager.draw_pile + DeckManager.discard_pile + DeckManager.hand
+	_deck_viewer = MapDeckViewer.new(_trf("ui.map.deck_list_title", cards.size()), cards)
+	_deck_viewer.closing.connect(_on_deck_viewer_closing)
+	add_child(_deck_viewer)
 
-	var dm: Object = null
-	if Engine.has_singleton("DeckManager"):
-		dm = Engine.get_singleton("DeckManager")
-	elif get_tree() and get_tree().root:
-		dm = get_tree().root.get_node_or_null("DeckManager")
 
-	var all_cards: Array = []
-	if dm:
-		all_cards = dm.draw_pile.duplicate()
-		all_cards.append_array(dm.discard_pile)
-		all_cards.append_array(dm.hand)
+func _on_deck_viewer_closing() -> void:
+	_deck_viewer = null
 
-	var canvas := CanvasLayer.new()
-	canvas.layer = 10
-	add_child(canvas)
-
-	var overlay := Control.new()
-	overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
-	canvas.add_child(overlay)
-	_deck_overlay = overlay
-
-	var bg_rect := ColorRect.new()
-	bg_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
-	bg_rect.color = Color(SacredPalette.INK_1000.r, SacredPalette.INK_1000.g, SacredPalette.INK_1000.b, 0.85)
-	bg_rect.gui_input.connect(func(ev: InputEvent) -> void:
-		if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
-			_hide_deck_viewer()
-	)
-	overlay.add_child(bg_rect)
-
-	var group := Control.new()
-	group.set_anchors_preset(Control.PRESET_FULL_RECT)
-	group.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	group.pivot_offset = Vector2(960, 540)
-	group.scale = Vector2(0.9, 0.9)
-	group.modulate.a = 0.0
-	overlay.add_child(group)
-	_deck_group = group
-
-	var panel := PanelContainer.new()
-	panel.custom_minimum_size = Vector2(1300, 700)
-	panel.position = Vector2((1920 - 1300) / 2.0, (1080 - 700) / 2.0)
-	group.add_child(panel)
-
-	# PanelContainer는 자식 레이아웃을 강제하므로 브라켓을 sibling Control에 배치
-	var panel_brackets := Control.new()
-	panel_brackets.position = panel.position
-	panel_brackets.size = Vector2(1300, 700)
-	panel_brackets.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	group.add_child(panel_brackets)
-	SacredTheme.add_corner_brackets(panel_brackets)
-
-	var hl := TextureRect.new()
-	hl.texture = SacredTheme.make_top_fade_tex()
-	hl.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	hl.stretch_mode = TextureRect.STRETCH_SCALE
-	hl.position = panel.position
-	hl.size = Vector2(1300, 80)
-	hl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	group.add_child(hl)
-
-	var hdiv := TextureRect.new()
-	hdiv.texture = SacredTheme.make_center_bright_h_tex()
-	hdiv.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	hdiv.stretch_mode = TextureRect.STRETCH_SCALE
-	hdiv.position = Vector2(panel.position.x + 20, panel.position.y + 62)
-	hdiv.size = Vector2(1300 - 40, 2)
-	hdiv.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	group.add_child(hdiv)
-
-	var margin := MarginContainer.new()
-	margin.add_theme_constant_override("margin_left", 20)
-	margin.add_theme_constant_override("margin_right", 20)
-	margin.add_theme_constant_override("margin_top", 14)
-	margin.add_theme_constant_override("margin_bottom", 14)
-	margin.clip_children = Control.CLIP_CHILDREN_ONLY
-	panel.add_child(margin)
-
-	var vbox := VBoxContainer.new()
-	vbox.add_theme_constant_override("separation", 8)
-	margin.add_child(vbox)
-
-	var title_lbl := Label.new()
-	title_lbl.theme_type_variation = "TitleLabel"
-	title_lbl.text = _trf("ui.map.deck_list_title", all_cards.size())
-	title_lbl.add_theme_font_size_override("font_size", 22)
-	vbox.add_child(title_lbl)
-	# 자리 잡기 전 너비로 재면 도트 글자가 작게 줄어든다
-	LabelUtils.fit_text(title_lbl, 22, 14, 1180.0 if IconUtils.PixelSprite.enabled else -1.0)
-
-	var close_btn := Button.new()
-	close_btn.theme_type_variation = "IconButton"
-	close_btn.text = "✕"
-	close_btn.add_theme_font_size_override("font_size", 20)
-	close_btn.custom_minimum_size = Vector2(40, 40)
-	close_btn.pressed.connect(_hide_deck_viewer)
-	group.add_child(close_btn)
-	close_btn.position = Vector2((1920.0 - 1300) / 2.0 + 1300 - 56, (1080.0 - 700) / 2.0 + 12)
-	close_btn.size     = Vector2(40, 40)
-	SacredTheme.animate_button(close_btn)
-
-	var clip_box := Control.new()
-	clip_box.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	vbox.add_child(clip_box)
-
-	var scroll := ScrollContainer.new()
-	scroll.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	clip_box.add_child(scroll)
-	_deck_scroll = scroll
-	SacredTheme.style_sacred_scrollbar(scroll)
-
-	var grid := GridContainer.new()
-	grid.columns = 8
-	grid.add_theme_constant_override("h_separation", 10)
-	grid.add_theme_constant_override("v_separation", 10)
-	scroll.add_child(grid)
-
-	for card_res in all_cards:
-		var wrapper := Control.new()
-		wrapper.custom_minimum_size = Vector2(137, 195)
-		wrapper.mouse_filter = Control.MOUSE_FILTER_PASS
-		grid.add_child(wrapper)
-
-		var card_node: Control = _make_card()
-		GameSettings.apply_card_transform(card_node, Vector2(-1.75, -5.0), Vector2(70.0, 200.0), 0.975)
-		card_node.setup(card_res, card_node.Mode.REWARD)
-		wrapper.add_child(card_node)
-
-		var captured_node: Control = card_node
-		card_node.card_hovered.connect(func(_c): _show_deck_card_hover(captured_node))
-		card_node.card_unhovered.connect(func(_c): _clear_deck_card_hover(captured_node))
-
-	_deck_viewer = canvas
-	var tw := create_tween().set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
-	tw.tween_property(group, "scale", Vector2.ONE, 0.15)
-	tw.parallel().tween_property(group, "modulate:a", 1.0, 0.15)
-
-func _show_deck_card_hover(node: Control) -> void:
-	if node in _deck_card_tweens:
-		_deck_card_tweens[node].kill()
-	_active_scroll = _deck_scroll
-	if _deck_overlay and node.get_parent() != _deck_overlay:
-		_deck_card_parents[node] = node.get_parent()
-		node.reparent(_deck_overlay, true)
-	node.z_index = 50
-	var tw := create_tween().set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
-	tw.tween_property(node, "scale", GameSettings.get_card_scale(1.5), 0.22)
-	_deck_card_tweens[node] = tw
-
-func _clear_deck_card_hover(node: Control) -> void:
-	if node in _deck_card_tweens:
-		_deck_card_tweens[node].kill()
-	var tw := create_tween().set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
-	tw.tween_property(node, "scale", GameSettings.get_card_scale(0.975), 0.16)
-	tw.tween_callback(func():
-		if not is_instance_valid(node):
-			return
-		node.z_index = 0
-		if node in _deck_card_parents:
-			var orig: Node = _deck_card_parents[node]
-			_deck_card_parents.erase(node)
-			if is_instance_valid(orig):
-				node.reparent(orig, false)
-				GameSettings.apply_card_transform(node, Vector2(-1.75, -5.0), Vector2(70.0, 200.0), 0.975)
-	)
-	_deck_card_tweens[node] = tw
-
-func _hide_deck_viewer() -> void:
-	if _deck_viewer:
-		_deck_card_tweens.clear()
-		_deck_card_parents.clear()
-		_active_scroll = null
-		_deck_scroll   = null
-		_deck_overlay  = null
-		var viewer := _deck_viewer
-		var group  := _deck_group
-		_deck_viewer = null
-		_deck_group  = null
-		if is_instance_valid(group):
-			var tw := create_tween().set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_CUBIC)
-			tw.tween_property(group, "scale", Vector2(0.9, 0.9), 0.12)
-			tw.parallel().tween_property(group, "modulate:a", 0.0, 0.12)
-			tw.tween_callback(func(): if is_instance_valid(viewer): viewer.queue_free())
-		else:
-			if is_instance_valid(viewer): viewer.queue_free()
 
 func _on_back_pressed() -> void:
 	_show_confirm_popup()
+
 
 func _show_confirm_popup() -> void:
 	if is_instance_valid(_confirm_popup):
@@ -930,6 +771,7 @@ func _show_confirm_popup() -> void:
 	_confirm_popup = ConfirmPopup.open(self, tr("ui.map.confirm_back.message"),
 		[tr("ui.map.confirm_back.ok"), _on_confirm_back],
 		[tr("ui.map.confirm_back.cancel"), Callable()])
+
 
 func _on_confirm_back() -> void:
 	GameManager.reset()

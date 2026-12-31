@@ -8,38 +8,25 @@ extends Node2D
 # 파티클 갯수 — GameSettings.particle_count_scale 적용
 var _particle_scale_override: float = -1.0
 
-func _pcount(n: int) -> int:
-	if _particle_scale_override > 0.0:
-		return maxi(1, int(round(n * _particle_scale_override)))
-	var gs := get_node_or_null("/root/GameSettings")
-	return n if gs == null else maxi(1, int(round(n * gs.particle_count_scale())))
+const COL_HOT := Color(1.0, 1.0, 1.0)
+const COL_BRASS := Color(0.909, 0.784, 0.470)  # #e8c878
+const COL_BRASS_MID := Color(0.721, 0.564, 0.164)  # #b8902a
+const COL_BRASS_DEEP := Color(0.419, 0.329, 0.094)  # #6b5418
+const COL_STEEL := Color(0.360, 0.862, 1.0)  # #5cdcff (약간의 cyan)
 
-func _scale() -> float:
-	if _particle_scale_override > 0.0:
-		return _particle_scale_override
-	var gs := get_node_or_null("/root/GameSettings")
-	return 1.0 if gs == null else gs.particle_count_scale()
-
-
-const COL_HOT        := Color(1.0, 1.0, 1.0)
-const COL_BRASS      := Color(0.909, 0.784, 0.470)         # #e8c878
-const COL_BRASS_MID  := Color(0.721, 0.564, 0.164)         # #b8902a
-const COL_BRASS_DEEP := Color(0.419, 0.329, 0.094)         # #6b5418
-const COL_STEEL      := Color(0.360, 0.862, 1.0)           # #5cdcff (약간의 cyan)
-
-const CHARGE_TIME    := 0.2     # facet 조립 시작
-const IMPACT_DELAY   := 0.55    # shield 완성 + screen_effect
-const HOLD_TIME      := 0.6     # shield idle + sigil 회전
-const FADE_TIME      := 0.4
-const RING_RADIUS    := 100.0   # 발치 황동 ring
-const RING_SQUASH    := 0.32
-const SHIELD_W       := 110.0
-const SHIELD_H       := 134.0   # hex 세로 비율
+const CHARGE_TIME := 0.2  # facet 조립 시작
+const IMPACT_DELAY := 0.55  # shield 완성 + screen_effect
+const HOLD_TIME := 0.6  # shield idle + sigil 회전
+const FADE_TIME := 0.4
+const RING_RADIUS := 100.0  # 발치 황동 ring
+const RING_SQUASH := 0.32
+const SHIELD_W := 110.0
+const SHIELD_H := 134.0  # hex 세로 비율
 const SHIELD_Y_OFFSET := -30.0  # 캐릭터 중심에서 위로
 const SIGIL_Y_OFFSET := -130.0
-const SIGIL_R        := 32.0
-const FACET_COUNT    := 6       # 조립용 hex 모서리
-const PSPEED         := 60.0
+const SIGIL_R := 32.0
+const FACET_COUNT := 6  # 조립용 hex 모서리
+const PSPEED := 60.0
 
 ## 화면 플래시 + SFX (peak = shield 조립 완성 시점)
 signal screen_effect
@@ -48,6 +35,26 @@ var _target := Vector2.ZERO
 var _ground_pos := Vector2.ZERO
 var _has_ground: bool = false
 
+var _age := -1.0
+var _impact_emitted := false
+var _ground_layer: Node2D
+var _glow_layer: Node2D
+
+
+func _pcount(n: int) -> int:
+	if _particle_scale_override > 0.0:
+		return maxi(1, int(round(n * _particle_scale_override)))
+	var gs := get_node_or_null("/root/GameSettings")
+	return n if gs == null else maxi(1, int(round(n * gs.particle_count_scale())))
+
+
+func _scale() -> float:
+	if _particle_scale_override > 0.0:
+		return _particle_scale_override
+	var gs := get_node_or_null("/root/GameSettings")
+	return 1.0 if gs == null else gs.particle_count_scale()
+
+
 func set_ground_anchor(pos: Vector2) -> void:
 	_ground_pos = pos
 	_has_ground = true
@@ -55,13 +62,10 @@ func set_ground_anchor(pos: Vector2) -> void:
 		_ground_layer.z_as_relative = false
 		_ground_layer.z_index = int(pos.y) - 1
 
+
 func _foot_pos() -> Vector2:
 	return _ground_pos if _has_ground else _target + Vector2(0.0, 60.0)
 
-var _age := -1.0
-var _impact_emitted := false
-var _ground_layer: Node2D
-var _glow_layer: Node2D
 
 func _ready() -> void:
 	set_process(false)
@@ -74,6 +78,7 @@ func _ready() -> void:
 	add_child(_glow_layer)
 	_glow_layer.set_meta("pass", "glow")
 
+
 func play(_caster_pos: Vector2, target_pos: Vector2) -> void:
 	_target = target_pos
 	_age = 0.0
@@ -81,6 +86,7 @@ func play(_caster_pos: Vector2, target_pos: Vector2) -> void:
 	await get_tree().create_timer(IMPACT_DELAY + HOLD_TIME + FADE_TIME + 0.1).timeout
 	if is_inside_tree():
 		queue_free()
+
 
 func _process(delta: float) -> void:
 	_age += delta
@@ -90,15 +96,18 @@ func _process(delta: float) -> void:
 	_ground_layer.queue_redraw()
 	_glow_layer.queue_redraw()
 
+
 func _global_alpha() -> float:
 	if _age < IMPACT_DELAY + HOLD_TIME:
 		return clampf(_age / 0.15, 0.0, 1.0)
 	var t: float = (_age - (IMPACT_DELAY + HOLD_TIME)) / FADE_TIME
 	return clampf(1.0 - t, 0.0, 1.0)
 
+
 # 캐릭터 중심 위치 (shield 가운데) — _target 기준 약간 위로 보정
 func _shield_center() -> Vector2:
 	return _target + Vector2(0.0, SHIELD_Y_OFFSET)
+
 
 # hex 꼭짓점 6개 — 중심·크기·회전
 func _hex_points(ctr: Vector2, w_half: float, h_half: float) -> PackedVector2Array:
@@ -111,6 +120,7 @@ func _hex_points(ctr: Vector2, w_half: float, h_half: float) -> PackedVector2Arr
 		ctr + Vector2(-w_half, h_half * 0.5),
 		ctr + Vector2(-w_half, -h_half * 0.5),
 	])
+
 
 # ── ground (가산, 캐릭터 뒤) — 발치 황동 ring + 양방향 chevron + brass wash ──
 func _draw_ground_pass(canvas: CanvasItem) -> void:
@@ -131,6 +141,7 @@ func _draw_ground_pass(canvas: CanvasItem) -> void:
 				var a: float = TAU * float(i) / float(seg)
 				pts.append(_target + Vector2(cos(a) * 160.0, sin(a) * 120.0))
 			canvas.draw_colored_polygon(pts, Color(COL_BRASS_DEEP, wash_alpha))
+
 
 # 발치 황동 ring — 외곽 원 + 점선 안쪽 원 + 양방향 chevron
 func _draw_ground_ring(canvas: CanvasItem, ga: float) -> void:
@@ -175,9 +186,14 @@ func _draw_ground_ring(canvas: CanvasItem, ga: float) -> void:
 	# 8 tick (외곽 — 각도 표시)
 	for i in range(8):
 		var ang_t: float = TAU * float(i) / 8.0
-		var p_in: Vector2 = foot + Vector2(cos(ang_t) * r * 1.02, sin(ang_t) * r * 1.02 * RING_SQUASH)
-		var p_out: Vector2 = foot + Vector2(cos(ang_t) * r * 1.12, sin(ang_t) * r * 1.12 * RING_SQUASH)
+		var p_in: Vector2 = foot + Vector2(
+				cos(ang_t) * r * 1.02, sin(ang_t) * r * 1.02 * RING_SQUASH
+		)
+		var p_out: Vector2 = foot + Vector2(
+				cos(ang_t) * r * 1.12, sin(ang_t) * r * 1.12 * RING_SQUASH
+		)
 		canvas.draw_line(p_in, p_out, Color(COL_BRASS, alpha * 0.85), 1.5, true)
+
 
 # ── glow (가산, 캐릭터 앞) — facet shards → hex mirror shield + sheen + sigil ──
 func _draw_glow_pass(canvas: CanvasItem) -> void:
@@ -191,6 +207,7 @@ func _draw_glow_pass(canvas: CanvasItem) -> void:
 	if _impact_emitted:
 		_draw_shield(canvas, ga)
 		_draw_sigil(canvas, ga)
+
 
 # 조립 페이즈 — 6개 facet shards 가 외곽에서 shield 중심으로 수렴
 func _draw_facets(canvas: CanvasItem, ga: float) -> void:
@@ -217,6 +234,7 @@ func _draw_facets(canvas: CanvasItem, ga: float) -> void:
 			pos + Vector2(0, sz), pos + Vector2(-sz, 0),
 			pos + Vector2(0, -sz),
 		]), Color(COL_HOT, alpha), 1.0, true)
+
 
 # hex mirror shield — peak 시 조립 완성 + sheen wipe + idle pulse
 func _draw_shield(canvas: CanvasItem, ga: float) -> void:
@@ -257,9 +275,16 @@ func _draw_shield(canvas: CanvasItem, ga: float) -> void:
 		var p1: Vector2 = ctr + Vector2(sheen_x, -h_half)
 		var p2: Vector2 = ctr + Vector2(sheen_x + w_half * 0.25, h_half)
 		canvas.draw_line(p1, p2, Color(COL_HOT, sheen_alpha * 0.95), 3.0, true)
-		canvas.draw_line(p1 + Vector2(-6.0, 0.0), p2 + Vector2(-6.0, 0.0), Color(COL_BRASS, sheen_alpha * 0.55), 2.0, true)
+		canvas.draw_line(
+				p1 + Vector2(-6.0, 0.0),
+				p2 + Vector2(-6.0, 0.0),
+				Color(COL_BRASS, sheen_alpha * 0.55),
+				2.0,
+				true
+		)
 	# 중심 작은 점 (mirror reflection center)
 	canvas.draw_circle(ctr, 3.0, Color(COL_HOT, alpha))
+
 
 # 머리 위 sigil — 황동 ring + 양방향 chevron + 중심 다이아 (반사 표식, 회전)
 func _draw_sigil(canvas: CanvasItem, ga: float) -> void:
@@ -299,6 +324,7 @@ func _draw_sigil(canvas: CanvasItem, ga: float) -> void:
 		ctr + Vector2(0, -dsz), ctr + Vector2(dsz, 0),
 		ctr + Vector2(0, dsz), ctr + Vector2(-dsz, 0),
 	]), Color(COL_HOT, alpha))
+
 
 # ── 블렌드 분리 레이어 ──
 class _DrawLayer:

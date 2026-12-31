@@ -9,11 +9,12 @@ const CombatScale = preload("res://resources/balance/combat_scale.gd")
 # established v2 format.  A legacy v2 file has no combat_unit_version.
 const COMBAT_UNIT_VERSION := 2
 
+
 func save() -> void:
 	# autoload는 Engine 싱글톤이 아니라 /root 아래 노드 — get_node_or_null로 접근
-	var _gm = get_node_or_null("/root/GameManager")
-	var _tm = get_node_or_null("/root/TeamManager")
-	var _dm = get_node_or_null("/root/DeckManager")
+	var _gm: Node = get_node_or_null("/root/GameManager")
+	var _tm: Node = get_node_or_null("/root/TeamManager")
+	var _dm: Node = get_node_or_null("/root/DeckManager")
 	if _gm == null or _tm == null or _dm == null:
 		return
 	# Practice battles must never overwrite the player's resumable run.
@@ -32,6 +33,7 @@ func save() -> void:
 		file.store_string(JSON.stringify(data))
 		file.close()
 
+
 func load_save() -> bool:
 	if not FileAccess.file_exists(SAVE_PATH):
 		return false
@@ -40,7 +42,7 @@ func load_save() -> bool:
 		return false
 	var text := file.get_as_text()
 	file.close()
-	var data = JSON.parse_string(text)
+	var data: Variant = JSON.parse_string(text)
 	if data == null or not data.has("version"):
 		return false
 	if int(data["version"]) != 2:
@@ -52,9 +54,9 @@ func load_save() -> bool:
 		push_warning("[SaveManager] 전투 단위 버전 %s 미지원 — 원본을 보존합니다." % data["combat_unit_version"])
 		return false
 	data = prepare_for_load(data)
-	var _gm = get_node_or_null("/root/GameManager")
-	var _tm = get_node_or_null("/root/TeamManager")
-	var _dm = get_node_or_null("/root/DeckManager")
+	var _gm: Node = get_node_or_null("/root/GameManager")
+	var _tm: Node = get_node_or_null("/root/TeamManager")
+	var _dm: Node = get_node_or_null("/root/DeckManager")
 	if _gm == null or _tm == null or _dm == null:
 		return false
 	_gm.from_dict(data["game_manager"])
@@ -63,12 +65,16 @@ func load_save() -> bool:
 	_deserialize_relics(_gm, data.get("relics", []))
 	return true
 
+
 # Load-time only conversion for historical v2 saves.  The source file is left
 # untouched; the next normal save writes the explicit small-unit marker.  This
 # keeps a failed/aborted load from destructively rewriting user data.
 static func prepare_for_load(data: Dictionary) -> Dictionary:
 	var prepared: Dictionary = data.duplicate(true)
-	if not CombatScale.enabled() or int(prepared.get("combat_unit_version", 1)) >= COMBAT_UNIT_VERSION:
+	if (
+			not CombatScale.enabled()
+			or int(prepared.get("combat_unit_version", 1)) >= COMBAT_UNIT_VERSION
+	):
 		return prepared
 	var team_data: Dictionary = prepared.get("team_manager", {})
 	for hero_data in team_data.get("heroes", []):
@@ -80,16 +86,19 @@ static func prepare_for_load(data: Dictionary) -> Dictionary:
 	prepared["combat_unit_version"] = COMBAT_UNIT_VERSION
 	return prepared
 
+
 func has_save() -> bool:
 	return FileAccess.file_exists(SAVE_PATH)
 
+
 func clear_save() -> void:
-	var _gm = get_node_or_null("/root/GameManager")
+	var _gm: Node = get_node_or_null("/root/GameManager")
 	if _gm != null and _gm.practice_run:
 		return
 	if FileAccess.file_exists(SAVE_PATH):
 		DirAccess.remove_absolute(
 			ProjectSettings.globalize_path(SAVE_PATH))
+
 
 func _serialize_relics(_gm: Object) -> Array:
 	var result := []
@@ -97,10 +106,11 @@ func _serialize_relics(_gm: Object) -> Array:
 		result.append({"relic_name": relic.relic_name})
 	return result
 
+
 func _deserialize_relics(_gm: Object, data: Array) -> void:
 	_gm.relics.clear()
-	var pool: Array = _gm._build_relic_pool()
-	var RelicData = load("res://resources/relics/relics.gd")
+	var RelicData: GDScript = load("res://resources/relics/relics.gd")
+	var pool: Array = RelicData.build_pool()
 	for entry in data:
 		var rname: String = entry["relic_name"]
 		# 성스러운 두루마리는 이벤트 전용이라 build_pool에 없음 — 팩토리로 복원

@@ -4,7 +4,8 @@
 # 적 행동: cycle 평균 dps 적용, ALL ×3 hit, BERSERK/DESPERATE HP threshold 시 strength buff 적용
 # DEATH-RATTLE: 사망 시 1회 추가 데미지 (ALL DEBUFF 무시, BUFF_ALLY는 strength로 환산)
 # 시그니처 효과는 단순화 모델에서 제외 (정확도 < 인카운터 간 상대 비교 가능성)
-# 실행: "H:/Program Files/Godot/Godot_v4.6.2-stable_win64_console.exe" --headless -s tools/encounter_simulation.gd
+# 실행: "H:/Program Files/Godot/Godot_v4.6.2-stable_win64_console.exe" --headless -s
+# tools/encounter_simulation.gd
 extends SceneTree
 
 const OUT_PATH := "res://docs/balance/encounter_simulation_v1.csv"
@@ -13,25 +14,28 @@ const IntentRes = preload("res://resources/intent_resource.gd")
 # 실제 게임 영웅 max_hp = 1000 (M4 카드풀 v3 스케일). 3명 팀 = 3000.
 # dps/block은 카드풀 평균 추정 — 보통 영웅당 50~80 dps, 30~50 block 가능
 const HERO_TEAM_HP := 3000
-const HERO_TEAM_DPS := 220   # 3명 × ~73 평균
+const HERO_TEAM_DPS := 220  # 3명 × ~73 평균
 const HERO_BLOCK_PER_TURN := 80  # 3명 합산 평균 block 카드 사용
 const MAX_TURNS := 30  # 무한 루프 방지
 
 const MYTHOLOGIES := {
-	"greek":     preload("res://resources/enemies/greek/greek_normals.gd"),
-	"norse":     preload("res://resources/enemies/norse/norse_normals.gd"),
-	"egyptian":  preload("res://resources/enemies/egyptian/egyptian_normals.gd"),
-	"buddhist":  preload("res://resources/enemies/buddhist/buddhist_normals.gd"),
-	"daoist":    preload("res://resources/enemies/daoist/daoist_normals.gd"),
-	"japanese":  preload("res://resources/enemies/japanese/japanese_normals.gd"),
+	"greek": preload("res://resources/enemies/greek/greek_normals.gd"),
+	"norse": preload("res://resources/enemies/norse/norse_normals.gd"),
+	"egyptian": preload("res://resources/enemies/egyptian/egyptian_normals.gd"),
+	"buddhist": preload("res://resources/enemies/buddhist/buddhist_normals.gd"),
+	"daoist": preload("res://resources/enemies/daoist/daoist_normals.gd"),
+	"japanese": preload("res://resources/enemies/japanese/japanese_normals.gd"),
 }
+
 
 func _init() -> void:
 	var lines: Array[String] = []
-	lines.append("mythology,enc_idx,result,turns_taken,hero_hp_remaining,total_enemy_hp,first_turn_dps,monsters")
+	lines.append(
+			"mythology,enc_idx,result,turns_taken,hero_hp_remaining,total_enemy_hp,first_turn_dps,monsters"
+	)
 
 	for myth in MYTHOLOGIES.keys():
-		var mod = MYTHOLOGIES[myth]
+		var mod: Variant = MYTHOLOGIES[myth]
 		var encs: Array = mod.encounters()
 		for i in range(encs.size()):
 			var sim := _simulate_encounter(myth, i, encs[i], mod)
@@ -50,8 +54,10 @@ func _init() -> void:
 	print("[encounter_sim] %d rows → %s" % [lines.size() - 1, OUT_PATH])
 	quit(0)
 
+
 func _simulate_encounter(myth: String, idx: int, keys: Array, mod: GDScript) -> String:
-	# 적 상태 초기화: [{hp, max_hp, cycle_dmg, has_berserk, berserk_threshold, berserk_strength, death_dmg}]
+	# 적 상태 초기화: [{hp, max_hp, cycle_dmg, has_berserk, berserk_threshold, berserk_strength,
+	# death_dmg}]
 	var enemies: Array = []
 	for key in keys:
 		var er: Resource = mod.call(key, null)
@@ -116,7 +122,17 @@ func _simulate_encounter(myth: String, idx: int, keys: Array, mod: GDScript) -> 
 		# MAX_TURNS 도달 — 영웅이 아직 살아있고 적도 일부 살아있음
 		result = "WIN" if _all_dead(enemies) else "TIMEOUT"
 	var monsters_str: String = "|".join(keys)
-	return "%s,%d,%s,%d,%d,%d,%d,%s" % [myth, idx, result, turn, hero_hp, total_enemy_hp, first_turn_dps, monsters_str]
+	return "%s,%d,%s,%d,%d,%d,%d,%s" % [
+		myth,
+		idx,
+		result,
+		turn,
+		hero_hp,
+		total_enemy_hp,
+		first_turn_dps,
+		monsters_str,
+	]
+
 
 func _init_enemy_state(enemy: Resource) -> Dictionary:
 	var pat: Array = enemy.intent_pattern
@@ -173,6 +189,7 @@ func _init_enemy_state(enemy: Resource) -> Dictionary:
 		"death_ally_str": death_ally_str,
 	}
 
+
 func _hero_attack(enemies: Array) -> void:
 	# HERO_TEAM_DPS 를 가장 낮은 HP 살아있는 적에게 (overflow 시 다음 적)
 	var dmg_left: int = HERO_TEAM_DPS
@@ -191,6 +208,7 @@ func _hero_attack(enemies: Array) -> void:
 		if enemies[target_idx]["hp"] <= 0:
 			enemies[target_idx]["alive"] = false
 			enemies[target_idx]["just_died"] = true
+
 
 func _all_dead(enemies: Array) -> bool:
 	for e in enemies:

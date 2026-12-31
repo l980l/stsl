@@ -6,8 +6,10 @@ const Fixture = preload("res://tests/test_card_revision_runtime.gd")
 var failed := 0
 var passed := 0
 
+
 func _init() -> void:
 	call_deferred("_run")
+
 
 func _check(ok: bool, label: String) -> void:
 	if ok:
@@ -16,8 +18,9 @@ func _check(ok: bool, label: String) -> void:
 		failed += 1
 		push_error(label)
 
-func _battle(script: GDScript):
-	var bm = script.new()
+
+func _battle(script: GDScript) -> Variant:
+	var bm: Variant = script.new()
 	bm.team_mgr = Fixture.TM.new()
 	bm.deck_mgr = Fixture.DM.new()
 	bm._test_disable_crit = true
@@ -33,12 +36,13 @@ func _battle(script: GDScript):
 	bm._gain_block("napoleon", 10)
 	return bm
 
+
 func _run() -> void:
 	AudioServer.set_bus_mute(0, true)
 	for hits in [1, 2]:
 		var states: Array = []
 		for mode in ["production", "new_fixture", "permanent"]:
-			var bm = _battle(Production if mode == "production" else Ablation)
+			var bm: Variant = _battle(Production if mode == "production" else Ablation)
 			if mode != "production":
 				bm.keep_block = mode == "permanent"
 			var attack := Fixture.Intent.new()
@@ -57,7 +61,10 @@ func _run() -> void:
 			bm.team_mgr.free()
 			bm.deck_mgr.free()
 			bm.free()
-		_check(states[0] == states[1] and states[0] == [100, 0], "new ablation matches production attack")
+		_check(
+				states[0] == states[1] and states[0] == [100, 0],
+				"new ablation matches production attack"
+		)
 		_check(states[2] == [100, 10 - 3 * hits], "old ablation retains only unused block")
 	print("Block balance fixture: %d passed, %d failed" % [passed, failed])
 	quit(1 if failed else 0)

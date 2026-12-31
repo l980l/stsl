@@ -4,6 +4,7 @@ extends Node2D
 const _SHADER := preload("res://assets/shaders/shockwave.gdshader")
 const _DURATION := 0.2
 
+
 func burst() -> void:
 	if Engine.is_editor_hint():
 		return

@@ -5,8 +5,10 @@ const HELPERS := preload("res://scenes/vfx/gpu_particle_helpers.gd")
 var _checks := 0
 var _failed := 0
 
+
 func _init() -> void:
 	call_deferred("_run")
+
 
 func _check(value: bool, label: String) -> void:
 	_checks += 1
@@ -14,13 +16,16 @@ func _check(value: bool, label: String) -> void:
 		_failed += 1
 		printerr("FAIL: ", label)
 
+
 func _run() -> void:
 	var points := HELPERS._heart_unit_pts()
 	var matching_mask := true
 	for y in 64:
 		for x in 64:
 			var point := Vector2(float(x) - 31.5, float(y) - 31.5)
-			if Geometry2D.is_point_in_polygon(point, points) != HELPERS._point_in_polygon(point, points):
+			if Geometry2D.is_point_in_polygon(
+					point, points
+			) != HELPERS._point_in_polygon(point, points):
 				matching_mask = false
 	_check(matching_mask, "native heart mask matches legacy ray-cast at all 4,096 texels")
 
@@ -31,6 +36,7 @@ func _run() -> void:
 	HELPERS.release_cached_textures()
 	print("GPU particle helper regression: ", _checks, " checks, ", _failed, " failures")
 	quit(0 if _failed == 0 else 1)
+
 
 func _legacy_heart_texture(points: PackedVector2Array) -> Image:
 	var col_inner := Color(1.0, 0.604, 0.831)

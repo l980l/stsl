@@ -6,6 +6,7 @@ extends "res://scenes/vfx/dispel.gd"
 
 const _Helpers = preload("res://scenes/vfx/gpu_particle_helpers.gd")
 
+
 # 원본 _spawn_shatter_particles 의 _particles 채우기를 GPU 이미터로 대체.
 # _process / _draw_particles 는 상속 — _particles 가 빈 채로 남아 무동작.
 func _spawn_shatter_particles(pos: Vector2) -> void:

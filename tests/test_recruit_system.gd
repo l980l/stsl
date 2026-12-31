@@ -12,6 +12,7 @@ var passed: int = 0
 var failed: int = 0
 var _to_free: Array = []
 
+
 func run_all() -> Dictionary:
 	test_first_elite_recruit_completes_to_map()
 	test_boss_recruit_completes_to_next_act_in_act1()
@@ -23,6 +24,7 @@ func run_all() -> Dictionary:
 	_to_free.clear()
 	return { "passed": passed, "failed": failed }
 
+
 func _assert(condition: bool, msg: String) -> void:
 	if condition:
 		print("  PASS: " + msg)
@@ -30,6 +32,7 @@ func _assert(condition: bool, msg: String) -> void:
 	else:
 		print("  FAIL: " + msg)
 		failed += 1
+
 
 func _make_gm() -> GameManagerClass:
 	var gm := GameManagerClass.new()
@@ -42,12 +45,14 @@ func _make_gm() -> GameManagerClass:
 	_to_free.append(dm)
 	return gm
 
+
 func _add_hero(gm: GameManagerClass, hero_id: String) -> void:
 	var h := HeroRes.new()
 	h.hero_id = hero_id
 	h.hero_name = hero_id
 	h.max_hp = 100
 	(gm._test_tm_override as Object).add_hero(h)
+
 
 # 1) 첫 ELITE 영입 완료 → team +1, first_elite_recruit_done = true, state = MAP
 func test_first_elite_recruit_completes_to_map() -> void:
@@ -57,7 +62,7 @@ func test_first_elite_recruit_completes_to_map() -> void:
 	_add_hero(gm, "napoleon")
 	gm.first_elite_recruit_pending = true
 	gm.first_elite_recruit_done = false
-	# complete_hero_recruit 가 _make_hero_by_id / _add_initial_deck_for / _request_scene 호출 — 일부는
+	# complete_hero_recruit 가 _make_hero_by_id / add_starter_deck / request_scene 호출 — 일부는
 	# 환경 의존. 핵심 flag 처리만 검증하기 위해 호출 직후 상태 확인.
 	gm.complete_hero_recruit("cleopatra")
 	_assert((gm._test_tm_override as Object).heroes.size() == 2, "팀 영웅 1 → 2")
@@ -65,6 +70,7 @@ func test_first_elite_recruit_completes_to_map() -> void:
 	_assert(gm.first_elite_recruit_done == true, "first_elite_recruit_done = true")
 	_assert(gm.current_state == GameManagerClass.GameState.MAP, "state = MAP (다음 Act X)")
 	_assert(gm.current_act == 1, "current_act 유지 (Act 진행 X)")
+
 
 # 2) 보스 영입 (Act1) → team +1, current_act +1 (다음 Act 진입)
 func test_boss_recruit_completes_to_next_act_in_act1() -> void:
@@ -80,6 +86,7 @@ func test_boss_recruit_completes_to_next_act_in_act1() -> void:
 	_assert(gm.pending_boss_recruit == false, "pending_boss_recruit = false")
 	_assert(gm.current_act == 2, "보스 영입 후 다음 Act 진입 (1 → 2)")
 
+
 # 3) Act2 보스 클리어 시 영입 trigger 비활성 — pending_boss_recruit 가 설정되지 않아야 함
 # (complete_card_upgrade 의 분기 검증 — current_act == 1 가드)
 func test_boss_recruit_skipped_in_act2() -> void:
@@ -91,14 +98,15 @@ func test_boss_recruit_skipped_in_act2() -> void:
 	gm.pending_boss_upgrade = true
 	# complete_card_upgrade 가 pending_boss_recruit 를 true 로 설정하면 안 됨 (Act2)
 	# 풀에 영웅 있어도 Act2 면 trigger X.
-	# 호출 자체는 _start_next_act 또는 _end_run_won 진행 — _start_next_act 가 환경 의존이라
+	# 호출 자체는 start_next_act 또는 win_run 진행 — start_next_act 가 환경 의존이라
 	# 핵심 검증만: complete_card_upgrade 호출 후 pending_boss_recruit 상태.
-	# 그러나 _start_next_act 가 map_generator 등 호출 → 단순화 위해 직접 분기 검증 X.
+	# 그러나 start_next_act 가 map_generator 등 호출 → 단순화 위해 직접 분기 검증 X.
 	# 대신 Act2 의 상태에서 pending_boss_recruit 가 false 임을 확인 (기본값 reset).
 	gm.pending_boss_recruit = false
 	_assert(gm.pending_boss_recruit == false, "Act2 진입 시 pending_boss_recruit 기본 false")
 	# complete_card_upgrade 의 Act1 한정 분기 — current_act == 1 일 때만 true 설정.
 	# 본 테스트는 분기 동작의 negative case 검증 (Act2 에서 trigger X) 의도.
+
 
 # 4) first_elite_recruit_done 이 이미 true 면 추가 ELITE 영입 trigger X (run 내 1회 제한)
 func test_first_elite_recruit_only_once() -> void:

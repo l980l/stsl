@@ -7,38 +7,25 @@ extends Node2D
 # 파티클 갯수 — GameSettings.particle_count_scale 적용 (하/중/상 = 0.25/0.5/1.0배)
 var _particle_scale_override: float = -1.0
 
-func _pcount(n: int) -> int:
-	if _particle_scale_override > 0.0:
-		return maxi(1, int(round(n * _particle_scale_override)))
-	var gs := get_node_or_null("/root/GameSettings")
-	return n if gs == null else maxi(1, int(round(n * gs.particle_count_scale())))
+const COL_HOT := Color(1.0, 1.0, 1.0)
+const COL_VIOLET := Color(0.603, 0.486, 1.0)  # #9a7cff
+const COL_LIGHT := Color(0.784, 0.721, 1.0)  # #c8b8ff
+const COL_CYAN := Color(0.360, 0.862, 1.0)  # #5cdcff
+const COL_MAGENTA := Color(1.0, 0.360, 0.815)  # #ff5cd0
+const COL_DEEP := Color(0.290, 0.117, 0.603)  # #4a1e9a
+const COL_HAZE := Color(0.705, 0.627, 1.0)  # 보라 dust
 
-func _scale() -> float:
-	if _particle_scale_override > 0.0:
-		return _particle_scale_override
-	var gs := get_node_or_null("/root/GameSettings")
-	return 1.0 if gs == null else gs.particle_count_scale()
-
-
-const COL_HOT     := Color(1.0, 1.0, 1.0)
-const COL_VIOLET  := Color(0.603, 0.486, 1.0)        # #9a7cff
-const COL_LIGHT   := Color(0.784, 0.721, 1.0)        # #c8b8ff
-const COL_CYAN    := Color(0.360, 0.862, 1.0)        # #5cdcff
-const COL_MAGENTA := Color(1.0, 0.360, 0.815)        # #ff5cd0
-const COL_DEEP    := Color(0.290, 0.117, 0.603)      # #4a1e9a
-const COL_HAZE    := Color(0.705, 0.627, 1.0)        # 보라 dust
-
-const CHANNEL_TIME := 0.4    # 마법진 등장
-const PEAK_DELAY   := 0.6    # peak burst 시점 (screen_effect)
+const CHANNEL_TIME := 0.4  # 마법진 등장
+const PEAK_DELAY := 0.6  # peak burst 시점 (screen_effect)
 const IMPACT_DELAY := PEAK_DELAY
-const HOLD_TIME    := 0.5    # 소환수 등장 hold
-const FADE_TIME    := 0.45
-const CIRCLE_R     := 130.0  # 외곽 마법진 반경
-const CIRCLE_R2    := 90.0   # 안쪽 마법진 반경
-const PILLAR_W     := 140.0
-const PILLAR_H     := 220.0
-const PSPEED       := 60.0
-const RING_SQUASH  := 0.32   # 바닥 마법진 perspective (3D rotateX(72deg))
+const HOLD_TIME := 0.5  # 소환수 등장 hold
+const FADE_TIME := 0.45
+const CIRCLE_R := 130.0  # 외곽 마법진 반경
+const CIRCLE_R2 := 90.0  # 안쪽 마법진 반경
+const PILLAR_W := 140.0
+const PILLAR_H := 220.0
+const PSPEED := 60.0
+const RING_SQUASH := 0.32  # 바닥 마법진 perspective (3D rotateX(72deg))
 
 ## 화면 플래시 + summon SFX 트리거 (peak 시점)
 signal screen_effect
@@ -47,6 +34,27 @@ var _caster := Vector2.ZERO
 var _ground_pos := Vector2.ZERO
 var _has_ground: bool = false
 
+var _age := -1.0
+var _impact_emitted := false
+var _particles: Array = []
+var _ground_layer: Node2D  # 마법진 + 바닥 haze (캐릭터 뒤)
+var _glow_layer: Node2D  # pillar + rising motes + peak shock + rune (캐릭터 앞)
+
+
+func _pcount(n: int) -> int:
+	if _particle_scale_override > 0.0:
+		return maxi(1, int(round(n * _particle_scale_override)))
+	var gs := get_node_or_null("/root/GameSettings")
+	return n if gs == null else maxi(1, int(round(n * gs.particle_count_scale())))
+
+
+func _scale() -> float:
+	if _particle_scale_override > 0.0:
+		return _particle_scale_override
+	var gs := get_node_or_null("/root/GameSettings")
+	return 1.0 if gs == null else gs.particle_count_scale()
+
+
 func set_ground_anchor(pos: Vector2) -> void:
 	_ground_pos = pos
 	_has_ground = true
@@ -54,14 +62,10 @@ func set_ground_anchor(pos: Vector2) -> void:
 		_ground_layer.z_as_relative = false
 		_ground_layer.z_index = int(pos.y) - 1
 
+
 func _foot_pos() -> Vector2:
 	return _ground_pos if _has_ground else _caster
 
-var _age := -1.0
-var _impact_emitted := false
-var _particles: Array = []
-var _ground_layer: Node2D   # 마법진 + 바닥 haze (캐릭터 뒤)
-var _glow_layer: Node2D     # pillar + rising motes + peak shock + rune (캐릭터 앞)
 
 func _ready() -> void:
 	set_process(false)
@@ -74,6 +78,7 @@ func _ready() -> void:
 	add_child(_glow_layer)
 	_glow_layer.set_meta("pass", "glow")
 
+
 func play(caster_pos: Vector2, _target_pos: Vector2) -> void:
 	_caster = caster_pos
 	_age = 0.0
@@ -81,6 +86,7 @@ func play(caster_pos: Vector2, _target_pos: Vector2) -> void:
 	await get_tree().create_timer(PEAK_DELAY + HOLD_TIME + FADE_TIME + 0.2).timeout
 	if is_inside_tree():
 		queue_free()
+
 
 # 마법진에서 솟구치는 mote + rune
 func _spawn_rising(n: int) -> void:
@@ -113,6 +119,7 @@ func _spawn_rising(n: int) -> void:
 			"spin": randf_range(-0.04, 0.04),
 			"glyph": ["◇", "◯", "✦", "✧", "△", "▽"][randi() % 6],
 		})
+
 
 # peak 시 외곽 폭발 — motes + rune + 바닥 haze ring
 func _spawn_peak_burst() -> void:
@@ -159,6 +166,7 @@ func _spawn_peak_burst() -> void:
 			"grav": -0.005,
 		})
 
+
 func _process(delta: float) -> void:
 	_age += delta
 	# Phase 1: channel — 마법진 등장
@@ -191,12 +199,14 @@ func _process(delta: float) -> void:
 	_ground_layer.queue_redraw()
 	_glow_layer.queue_redraw()
 
+
 func _global_alpha() -> float:
 	# 전체 페이드: PEAK + HOLD 이후 FADE_TIME 동안 0 으로
 	if _age < PEAK_DELAY + HOLD_TIME:
 		return clampf(_age / 0.2, 0.0, 1.0)
 	var t: float = (_age - (PEAK_DELAY + HOLD_TIME)) / FADE_TIME
 	return clampf(1.0 - t, 0.0, 1.0)
+
 
 # ── ground (가산 블렌드, 캐릭터 뒤) — 마법진 2개 + 바닥 haze ──
 func _draw_ground_pass(canvas: CanvasItem) -> void:
@@ -217,6 +227,7 @@ func _draw_ground_pass(canvas: CanvasItem) -> void:
 		var a: float = (1.0 - k) * 0.4 * ga
 		var r: float = p["size"] * (1.0 + k * 1.3)
 		canvas.draw_circle(p["pos"], r, Color(COL_HAZE, a))
+
 
 # ── glow (가산 블렌드, 캐릭터 앞) — pillar + rising motes + peak shock + rune ──
 func _draw_glow_pass(canvas: CanvasItem) -> void:
@@ -252,14 +263,21 @@ func _draw_glow_pass(canvas: CanvasItem) -> void:
 	if _impact_emitted:
 		_draw_peak_shock(canvas, ga)
 
+
 func _mote_color(tint: String, a: float) -> Color:
 	match tint:
-		"cyan":    return Color(0.627, 0.901, 1.0, a)
-		"magenta": return Color(1.0, 0.627, 0.901, a)
-		_:          return Color(COL_LIGHT.r, COL_LIGHT.g, COL_LIGHT.b, a)
+		"cyan":
+			return Color(0.627, 0.901, 1.0, a)
+		"magenta":
+			return Color(1.0, 0.627, 0.901, a)
+		_:
+			return Color(COL_LIGHT.r, COL_LIGHT.g, COL_LIGHT.b, a)
+
 
 # 회전하는 바닥 마법진 — 외곽 원 + 별 + 4 마커
-func _draw_magic_circle(canvas: CanvasItem, ctr: Vector2, radius: float, rot: float, ga: float, inner: bool) -> void:
+func _draw_magic_circle(
+		canvas: CanvasItem, ctr: Vector2, radius: float, rot: float, ga: float, inner: bool
+) -> void:
 	var grow: float = clampf(_age / CHANNEL_TIME, 0.0, 1.0)
 	var alpha: float = grow * ga * 0.9
 	if alpha <= 0.0:
@@ -311,13 +329,17 @@ func _draw_magic_circle(canvas: CanvasItem, ctr: Vector2, radius: float, rot: fl
 			mp + Vector2(0, sz), mp + Vector2(-sz, 0),
 		]), Color(COL_MAGENTA, alpha * 0.95))
 
-func _draw_triangle(canvas: CanvasItem, ctr: Vector2, r: float, rot: float, color: Color, sq: float) -> void:
+
+func _draw_triangle(
+		canvas: CanvasItem, ctr: Vector2, r: float, rot: float, color: Color, sq: float
+) -> void:
 	var p := PackedVector2Array()
 	for i in range(3):
 		var ang: float = -PI * 0.5 + rot + TAU * float(i) / 3.0
 		p.append(ctr + Vector2(cos(ang) * r, sin(ang) * r * sq))
 	p.append(p[0])
 	canvas.draw_polyline(p, color, 1.5, true)
+
 
 # 마법진에서 위로 솟는 빛 기둥 (보라 → 시안 → 마젠타 그라데이션)
 func _draw_pillar(canvas: CanvasItem, ga: float) -> void:
@@ -351,6 +373,7 @@ func _draw_pillar(canvas: CanvasItem, ga: float) -> void:
 		Vector2(foot.x - w * 0.10, top_y),
 	]), Color(COL_LIGHT, alpha * 0.6))
 
+
 # peak 시 한 번의 shockwave ring
 func _draw_peak_shock(canvas: CanvasItem, ga: float) -> void:
 	var t: float = (_age - PEAK_DELAY) / 0.55
@@ -368,8 +391,20 @@ func _draw_peak_shock(canvas: CanvasItem, ga: float) -> void:
 	var rad: float = 20.0 * sc
 	var thick: float = lerpf(5.0, 1.0, t)
 	var foot: Vector2 = _foot_pos()
-	canvas.draw_arc(foot + Vector2(0, -30.0), rad, 0.0, TAU, 48, Color(COL_VIOLET, alpha), thick, true)
-	canvas.draw_arc(foot + Vector2(0, -30.0), rad * 0.85, 0.0, TAU, 36, Color(COL_HOT, alpha * 0.7), thick * 0.5, true)
+	canvas.draw_arc(
+			foot + Vector2(0, -30.0), rad, 0.0, TAU, 48, Color(COL_VIOLET, alpha), thick, true
+	)
+	canvas.draw_arc(
+			foot + Vector2(0, -30.0),
+			rad * 0.85,
+			0.0,
+			TAU,
+			36,
+			Color(COL_HOT, alpha * 0.7),
+			thick * 0.5,
+			true
+	)
+
 
 # ── 블렌드 분리 레이어 — meta("pass") 로 ground/glow 분기 ──
 class _DrawLayer:

@@ -8,6 +8,7 @@ const _Helpers = preload("res://scenes/vfx/gpu_particle_helpers.gd")
 
 var _gpu_sparks: GPUParticles2D
 
+
 func _ready() -> void:
 	super._ready()
 	# super 의 CPU sparks 무력화
@@ -29,6 +30,7 @@ func _ready() -> void:
 	})
 	_gpu_sparks.emitting = false
 	add_child(_gpu_sparks)
+
 
 func play(caster_pos: Vector2, target_pos: Vector2) -> void:
 	super.play(caster_pos, target_pos)

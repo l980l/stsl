@@ -8,11 +8,13 @@ const _Helpers = preload("res://scenes/vfx/gpu_particle_helpers.gd")
 
 var _impact_made: bool = false
 
+
 static func _dust_scale_curve() -> Curve:
 	var c := Curve.new()
 	c.add_point(Vector2(0.0, 1.0))
 	c.add_point(Vector2(1.0, 2.4))
 	return c
+
 
 func _spawn_impact(pos: Vector2, ang: float) -> void:
 	if _impact_made:

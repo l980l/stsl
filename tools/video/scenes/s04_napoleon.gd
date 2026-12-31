@@ -1,17 +1,36 @@
 extends SceneTree
 var d: RefCounted
-func _initialize() -> void: _run.call_deferred()
+
+
+func _initialize() -> void:
+	_run.call_deferred()
+
+
 func _run() -> void:
 	d = load("res://tools/video/director.gd").new(self)
-	if not d.start(3): return
+	if not d.start(3):
+		return
 	var t := "아우스터리츠의 태양"
-	var team := {"napoleon": ["제국 보병 소집", "정찰", "디펜드", "스트라이크", "경기병 돌격", "보로디노 포격", "군단의 진격", "일기당천", "포병 일제사격", "군단의 진격"]}
+	var team := {"napoleon": [
+		"제국 보병 소집",
+		"정찰",
+		"디펜드",
+		"스트라이크",
+		"경기병 돌격",
+		"보로디노 포격",
+		"군단의 진격",
+		"일기당천",
+		"포병 일제사격",
+		"군단의 진격",
+	]}
 	d.party(team, 1, 1, "greek")
 
 	await d.title("영웅", "아우스터리츠의 태양", "병사를 이끌고 대포를 쏘는 지휘관")
 	d.fight(team, ["greek.minotaur"])
 	await d.wait(0.2)
-	await d.wait_for(func() -> bool: return d.scene() != null and d.in_scene("battle_scene.tscn"), "전투")
+	await d.wait_for(
+			func() -> bool: return d.scene() != null and d.in_scene("battle_scene.tscn"), "전투"
+	)
 	await d.title_off()
 	await d.my_turn()
 

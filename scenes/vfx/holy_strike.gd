@@ -8,6 +8,48 @@ extends Node2D
 # 파티클 갯수 — GameSettings.particle_count_scale 적용 (하/중/상 = 0.25/0.5/1.0배)
 var _particle_scale_override: float = -1.0  # vfx_preview 3-way 비교용 (음수=GameSettings)
 
+const COL_HOT := Color(1, 1, 1)  # 흰 코어
+const COL_MID := Color(1.0, 0.949, 0.753)  # #fff2c0 — 성광
+const COL_GOLD := Color(1.0, 0.820, 0.4)  # #ffd166 — 금빛
+const COL_DEEP := Color(0.784, 0.573, 0.196)  # #c89232 — 진금빛
+const COL_HAZE := Color(1.0, 0.941, 0.784)  # rgba(255,240,200) — 안개
+const COL_FEATHER := Color(1.0, 0.980, 0.863)  # rgba(255,250,220) — 깃털
+
+# 크기/타이밍 — 이 상수만 만지면 된다.
+const ORB_CHARGE_START := 0.12  # 채널 구체 시작
+const ORB_CHARGE_FULL := 0.36  # 채널 완료
+const CHANNEL_TIME := 0.32  # 채널(차지) 시간(s)
+const DESCENT_TIME := 0.3  # 빛기둥·빛의 칼 강하 시간(s)
+const IMPACT_DELAY := CHANNEL_TIME + DESCENT_TIME  # battle_manager 동기화용
+const PILLAR_WIDTH := 180.0  # 빛기둥 너비(px)
+const PILLAR_HEIGHT := 420.0  # 빛기둥 높이 — 타겟 위로(px)
+const GLYPH_SQUASH := 0.34  # 누운 원근 — y축 압축 (rotateX 70°)
+const LINGER_TIME := 1.5  # 명중 후 잔류(s)
+const PSPEED := 60.0  # HTML(dt*0.06) → Godot(delta*60) 환산 계수
+
+## 빛의 칼 명중 순간 — 화면 플래시·흔들림·SFX·피격 피드백 요청 (battle_scene이 수신)
+signal screen_effect
+
+var _caster := Vector2.ZERO
+var _target := Vector2.ZERO
+# 바닥 글리프 anchor — set_ground_anchor() 로 타겟 발 위치 지정.
+var _ground_pos := Vector2.ZERO
+var _has_ground: bool = false
+
+var _charge_orb: Sprite2D
+var _smoke_layer: Node2D  # 일반 블렌드 — 기둥·안개·깃털
+var _glow_layer: Node2D  # 가산 블렌드 — 빛 입자·빛의 칼·십자 섬광·충격파
+var _ground_layer: Node2D  # 글리프 (캐릭터 뒤로 z set)
+var _particles: Array = []  # [{pos, vel, life, max_life, r, kind, grav, rot, spin}]
+var _channeling := false  # 채널 중 — 시전자 손에서 빛 입자 상승
+var _blade_t := -1.0  # <0 = 비활성, 0~1 = 빛의 칼 강하
+var _pillar_age := -1.0  # <0 = 비활성, 경과 초 (빛기둥)
+var _glyph_age := -1.0  # <0 = 비활성, 경과 초 (바닥 글리프)
+var _shock_life := -1.0  # <0 = 비활성, 0~1 = 충격파 링
+var _cross_age := -1.0  # <0 = 비활성, 경과 초 (십자 섬광)
+var _linger_timer := 0.0  # 잔류 빛 입자 남은 시간
+
+
 func _pcount(n: int) -> int:
 	if _particle_scale_override > 0.0:
 		return maxi(1, int(round(n * _particle_scale_override)))
@@ -21,34 +63,7 @@ func _scale() -> float:
 		return _particle_scale_override
 	var gs := get_node_or_null("/root/GameSettings")
 	return 1.0 if gs == null else gs.particle_count_scale()
-const COL_HOT     := Color(1, 1, 1)             # 흰 코어
-const COL_MID     := Color(1.0, 0.949, 0.753)   # #fff2c0 — 성광
-const COL_GOLD    := Color(1.0, 0.820, 0.4)     # #ffd166 — 금빛
-const COL_DEEP    := Color(0.784, 0.573, 0.196) # #c89232 — 진금빛
-const COL_HAZE    := Color(1.0, 0.941, 0.784)   # rgba(255,240,200) — 안개
-const COL_FEATHER := Color(1.0, 0.980, 0.863)   # rgba(255,250,220) — 깃털
 
-# 크기/타이밍 — 이 상수만 만지면 된다.
-const ORB_CHARGE_START := 0.12  # 채널 구체 시작
-const ORB_CHARGE_FULL  := 0.36  # 채널 완료
-const CHANNEL_TIME     := 0.32  # 채널(차지) 시간(s)
-const DESCENT_TIME     := 0.3   # 빛기둥·빛의 칼 강하 시간(s)
-const IMPACT_DELAY     := CHANNEL_TIME + DESCENT_TIME  # battle_manager 동기화용
-const PILLAR_WIDTH     := 180.0 # 빛기둥 너비(px)
-const PILLAR_HEIGHT    := 420.0 # 빛기둥 높이 — 타겟 위로(px)
-const GLYPH_RADIUS     := 130.0 # 바닥 글리프 기준 반경(px)
-const GLYPH_SQUASH     := 0.34  # 누운 원근 — y축 압축 (rotateX 70°)
-const LINGER_TIME      := 1.5   # 명중 후 잔류(s)
-const PSPEED           := 60.0  # HTML(dt*0.06) → Godot(delta*60) 환산 계수
-
-## 빛의 칼 명중 순간 — 화면 플래시·흔들림·SFX·피격 피드백 요청 (battle_scene이 수신)
-signal screen_effect
-
-var _caster := Vector2.ZERO
-var _target := Vector2.ZERO
-# 바닥 글리프 anchor — set_ground_anchor() 로 타겟 발 위치 지정.
-var _ground_pos := Vector2.ZERO
-var _has_ground: bool = false
 
 func set_ground_anchor(pos: Vector2) -> void:
 	_ground_pos = pos
@@ -56,21 +71,12 @@ func set_ground_anchor(pos: Vector2) -> void:
 	if _ground_layer != null:
 		_ground_layer.z_as_relative = false
 		_ground_layer.z_index = int(pos.y) - 1
-var _charge_orb: Sprite2D
-var _smoke_layer: Node2D  # 일반 블렌드 — 기둥·안개·깃털
-var _glow_layer: Node2D   # 가산 블렌드 — 빛 입자·빛의 칼·십자 섬광·충격파
-var _ground_layer: Node2D # 글리프 (캐릭터 뒤로 z set)
-var _particles: Array = []  # [{pos, vel, life, max_life, r, kind, grav, rot, spin}]
-var _channeling := false  # 채널 중 — 시전자 손에서 빛 입자 상승
-var _blade_t := -1.0      # <0 = 비활성, 0~1 = 빛의 칼 강하
-var _pillar_age := -1.0   # <0 = 비활성, 경과 초 (빛기둥)
-var _glyph_age := -1.0    # <0 = 비활성, 경과 초 (바닥 글리프)
-var _shock_life := -1.0   # <0 = 비활성, 0~1 = 충격파 링
-var _cross_age := -1.0    # <0 = 비활성, 경과 초 (십자 섬광)
-var _linger_timer := 0.0  # 잔류 빛 입자 남은 시간
+
 
 # ── 빛기둥 사다리꼴 4점 (autoload 비의존 static — 단위 테스트 가능) ──
-static func pillar_quad(target: Vector2, width: float, height: float, grow: float) -> PackedVector2Array:
+static func pillar_quad(
+		target: Vector2, width: float, height: float, grow: float
+) -> PackedVector2Array:
 	var hw := width * 0.5
 	var top := target.y - height
 	var bot := lerpf(top, target.y, clampf(grow, 0.0, 1.0))
@@ -79,11 +85,14 @@ static func pillar_quad(target: Vector2, width: float, height: float, grow: floa
 		Vector2(target.x + hw, bot), Vector2(target.x - hw, bot),
 	])
 
+
 # 라디얼 그라데이션 구체 텍스처 — orb.png는 배경이 불투명해 검은 박스로 보이므로 코드 생성.
 static func _make_orb_tex(c_core: Color, c_mid: Color, c_edge: Color) -> GradientTexture2D:
 	var grad := Gradient.new()
 	grad.offsets = PackedFloat32Array([0.0, 0.42, 0.72, 1.0])
-	grad.colors = PackedColorArray([c_core, c_mid, c_edge, Color(c_edge.r, c_edge.g, c_edge.b, 0.0)])
+	grad.colors = PackedColorArray(
+			[c_core, c_mid, c_edge, Color(c_edge.r, c_edge.g, c_edge.b, 0.0)]
+	)
 	var tex := GradientTexture2D.new()
 	tex.gradient = grad
 	tex.fill = GradientTexture2D.FILL_RADIAL
@@ -92,6 +101,7 @@ static func _make_orb_tex(c_core: Color, c_mid: Color, c_edge: Color) -> Gradien
 	tex.width = 256
 	tex.height = 256
 	return tex
+
 
 func _ready() -> void:
 	set_process(false)
@@ -116,6 +126,7 @@ func _ready() -> void:
 	_glow_layer.setup(self, true)
 	add_child(_glow_layer)
 
+
 # caster_pos / target_pos 는 global 좌표 (노드가 (0,0)에 있다는 전제)
 func play(caster_pos: Vector2, target_pos: Vector2) -> void:
 	_caster = caster_pos
@@ -123,12 +134,15 @@ func play(caster_pos: Vector2, target_pos: Vector2) -> void:
 	_charge_orb.position = caster_pos + Vector2(0.0, -40.0)
 	_run()
 
+
 func _run() -> void:
 	# 1) 채널 — 시전자 손의 성광 구체 (0.65s)
 	_channeling = true
 	var tw := create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	tw.tween_property(_charge_orb, "modulate:a", 1.0, 0.2)
-	tw.parallel().tween_property(_charge_orb, "scale", Vector2(ORB_CHARGE_FULL, ORB_CHARGE_FULL), CHANNEL_TIME)
+	tw.parallel().tween_property(
+			_charge_orb, "scale", Vector2(ORB_CHARGE_FULL, ORB_CHARGE_FULL), CHANNEL_TIME
+	)
 	set_process(true)
 	await get_tree().create_timer(CHANNEL_TIME).timeout
 	if not is_inside_tree():
@@ -150,16 +164,19 @@ func _run() -> void:
 	if is_inside_tree():
 		queue_free()
 
+
 func _mk(pos: Vector2, vel: Vector2, max_life: float, r: float, kind: String,
 		grav: float, rot: float = 0.0, spin: float = 0.0) -> Dictionary:
 	return {"pos": pos, "vel": vel, "life": 0.0, "max_life": max_life, "r": r,
 		"kind": kind, "grav": grav, "rot": rot, "spin": spin}
+
 
 # 채널 중 시전자 손에서 피어오르는 빛 입자
 func _spawn_channel_mote() -> void:
 	_particles.append(_mk(_caster + Vector2(randf_range(-11.0, 11.0), randf_range(-50.0, -34.0)),
 		Vector2(randf_range(-0.3, 0.3), -0.6 - randf() * 0.8),
 		1.2 + randf() * 0.8, 1.5 + randf() * 1.4, "mote", -0.005))
+
 
 # 명중 폭발 — 빛 입자 + 깃털 + 황금 안개 + 바닥에서 솟는 안개
 func _spawn_impact() -> void:
@@ -187,12 +204,14 @@ func _spawn_impact() -> void:
 			Vector2(cos(a) * sp * 0.5, sin(a) * sp - 0.6),
 			1.1 + randf() * 0.7, 14.0 + randf() * 14.0, "haze", -0.01))
 
+
 # 잔류 — 명중 후 타겟 주위에 천천히 떠오르는 빛 입자
 func _spawn_linger() -> void:
 	if randf() < 0.35:
 		_particles.append(_mk(_target + Vector2(randf_range(-35.0, 35.0), randf_range(-25.0, 35.0)),
 			Vector2(randf_range(-0.2, 0.2), -0.4 - randf() * 0.4),
 			1.4 + randf() * 0.9, 1.3 + randf() * 1.4, "mote", 0.0))
+
 
 func _process(delta: float) -> void:
 	# 채널 중 시전자 손에서 빛 입자 상승
@@ -238,12 +257,14 @@ func _process(delta: float) -> void:
 	if _ground_layer:
 		_ground_layer.queue_redraw()
 
+
 func _on_impact() -> void:
 	_spawn_impact()
 	_shock_life = 0.0
 	_cross_age = 0.0
 	_linger_timer = LINGER_TIME
 	screen_effect.emit()
+
 
 # ── 그리기 패스 — _DrawLayer 가 블렌드 모드별로 호출 ──
 func _draw_smoke_pass(canvas: CanvasItem) -> void:
@@ -277,6 +298,7 @@ func _draw_smoke_pass(canvas: CanvasItem) -> void:
 			continue
 		_draw_feather(canvas, p)
 
+
 func _draw_glow_pass(canvas: CanvasItem) -> void:
 	# 빛 입자 (밝은 점 + 십자 반짝임)
 	for p in _particles:
@@ -299,11 +321,21 @@ func _draw_glow_pass(canvas: CanvasItem) -> void:
 	if _shock_life >= 0.0 and _shock_life <= 1.0:
 		var rad: float = 30.0 + _shock_life * 360.0
 		var sa: float = (1.0 - _shock_life) * 0.85
-		canvas.draw_arc(_target, rad, 0.0, TAU, 48, Color(COL_MID, sa), 1.0 + 4.0 * (1.0 - _shock_life), true)
+		canvas.draw_arc(
+				_target,
+				rad,
+				0.0,
+				TAU,
+				48,
+				Color(COL_MID, sa),
+				1.0 + 4.0 * (1.0 - _shock_life),
+				true
+		)
 
 	# 십자 섬광
 	if _cross_age >= 0.0:
 		_draw_cross_flash(canvas)
+
 
 func _draw_blade(canvas: CanvasItem) -> void:
 	var t := _blade_t
@@ -318,6 +350,7 @@ func _draw_blade(canvas: CanvasItem) -> void:
 	canvas.draw_line(top, tip, Color(COL_MID, 0.85 * fade), 16.0)
 	canvas.draw_line(top, tip, Color(COL_HOT, fade), 5.0)
 	canvas.draw_line(Vector2(x, tip_y - blade_len * 0.6), tip, Color(COL_GOLD, 0.8 * fade), 2.0)
+
 
 func _draw_cross_flash(canvas: CanvasItem) -> void:
 	# crossIn: 0% scale .6 알파 0 → 20% scale 1.1 알파 1 → 100% scale 1.4 알파 0
@@ -338,15 +371,18 @@ func _draw_cross_flash(canvas: CanvasItem) -> void:
 		sc = lerpf(1.2, 0.25, u)
 		a = 1.0 - u
 	var c := _target + Vector2(0.0, -40.0)
-	var vh := 110.0 * sc   # 세로 막대 길이(반)
-	var vw := 12.0 * sc    # 세로 막대 두께(반)
-	var hw := 70.0 * sc    # 가로 막대 길이(반)
-	var hh := 9.0 * sc     # 가로 막대 두께(반)
+	var vh := 110.0 * sc  # 세로 막대 길이(반)
+	var vw := 12.0 * sc  # 세로 막대 두께(반)
+	var hw := 70.0 * sc  # 가로 막대 길이(반)
+	var hh := 9.0 * sc  # 가로 막대 두께(반)
 	var cross_y := c.y - vh + 78.0 * sc  # 가로 막대 위치 (HTML: 세로 상단에서 약간 아래)
 	canvas.draw_rect(Rect2(c.x - vw, c.y - vh, vw * 2.0, vh * 2.0), Color(COL_MID, a))
 	canvas.draw_rect(Rect2(c.x - hw, cross_y - hh, hw * 2.0, hh * 2.0), Color(COL_MID, a))
 	# 흰 하이라이트
-	canvas.draw_rect(Rect2(c.x - vw * 0.4, c.y - vh + 4.0, vw * 0.8, vh * 2.0 - 8.0), Color(COL_HOT, 0.8 * a))
+	canvas.draw_rect(
+			Rect2(c.x - vw * 0.4, c.y - vh + 4.0, vw * 0.8, vh * 2.0 - 8.0), Color(COL_HOT, 0.8 * a)
+	)
+
 
 func _draw_feather(canvas: CanvasItem, p: Dictionary) -> void:
 	var a: float = 1.0 - p["life"] / p["max_life"]
@@ -366,6 +402,7 @@ func _draw_feather(canvas: CanvasItem, p: Dictionary) -> void:
 	canvas.draw_colored_polygon(mid, Color(COL_GOLD, 0.7 * a))
 	canvas.draw_line(pos + Vector2(0.0, -r).rotated(rot), pos + Vector2(0.0, r).rotated(rot),
 		Color(COL_DEEP, 0.5 * a), 0.7)
+
 
 func _draw_glyph(canvas: CanvasItem) -> void:
 	var appear: float = clampf(_glyph_age / 0.6, 0.0, 1.0)
@@ -404,10 +441,12 @@ func _draw_glyph(canvas: CanvasItem) -> void:
 		sq.append(gc + Vector2(cos(ang) * qr, sin(ang) * qr * GLYPH_SQUASH))
 	canvas.draw_polyline(sq + PackedVector2Array([sq[0]]), Color(COL_GOLD, 0.75 * a), 1.2, true)
 
+
 # ── 바닥 글리프 (캐릭터 뒤) — _ground_layer 가 z 캐릭터 아래로 set ──
 func _draw_ground_pass(canvas: CanvasItem) -> void:
 	if _glyph_age >= 0.0:
 		_draw_glyph(canvas)
+
 
 # ── 블렌드 모드가 다른 두 그리기 레이어 ──
 # 어두운 황금 안개는 가산이면 흐려지므로 일반 블렌드, 빛 입자·칼은 글로우용 가산 블렌드.
@@ -429,6 +468,7 @@ class _DrawLayer:
 			_fx._draw_glow_pass(self)
 		else:
 			_fx._draw_smoke_pass(self)
+
 
 # 바닥 글리프 전용 레이어 — 일반 블렌드 (글리프 디테일 보존). z_index 캐릭터 아래로.
 class _GroundLayer:

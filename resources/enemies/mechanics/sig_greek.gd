@@ -10,8 +10,10 @@ const DEFAULTS := {
 	EnemyRes.Grade.BOSS: {"amt_threshold": 150, "amt_strength": 10, "n_max": 5},
 }
 
+
 static func on_attach(bm: Object, me: int, _ev: Dictionary) -> void:
 	bm.mech_state(me, ID)["n"] = 0
+
 
 static func enemy_damaged(bm: Object, me: int, ev: Dictionary) -> void:
 	if ev["target"] != me or ev["is_poison"] or ev["source_hero"] == "" or ev["hp_left"] <= 0:
@@ -26,21 +28,37 @@ static func enemy_damaged(bm: Object, me: int, ev: Dictionary) -> void:
 	bm.signature_fired.emit(me, "hubris", "")
 	bm.mech_notify("enemy_%d" % me)
 
+
 static func readouts(bm: Object, me: int) -> Array:
 	var n: int = bm.mech_state(me, ID)["n"]
 	var most := _p(bm, me, "n_max")
-	return [{"icon": "signature:hubris", "text": "%d/%d" % [n, most], "tip_key": "mech.sig_greek.tip",
-		"tip_args": [_p(bm, me, "amt_threshold"), _p(bm, me, "amt_strength"), n, most], "color": Color(1.0, 0.45, 0.2)}]
+	return [{"icon": "signature:hubris", "text": "%d/%d" % [
+		n,
+		most,
+	], "tip_key": "mech.sig_greek.tip",
+		"tip_args": [_p(bm, me, "amt_threshold"), _p(bm, me, "amt_strength"), n, most],
+		"color": Color(1.0, 0.45, 0.2)}]
+
 
 static func describe(enemy: Resource, params: Dictionary) -> Dictionary:
 	return {"name_key": "mech.sig_greek.name", "desc_key": "mech.sig_greek.desc",
-		"desc_args": [_value(enemy, params, "amt_threshold"), _value(enemy, params, "amt_strength"), _value(enemy, params, "n_max")]}
+		"desc_args": [
+			_value(enemy, params, "amt_threshold"),
+			_value(enemy, params, "amt_strength"),
+			_value(enemy, params, "n_max"),
+		]}
+
 
 static func _p(bm: Object, me: int, key: String) -> int:
 	return _value(bm._enemies[me], bm.mech_params(me, ID), key)
+
 
 # 명시 매개변수가 먼저, 없으면 등급별 기본값. 아직 전투 수치로 바뀌지 않은 amt_ 값만 바꾼다.
 static func _value(enemy: Resource, params: Dictionary, key: String) -> int:
 	var value: int = int(params.get(key, DEFAULTS[enemy.grade][key]))
 	var converted: bool = params.has(key) and SmallNumbers.is_converted(enemy)
-	return value if converted or not key.begins_with("amt_") else SmallNumbers.CombatScale.amount(value)
+	return (
+			value
+			if converted or not key.begins_with("amt_")
+			else SmallNumbers.CombatScale.amount(value)
+	)

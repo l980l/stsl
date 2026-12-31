@@ -9,10 +9,13 @@ const _Helpers = preload("res://scenes/vfx/gpu_particle_helpers.gd")
 var _gpu_embers: GPUParticles2D
 var _amb_made: bool = false
 
+
 # impact 파편 폭발 — chunk(갑옷 파편) + mote(brass/red) + dust
 func _spawn_shatter(pos: Vector2) -> void:
 	# 갑옷 파편 — 회전 사각형 chunk (brass)
-	var shard := _Helpers.make_chunk_emitter(COL_WARN, _pcount(24), 0.9, 130.0, 380.0, 60.0, 3.0, 7.0)
+	var shard := _Helpers.make_chunk_emitter(
+			COL_WARN, _pcount(24), 0.9, 130.0, 380.0, 60.0, 3.0, 7.0
+	)
 	shard.position = pos
 	add_child(shard)
 	# brass mote (가산, halo)
@@ -42,6 +45,7 @@ func _spawn_shatter(pos: Vector2) -> void:
 	})
 	dust.position = pos
 	add_child(dust)
+
 
 # 노출 중 잔불 — CPU 매프레임 대신 GPU continuous emitter 1회 생성
 func _spawn_ambient_embers() -> void:

@@ -13,6 +13,7 @@ var _gpu_ember: GPUParticles2D
 var _gpu_ash: GPUParticles2D
 var _spawn_made: bool = false
 
+
 func _process(delta: float) -> void:
 	super._process(delta)
 	var ga: float = _global_alpha()
@@ -21,19 +22,24 @@ func _process(delta: float) -> void:
 		var rect := _card_rect()
 		var sy: float = _sweep_y()
 		var cx: float = rect.position.x + rect.size.x * 0.5
-		if is_instance_valid(_gpu_ember): _gpu_ember.position = Vector2(cx, sy)
-		if is_instance_valid(_gpu_ash): _gpu_ash.position = Vector2(cx, sy + 5.0)
+		if is_instance_valid(_gpu_ember):
+			_gpu_ember.position = Vector2(cx, sy)
+		if is_instance_valid(_gpu_ash):
+			_gpu_ash.position = Vector2(cx, sy + 5.0)
 	for child in get_children():
 		if child is GPUParticles2D:
 			child.modulate.a = ga
+
 
 func _spawn_ember() -> void:
 	if not _spawn_made:
 		_make_emitters()
 
+
 func _spawn_ash() -> void:
 	if not _spawn_made:
 		_make_emitters()
+
 
 func _make_emitters() -> void:
 	_spawn_made = true

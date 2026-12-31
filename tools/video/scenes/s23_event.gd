@@ -1,10 +1,21 @@
 extends SceneTree
 var d: RefCounted
-func _initialize() -> void: _run.call_deferred()
+
+
+func _initialize() -> void:
+	_run.call_deferred()
+
+
 func _run() -> void:
 	d = load("res://tools/video/director.gd").new(self)
-	if not d.start(14): return
-	d.party({"napoleon": ["정찰", "스트라이크", "스트라이크", "디펜드", "디펜드", "경기병 돌격", "일기당천", "카운터"], "cleopatra": ["독침", "독의 향연", "유혹", "디펜드", "스트라이크"]})
+	if not d.start(14):
+		return
+	d.party(
+			{
+				"napoleon": ["정찰", "스트라이크", "스트라이크", "디펜드", "디펜드", "경기병 돌격", "일기당천", "카운터"],
+				"cleopatra": ["독침", "독의 향연", "유혹", "디펜드", "스트라이크"],
+			}
+	)
 	d.gm._awakening_shown_run = true
 	d.gm._realm_intro_act = 1
 
@@ -17,7 +28,14 @@ func _run() -> void:
 				pool[e.event_name.get_slice(".", 2)] = e
 	await d.title("여정", "이벤트", "신화 속에서 벌어지는 60가지 이야기")
 	var first := true
-	for id in ["golden_chest", "hades_contract", "anubis_judgment", "ragnarok_prophecy", "oni_shogi", "peach_of_immortality"]:
+	for id in [
+		"golden_chest",
+		"hades_contract",
+		"anubis_judgment",
+		"ragnarok_prophecy",
+		"oni_shogi",
+		"peach_of_immortality",
+	]:
 		if not pool.has(id):
 			d.problem("이벤트가 없다: " + id)
 			continue

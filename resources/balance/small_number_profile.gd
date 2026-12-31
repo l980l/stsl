@@ -57,16 +57,26 @@ const HP_POWER_STATUS := {
 	"power.card_play_ping": true,
 }
 
+
 static func candidate_pair(card: Resource, game_manager: Object = null) -> Dictionary:
 	var base_actual := card.duplicate(true)
 	var upgraded_actual := card.duplicate(true)
 	var owns_manager := game_manager == null
-	var manager: Object = game_manager if game_manager != null else load("res://autoload/game_manager.gd").new()
+	var manager: Object = (
+			game_manager
+			if game_manager != null
+			else load("res://autoload/game_manager.gd").new()
+	)
 	manager.upgrade_card(upgraded_actual)
 	if is_candidate(card):
 		if owns_manager:
 			manager.free()
-		return {"base": base_actual, "upgraded": upgraded_actual, "unsupported_fields": [], "hazards": []}
+		return {
+			"base": base_actual,
+			"upgraded": upgraded_actual,
+			"unsupported_fields": [],
+			"hazards": [],
+		}
 	var base := candidate_from_actual_card(base_actual)
 	var upgraded := candidate_from_actual_card(upgraded_actual)
 	_apply_candidate_rounding_tuning(base, upgraded)
@@ -76,15 +86,19 @@ static func candidate_pair(card: Resource, game_manager: Object = null) -> Dicti
 	return {
 		"base": base,
 		"upgraded": upgraded,
-		"unsupported_fields": _unique_strings(_unsupported_fields(base_actual) + _unsupported_fields(upgraded_actual)),
+		"unsupported_fields": _unique_strings(
+				_unsupported_fields(base_actual) + _unsupported_fields(upgraded_actual)
+		),
 		"hazards": _unique_strings(_hazards(base_actual) + _hazards(upgraded_actual)),
 	}
+
 
 static func candidate_catalog_pairs(game_manager: Object = null) -> Array:
 	var result: Array = []
 	for card in load("res://resources/card_catalog.gd").get_all_cards():
 		result.append(candidate_pair(card, game_manager))
 	return result
+
 
 # Finalize legacy-authored data once, installing explicit integer upgrades.
 # Build the upgrade before marking the base so GameManager uses the legacy
@@ -108,6 +122,7 @@ static func live_card(card: Resource) -> Resource:
 		effect.upgrade_rule_params = next.rule_params.duplicate(true)
 	return base
 
+
 # Public conversion entry point for a real-scale resource. Passing an already
 # profiled card is idempotent: it returns a fresh clone without scaling again.
 static func candidate_from_actual_card(card: Resource) -> Resource:
@@ -122,11 +137,14 @@ static func candidate_from_actual_card(card: Resource) -> Resource:
 	candidate.combat_unit_version = 2
 	return candidate
 
+
 static func is_candidate(card: Resource) -> bool:
 	return card != null and (card.combat_unit_version == 2 or card.has_meta(PROFILE_META))
 
+
 static func is_upgrade_meaningful(base: Resource, upgraded: Resource) -> bool:
 	return _candidate_signature(base) != _candidate_signature(upgraded)
+
 
 static func _convert_effect(effect: Resource) -> void:
 	# Preserve distinct poison gates instead of rounding both to 1.
@@ -146,14 +164,20 @@ static func _convert_effect(effect: Resource) -> void:
 	_convert_rule_params(effect.rule_id, effect.rule_params)
 	_convert_rule_params(effect.rule_id, effect.upgrade_rule_params)
 
+
 static func _effect_value_is_hp_like(effect: Resource) -> bool:
 	if effect.effect_type in HP_VALUE_EFFECTS:
 		return true
 	if effect.effect_type == EffectRes.EffectType.APPLY_STATUS:
-		return effect.status_type == "poison" or effect.status_type == "strength" or HP_POWER_STATUS.has(effect.status_type)
+		return (
+				effect.status_type == "poison"
+				or effect.status_type == "strength"
+				or HP_POWER_STATUS.has(effect.status_type)
+		)
 	if effect.effect_type == EffectRes.EffectType.CHARM:
 		return true
 	return false
+
 
 static func _effect_bonus_is_hp_like(effect: Resource) -> bool:
 	if effect.effect_type in [
@@ -178,20 +202,31 @@ static func _effect_bonus_is_hp_like(effect: Resource) -> bool:
 		"intent_punish_damage",
 	]
 
+
 static func _convert_rule_params(rule_id: String, params: Dictionary) -> void:
 	if params.is_empty():
 		return
 	match rule_id:
-		"resource_to_block": _scale_keys(params, ["base", "per_resource"])
-		"poison_seed_spread": _scale_keys(params, ["seed", "spread"])
-		"charm_to_block": _scale_keys(params, ["consume_cap", "block_cap"])
-		"guard_attack_discount": _scale_keys(params, ["threshold"])
-		"block_transfer": _scale_keys(params, ["consume_cap", "base"])
-		"formation_drill", "empty_reload": _scale_keys(params, ["block"])
-		"heal_if_enemy_debuff": _scale_keys(params, ["amount"])
-		"overflow_heal": _scale_keys(params, ["heal", "block_cap"])
-		"block_to_heal", "bank_draw", "block_multi_hit": _scale_keys(params, ["consume_cap"])
-		"duel_preparation": _scale_keys(params, ["amount", "solo_amount"])
+		"resource_to_block":
+			_scale_keys(params, ["base", "per_resource"])
+		"poison_seed_spread":
+			_scale_keys(params, ["seed", "spread"])
+		"charm_to_block":
+			_scale_keys(params, ["consume_cap", "block_cap"])
+		"guard_attack_discount":
+			_scale_keys(params, ["threshold"])
+		"block_transfer":
+			_scale_keys(params, ["consume_cap", "base"])
+		"formation_drill", "empty_reload":
+			_scale_keys(params, ["block"])
+		"heal_if_enemy_debuff":
+			_scale_keys(params, ["amount"])
+		"overflow_heal":
+			_scale_keys(params, ["heal", "block_cap"])
+		"block_to_heal", "bank_draw", "block_multi_hit":
+			_scale_keys(params, ["consume_cap"])
+		"duel_preparation":
+			_scale_keys(params, ["amount", "solo_amount"])
 		"consume_own_block":
 			_scale_keys(params, ["consume_cap"])
 			# Runtime consumes this as a direct float ratio. Keep it as 1.5
@@ -206,7 +241,9 @@ static func _convert_rule_params(rule_id: String, params: Dictionary) -> void:
 			_scale_keys(params, ["consume_cap"])
 		"formation_block":
 			_scale_keys(params, ["base", "per_other_ally"])
-		"heal_ally_if_owner_hp_below", "block_ally_if_owner_survives", "next_attack_first_hit_bonus", "discard_up_to_one_for_block", "block_if_target_survives":
+		"heal_ally_if_owner_hp_below", "block_ally_if_owner_survives", \
+				"next_attack_first_hit_bonus", "discard_up_to_one_for_block", \
+				"block_if_target_survives":
 			_scale_keys(params, ["amount"])
 		"delayed_team_heal", "poison_existing_all_bonus":
 			_scale_keys(params, ["amount"])
@@ -233,21 +270,26 @@ static func _convert_rule_params(rule_id: String, params: Dictionary) -> void:
 		_:
 			pass
 
+
 static func _scale_keys(params: Dictionary, keys: Array) -> void:
 	for key in keys:
 		if params.has(key) and (params[key] is int or params[key] is float):
 			params[key] = _small_number(float(params[key]))
 
+
 static func _small(value: int) -> int:
 	return _small_number(float(value)) if value > 0 else value
 
+
 static func _small_optional(value: int) -> int:
 	return _small(value) if value >= 0 else value
+
 
 static func _small_number(value: float) -> int:
 	if value <= 0.0:
 		return int(value)
 	return max(1, int(floor(value / float(UNIT_DIVISOR) + 0.5)))
+
 
 static func _apply_monotonic_upgrade_guard(base: Resource, upgraded: Resource) -> void:
 	# A rounded profile must not invent several upgrades merely because one
@@ -264,7 +306,14 @@ static func _apply_monotonic_upgrade_guard(base: Resource, upgraded: Resource) -
 		var upgraded_effect: Resource = upgraded.effects[index]
 		if base_effect.effect_type == EffectRes.EffectType.SACRIFICE_HP:
 			continue
-		if base_effect.effect_type == EffectRes.EffectType.APPLY_STATUS and base_effect.status_type in ["power.poison_per_turn", "power.block_per_turn", "power.heal_team_per_turn"]:
+		if (
+				base_effect.effect_type == EffectRes.EffectType.APPLY_STATUS
+				and base_effect.status_type in [
+					"power.poison_per_turn",
+					"power.block_per_turn",
+					"power.heal_team_per_turn",
+				]
+		):
 			# Do not double a permanent 1/turn power just to retain its tiny
 			# authored upgrade. Give one fixed extra point every fifth trigger.
 			upgraded_effect.rule_params["upgrade_tick_period"] = 5
@@ -277,6 +326,7 @@ static func _apply_monotonic_upgrade_guard(base: Resource, upgraded: Resource) -
 			upgraded_effect.bonus_value = base_effect.bonus_value + 1
 			return
 
+
 # These cards sit on discrete ten-to-one rounding boundaries. Keep the
 # candidate close to the real-scale outcome while assigning the small upgrade
 # to the effect that retains the card's intended role. The live factory and
@@ -284,7 +334,11 @@ static func _apply_monotonic_upgrade_guard(base: Resource, upgraded: Resource) -
 static func _apply_candidate_rounding_tuning(base: Resource, upgraded: Resource) -> void:
 	# New authored synergy contracts have exact integer upgrades; old per-card
 	# compensation must not assume their former effect order or effect count.
-	if base.has_meta("archetype_synergy_revision") or base.has_meta("party_link_revision") or base.has_meta("party_link_revision_2"):
+	if (
+			base.has_meta("archetype_synergy_revision")
+			or base.has_meta("party_link_revision")
+			or base.has_meta("party_link_revision_2")
+	):
 		return
 	match base.card_name:
 		"card.cleopatra.nile_mist.name":
@@ -341,6 +395,7 @@ static func _apply_candidate_rounding_tuning(base: Resource, upgraded: Resource)
 				effect.rule_params = {"per_pair": 5, "per_odd": 2, "upgrade_bonus": 0}
 			upgraded.effects[0].rule_params.upgrade_bonus = 1
 
+
 static func _candidate_signature(card: Resource) -> String:
 	var effects: Array = []
 	for effect in card.effects:
@@ -355,7 +410,14 @@ static func _candidate_signature(card: Resource) -> String:
 			"damage_type": effect.damage_type,
 			"params": effect.rule_params,
 		})
-	return JSON.stringify({"cost": card.cost, "flags": [card.is_exhaust, card.is_retain, card.is_innate, card.is_ethereal], "effects": effects})
+	return JSON.stringify(
+			{
+				"cost": card.cost,
+				"flags": [card.is_exhaust, card.is_retain, card.is_innate, card.is_ethereal],
+				"effects": effects,
+			}
+	)
+
 
 # Numeric rule parameters not listed here are intentionally left untouched.
 # Callers can surface this list in proposal review before enabling a runtime.
@@ -366,62 +428,130 @@ static func _unsupported_fields(card: Resource) -> Array:
 		for params_name in ["rule_params", "upgrade_rule_params"]:
 			var params: Dictionary = effect.get(params_name)
 			for key in params:
-				if (params[key] is int or params[key] is float) and not _known_numeric_param(effect.rule_id, effect.status_type, key):
+				if (
+						(params[key] is int or params[key] is float)
+						and not _known_numeric_param(effect.rule_id, effect.status_type, key)
+				):
 					fields.append("%s[%d].%s.%s" % [card.card_name, effect_index, params_name, key])
 	return fields
 
+
 static func _known_numeric_param(rule_id: String, status_type: String, key: String) -> bool:
-	if status_type in ["power.poison_per_turn", "power.block_per_turn", "power.heal_team_per_turn"] and key in ["upgrade_tick_period", "upgrade_tick_bonus"]:
+	if (
+			status_type in [
+				"power.poison_per_turn",
+				"power.block_per_turn",
+				"power.heal_team_per_turn",
+			]
+			and key in ["upgrade_tick_period", "upgrade_tick_bonus"]
+	):
 		return true
-	if key in ["turns", "count", "consume", "threshold", "draw", "max_discard", "per_turn_limit", "hp_percent", "revive_percent", "bonus_value"]:
+	if key in [
+		"turns",
+		"count",
+		"consume",
+		"threshold",
+		"draw",
+		"max_discard",
+		"per_turn_limit",
+		"hp_percent",
+		"revive_percent",
+		"bonus_value",
+	]:
 		return true
 	if status_type == "power.morale_per_turn" and key == "immediate_morale":
 		return true
 	match rule_id:
-		"morale_if_survives", "morale_attack_discount", "opening_status": return key == "amount"
-		"resource_to_block": return key in ["consume_cap", "per_resource", "base"]
-		"recruit_or_draw": return key == "tokens"
-		"poison_seed_spread": return key in ["seed", "spread"]
-		"curse_weave": return key in ["weak", "vulnerable"]
-		"debuff_cash_damage": return key == "consume_cap"
-		"charm_to_block": return key in ["consume_cap", "block_per_charm", "block_cap"]
-		"guard_attack_discount": return key == "amount"
-		"block_transfer": return key in ["consume_cap", "base"]
-		"formation_drill", "empty_reload": return key in ["block", "fallback_draw"]
-		"heal_if_enemy_debuff": return key == "amount"
-		"overflow_heal": return key in ["heal", "block_cap"]
-		"block_to_heal", "bank_draw", "block_multi_hit": return key in ["consume_cap", "bonus_draw"]
-		"combo_energy_once": return key in ["normal", "combo"]
-		"marked_scout": return key == "marked_draw"
-		"duel_preparation": return key in ["amount", "solo_amount"]
-		"consume_own_block": return key in ["consume_cap", "multiplier"]
-		"consume_own_tokens", "consume_own_tokens_all": return key in ["consume_cap", "consume", "multiplier"]
-		"team_token_damage", "team_morale_damage": return key in ["cap"]
-		"heal_turn_damage", "heal_battle_damage": return key in ["percent", "cap"]
-		"weak_enemy_draw": return key == "cap"
-		"consume_charm_damage": return key == "consume_cap"
-		"formation_block": return key in ["base", "per_other_ally"]
-		"heal_ally_if_owner_hp_below", "block_ally_if_owner_survives", "next_attack_first_hit_bonus", "discard_up_to_one_for_block", "block_if_target_survives", "delayed_team_heal", "poison_existing_all_bonus": return key == "amount"
-		"revive_or_heal": return key == "heal"
-		"sacrifice_then_power": return key in ["sacrifice", "amount"]
-		"sacrifice_bank_payoff", "sacrifice_bank_team_block": return key in ["consume_cap", "base"]
-		"team_block_consume_morale": return key in ["base", "per_morale", "morale_per_hero"]
-		"block_per_prior_card": return key in ["per_card", "cap"]
-		"damage_per_debuff_type": return key == "cap"
-		"poison_burst_multiplier": return key == "multiplier"
-		"next_attack_cost_reduction", "next_cards_cost_reduction", "hand_empty_energy_once": return key == "amount"
-		"ally_attack_discount", "allies_next_turn_energy", "next_turn_energy": return key == "amount"
-		"purge_to_poison": return key in ["per_stack", "min", "cap"]
-		"morale_all_damage": return key == "consume_cap"
-		"raise_token_cap": return key == "cap"
-		"poison_by_debuff": return key in ["debuffed", "plain"]
-		"plague_burst": return key == "percent"
-		"sacrifice_total_damage_all": return key in ["percent", "cap"]
-		"kill_growth_damage": return key in ["growth", "cap"]
-		"soldiers_strike_marked": return key == "extra"
-		"intent_punish_damage": return key == "weak"
-		"attack_chain_hits": return key == "max_hits"
+		"morale_if_survives", "morale_attack_discount", "opening_status":
+			return key == "amount"
+		"resource_to_block":
+			return key in ["consume_cap", "per_resource", "base"]
+		"recruit_or_draw":
+			return key == "tokens"
+		"poison_seed_spread":
+			return key in ["seed", "spread"]
+		"curse_weave":
+			return key in ["weak", "vulnerable"]
+		"debuff_cash_damage":
+			return key == "consume_cap"
+		"charm_to_block":
+			return key in ["consume_cap", "block_per_charm", "block_cap"]
+		"guard_attack_discount":
+			return key == "amount"
+		"block_transfer":
+			return key in ["consume_cap", "base"]
+		"formation_drill", "empty_reload":
+			return key in ["block", "fallback_draw"]
+		"heal_if_enemy_debuff":
+			return key == "amount"
+		"overflow_heal":
+			return key in ["heal", "block_cap"]
+		"block_to_heal", "bank_draw", "block_multi_hit":
+			return key in ["consume_cap", "bonus_draw"]
+		"combo_energy_once":
+			return key in ["normal", "combo"]
+		"marked_scout":
+			return key == "marked_draw"
+		"duel_preparation":
+			return key in ["amount", "solo_amount"]
+		"consume_own_block":
+			return key in ["consume_cap", "multiplier"]
+		"consume_own_tokens", "consume_own_tokens_all":
+			return key in ["consume_cap", "consume", "multiplier"]
+		"team_token_damage", "team_morale_damage":
+			return key in ["cap"]
+		"heal_turn_damage", "heal_battle_damage":
+			return key in ["percent", "cap"]
+		"weak_enemy_draw":
+			return key == "cap"
+		"consume_charm_damage":
+			return key == "consume_cap"
+		"formation_block":
+			return key in ["base", "per_other_ally"]
+		"heal_ally_if_owner_hp_below", "block_ally_if_owner_survives", \
+				"next_attack_first_hit_bonus", "discard_up_to_one_for_block", \
+				"block_if_target_survives", "delayed_team_heal", "poison_existing_all_bonus":
+			return key == "amount"
+		"revive_or_heal":
+			return key == "heal"
+		"sacrifice_then_power":
+			return key in ["sacrifice", "amount"]
+		"sacrifice_bank_payoff", "sacrifice_bank_team_block":
+			return key in ["consume_cap", "base"]
+		"team_block_consume_morale":
+			return key in ["base", "per_morale", "morale_per_hero"]
+		"block_per_prior_card":
+			return key in ["per_card", "cap"]
+		"damage_per_debuff_type":
+			return key == "cap"
+		"poison_burst_multiplier":
+			return key == "multiplier"
+		"next_attack_cost_reduction", "next_cards_cost_reduction", "hand_empty_energy_once":
+			return key == "amount"
+		"ally_attack_discount", "allies_next_turn_energy", "next_turn_energy":
+			return key == "amount"
+		"purge_to_poison":
+			return key in ["per_stack", "min", "cap"]
+		"morale_all_damage":
+			return key == "consume_cap"
+		"raise_token_cap":
+			return key == "cap"
+		"poison_by_debuff":
+			return key in ["debuffed", "plain"]
+		"plague_burst":
+			return key == "percent"
+		"sacrifice_total_damage_all":
+			return key in ["percent", "cap"]
+		"kill_growth_damage":
+			return key in ["growth", "cap"]
+		"soldiers_strike_marked":
+			return key == "extra"
+		"intent_punish_damage":
+			return key == "weak"
+		"attack_chain_hits":
+			return key == "max_hits"
 	return false
+
 
 static func _hazards(card: Resource) -> Array:
 	var hazards: Array = []
@@ -429,8 +559,11 @@ static func _hazards(card: Resource) -> Array:
 		if effect.effect_type == EffectRes.EffectType.DAMAGE_PER_BLOCK:
 			hazards.append(card.card_name + ": DAMAGE_PER_BLOCK remains a percentage coefficient")
 		if effect.rule_id == "consume_own_block" and effect.rule_params.has("multiplier"):
-			hazards.append(card.card_name + ": consume_own_block multiplier remains a runtime float ratio")
+			hazards.append(
+					card.card_name + ": consume_own_block multiplier remains a runtime float ratio"
+			)
 	return hazards
+
 
 static func _unique_strings(values: Array) -> Array:
 	var unique: Array = []

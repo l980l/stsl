@@ -9,17 +9,17 @@ extends Node2D
 const _Helpers = preload("res://scenes/vfx/gpu_particle_helpers.gd")
 
 # 색 — HTML CSS var 매핑
-const COL_BRASS    := Color(0.910, 0.784, 0.471)  # #e8c878
-const COL_HOT      := Color(1.0, 0.972, 0.871)    # #fff8de
-const COL_ORANGE   := Color(1.0, 0.667, 0.431)    # #ffaa6e
-const COL_P2_RIM   := Color(0.851, 0.290, 0.314)  # #d94a50
-const COL_P2_HOT   := Color(1.0, 0.604, 0.416)    # #ff9a6a
+const COL_BRASS := Color(0.910, 0.784, 0.471)  # #e8c878
+const COL_HOT := Color(1.0, 0.972, 0.871)  # #fff8de
+const COL_ORANGE := Color(1.0, 0.667, 0.431)  # #ffaa6e
+const COL_P2_RIM := Color(0.851, 0.290, 0.314)  # #d94a50
+const COL_P2_HOT := Color(1.0, 0.604, 0.416)  # #ff9a6a
 
 const CHARGE_TIME := 0.56
-const BURST_TIME  := 0.12
-const SHIFT_TIME  := 0.26
-const HOLD_TIME   := 1.5
-const FADE_TIME   := 0.7
+const BURST_TIME := 0.12
+const SHIFT_TIME := 0.26
+const HOLD_TIME := 1.5
+const FADE_TIME := 0.7
 
 var _target := Vector2.ZERO
 var _foot_anchor := Vector2.ZERO  # 지면 효과 (ring, dust, embers) 위치 — battle_scene 의 _foot_pos
@@ -28,11 +28,13 @@ var _burst_start: float = -1.0  # < 0 = 미발동
 var _ring_start: float = -1.0
 var _particle_scale_override: float = -1.0
 
+
 func _pcount(n: int) -> int:
 	if _particle_scale_override > 0.0:
 		return maxi(1, int(round(n * _particle_scale_override)))
 	var gs := get_node_or_null("/root/GameSettings")
 	return n if gs == null else maxi(1, int(round(n * gs.particle_count_scale())))
+
 
 func _scale() -> float:
 	if _particle_scale_override > 0.0:
@@ -40,9 +42,11 @@ func _scale() -> float:
 	var gs := get_node_or_null("/root/GameSettings")
 	return 1.0 if gs == null else gs.particle_count_scale()
 
+
 # vfx_preview._apply_ground_anchor 가 자동 호출 — 정확한 발치 위치 전달 (play 전에 호출됨).
 func set_ground_anchor(pos: Vector2) -> void:
 	_foot_anchor = pos
+
 
 # battle_scene 호출: play(target_pos, foot_pos). phase_num 무시 (시각 동일).
 func play(target_pos: Vector2, foot_pos: Vector2 = Vector2.ZERO, _phase_num: int = 2) -> void:
@@ -51,6 +55,7 @@ func play(target_pos: Vector2, foot_pos: Vector2 = Vector2.ZERO, _phase_num: int
 	if _foot_anchor == Vector2.ZERO:
 		_foot_anchor = foot_pos if foot_pos != Vector2.ZERO else target_pos + Vector2(0.0, 96.0)
 	_run_sequence()
+
 
 func _run_sequence() -> void:
 	# CHARGE — inward motes (사방 → 중심 흡수)
@@ -69,9 +74,11 @@ func _run_sequence() -> void:
 	await get_tree().create_timer(FADE_TIME).timeout
 	queue_free()
 
+
 func _process(delta: float) -> void:
 	_age += delta
 	queue_redraw()
+
 
 func _draw() -> void:
 	if _burst_start >= 0.0:
@@ -85,6 +92,7 @@ func _draw() -> void:
 	if _ring_start >= 0.0:
 		_draw_ring(_age - _ring_start)
 
+
 # 0~25% 페이드인 → 100% 페이드아웃 (0.45s 짧은 노란 flash)
 func _draw_flash(age: float) -> void:
 	var dur: float = 0.45
@@ -94,6 +102,7 @@ func _draw_flash(age: float) -> void:
 	var alpha: float = (t / 0.25) if t < 0.25 else (1.0 - t) / 0.75
 	draw_circle(_target, 120.0, Color(COL_HOT.r, COL_HOT.g, COL_HOT.b, alpha * 0.35))
 	draw_circle(_target, 70.0, Color(COL_HOT.r, COL_HOT.g, COL_HOT.b, alpha * 0.55))
+
 
 # coreErupt: 0:0/.1 → 18%:1/1.6 → 55%:1/1.1 → 100%:0/2.2 (0.85s)
 func _draw_core(age: float) -> void:
@@ -118,6 +127,7 @@ func _draw_core(age: float) -> void:
 	draw_circle(_target, r, Color(COL_P2_HOT.r, COL_P2_HOT.g, COL_P2_HOT.b, alpha * 0.55))
 	draw_circle(_target, r * 0.55, Color(1.0, 1.0, 1.0, alpha * 0.9))
 
+
 # shockOut: 0:0/.2/5px → 8%:1/_ → 100%:0/7×/0.5px
 func _draw_shock(age: float, delay: float, dur: float, ring_col: Color) -> void:
 	var ra: float = age - delay
@@ -127,7 +137,16 @@ func _draw_shock(age: float, delay: float, dur: float, ring_col: Color) -> void:
 	var alpha: float = (t / 0.08) if t < 0.08 else (1.0 - t) / 0.92
 	var sc: float = lerpf(0.2, 7.0, t)
 	var width: float = lerpf(5.0, 0.5, t)
-	draw_arc(_target, 40.0 * sc, 0.0, TAU, 48, Color(ring_col.r, ring_col.g, ring_col.b, ring_col.a * alpha), width)
+	draw_arc(
+			_target,
+			40.0 * sc,
+			0.0,
+			TAU,
+			48,
+			Color(ring_col.r, ring_col.g, ring_col.b, ring_col.a * alpha),
+			width
+	)
+
 
 # 지면 ring — 타원 (rotateX 72deg ≈ y scale 0.31) + slow spin (18s/cycle).
 func _draw_ring(age: float) -> void:
@@ -156,23 +175,56 @@ func _draw_ring(age: float) -> void:
 	# 지면 평면 (z=0) 에서 spin 회전 + 위에서 본 시각 (y scale 0.31).
 	# draw_set_transform 은 scale → rotate → translate 순서라 회전 시 타원 모양이 흔들림.
 	# 대신 각 점을 직접 계산: ring 평면에서 각도 + spin → vec2(cos, sin) * r → y 만 0.31 압축.
-	_draw_ring_circle(center, ring_r, spin, 0.31, 64, Color(COL_P2_RIM.r, COL_P2_RIM.g, COL_P2_RIM.b, alpha * 0.85), 1.4)
-	_draw_ring_circle(center, ring_r * 0.84, spin, 0.31, 48, Color(COL_BRASS.r, COL_BRASS.g, COL_BRASS.b, alpha * 0.55), 1.0)
-	_draw_ring_circle(center, ring_r * 0.58, spin, 0.31, 32, Color(COL_P2_RIM.r, COL_P2_RIM.g, COL_P2_RIM.b, alpha * 0.7), 1.0)
+	_draw_ring_circle(
+			center,
+			ring_r,
+			spin,
+			0.31,
+			64,
+			Color(COL_P2_RIM.r, COL_P2_RIM.g, COL_P2_RIM.b, alpha * 0.85),
+			1.4
+	)
+	_draw_ring_circle(
+			center,
+			ring_r * 0.84,
+			spin,
+			0.31,
+			48,
+			Color(COL_BRASS.r, COL_BRASS.g, COL_BRASS.b, alpha * 0.55),
+			1.0
+	)
+	_draw_ring_circle(
+			center,
+			ring_r * 0.58,
+			spin,
+			0.31,
+			32,
+			Color(COL_P2_RIM.r, COL_P2_RIM.g, COL_P2_RIM.b, alpha * 0.7),
+			1.0
+	)
 	# 8개 outer tick (회전 평면 위 점, y 압축)
 	for i in 8:
 		var a: float = float(i) * TAU / 8.0 + spin
 		var p0 := Vector2(cos(a) * (ring_r - 10.0), sin(a) * (ring_r - 10.0) * 0.31)
 		var p1 := Vector2(cos(a) * ring_r, sin(a) * ring_r * 0.31)
-		draw_line(center + p0, center + p1, Color(COL_BRASS.r, COL_BRASS.g, COL_BRASS.b, alpha * 0.7), 1.2)
+		draw_line(
+				center + p0,
+				center + p1,
+				Color(COL_BRASS.r, COL_BRASS.g, COL_BRASS.b, alpha * 0.7),
+				1.2
+		)
+
 
 # 지면 ring polyline — 각 점이 평면 위 각도 (spin 포함) 기준, y 만 squash 로 위에서 본 시각.
-func _draw_ring_circle(center: Vector2, r: float, spin: float, y_squash: float, n: int, col: Color, width: float) -> void:
+func _draw_ring_circle(
+		center: Vector2, r: float, spin: float, y_squash: float, n: int, col: Color, width: float
+) -> void:
 	var pts := PackedVector2Array()
 	for i in n + 1:
 		var a: float = float(i) / float(n) * TAU + spin
 		pts.push_back(center + Vector2(cos(a) * r, sin(a) * r * y_squash))
 	draw_polyline(pts, col, width)
+
 
 # ── inward motes — 사방에서 몬스터로 빨려듦 (radial_accel 음수만, 초기 속도 0) ──
 func _spawn_inward_motes() -> void:
@@ -192,7 +244,10 @@ func _spawn_inward_motes() -> void:
 	motes.local_coords = true  # emission radius 가 emitter 좌표계 기준
 	motes.position = _target
 	add_child(motes)
-	motes.create_tween().tween_interval(CHARGE_TIME).finished.connect(motes.set.bind("emitting", false))
+	motes.create_tween().tween_interval(CHARGE_TIME).finished.connect(
+			motes.set.bind("emitting", false)
+	)
+
 
 # ── BURST particles — 사방 80 motes (가산) + ground dust 32 ──
 func _spawn_burst_particles() -> void:
@@ -219,6 +274,7 @@ func _spawn_burst_particles() -> void:
 	dust.position = _foot_anchor
 	add_child(dust)
 
+
 # ── embers — HOLD 동안 천천히 위로 작은 ember ──
 func _spawn_embers() -> void:
 	var embers := _Helpers.make_emitter({
@@ -234,4 +290,6 @@ func _spawn_embers() -> void:
 	})
 	embers.position = _foot_anchor
 	add_child(embers)
-	embers.create_tween().tween_interval(HOLD_TIME).finished.connect(embers.set.bind("emitting", false))
+	embers.create_tween().tween_interval(HOLD_TIME).finished.connect(
+			embers.set.bind("emitting", false)
+	)

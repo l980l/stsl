@@ -1,10 +1,21 @@
 extends SceneTree
 var d: RefCounted
-func _initialize() -> void: _run.call_deferred()
+
+
+func _initialize() -> void:
+	_run.call_deferred()
+
+
 func _run() -> void:
 	d = load("res://tools/video/director.gd").new(self)
-	if not d.start(16): return
-	d.party({"napoleon": ["정찰", "스트라이크", "스트라이크", "디펜드", "디펜드", "경기병 돌격", "일기당천", "카운터"], "cleopatra": ["독침", "독의 향연", "유혹", "디펜드", "스트라이크"]})
+	if not d.start(16):
+		return
+	d.party(
+			{
+				"napoleon": ["정찰", "스트라이크", "스트라이크", "디펜드", "디펜드", "경기병 돌격", "일기당천", "카운터"],
+				"cleopatra": ["독침", "독의 향연", "유혹", "디펜드", "스트라이크"],
+			}
+	)
 	d.gm._awakening_shown_run = true
 	d.gm._realm_intro_act = 1
 
@@ -21,7 +32,8 @@ func _run() -> void:
 	d.cap_off()
 	var label: Label = null
 	for l in d.scene().find_children("*", "Label", true, false):
-		if "살리기" in l.text: label = l
+		if "살리기" in l.text:
+			label = l
 	await d.press(label)
 	await d.wait_for(d.in_scene.bind("map_scene.tscn"), "지도", 8.0)
 	await d.wait(1.2)

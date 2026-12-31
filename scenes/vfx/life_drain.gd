@@ -2,7 +2,8 @@
 # 생명력 흡수 VFX — ui_sample/vfx/Life Drain VFX.html 재현 (HUD/숫자/플래시 제외).
 # 흐름: open(0.30s) → siphon(1.50s) → seal(0.70s)
 #   open    : target 위치에서 피 분출(splat) + wither 고리 등장
-#   siphon  : caster↔target 사이 wavy tether + 흐름 입자(target→caster) + spiral 고리(caster) + 성배 sigil(caster 머리 위) + 바닥 motes
+# siphon  : caster↔target 사이 wavy tether + 흐름 입자(target→caster) + spiral 고리(caster) + 성배
+# sigil(caster 머리 위) + 바닥 motes
 #   seal    : tether/spiral 페이드, sigil 위로 사라짐
 # play(caster_pos, target_pos) — caster 가 흡수자, target 이 피해 대상.
 # screen_effect 시그널은 siphon 시작 시점에 발동 (battle_scene 이 SFX·임팩트 동기화에 사용).
@@ -12,35 +13,23 @@ extends Node2D
 # 파티클 갯수 — GameSettings.particle_count_scale 적용 (하/중/상 = 0.25/0.5/1.0)
 var _particle_scale_override: float = -1.0  # vfx_preview 3-way 비교용
 
-func _pcount(n: int) -> int:
-	if _particle_scale_override > 0.0:
-		return maxi(1, int(round(n * _particle_scale_override)))
-	var gs := get_node_or_null("/root/GameSettings")
-	return n if gs == null else maxi(1, int(round(n * gs.particle_count_scale())))
-
-func _scale() -> float:
-	if _particle_scale_override > 0.0:
-		return _particle_scale_override
-	var gs := get_node_or_null("/root/GameSettings")
-	return 1.0 if gs == null else gs.particle_count_scale()
-
 # 색상 — HTML --blood/--brass/--hot 기준
-const COL_HOT     := Color(1.0,   0.541, 0.565)   # #ff8a90  tether core
-const COL_BLOOD   := Color(0.851, 0.290, 0.314)   # #d94a50  메인 블러드
-const COL_BLOOD_M := Color(0.545, 0.102, 0.122)   # #8b1a1f
-const COL_BLOOD_D := Color(0.290, 0.051, 0.063)   # #4a0d10
-const COL_BRASS   := Color(0.910, 0.784, 0.471)   # #e8c878  성배·dashed flow
-const COL_BRASS_H := Color(1.0,   0.953, 0.753)   # #fff3c0
+const COL_HOT := Color(1.0, 0.541, 0.565)  # #ff8a90  tether core
+const COL_BLOOD := Color(0.851, 0.290, 0.314)  # #d94a50  메인 블러드
+const COL_BLOOD_M := Color(0.545, 0.102, 0.122)  # #8b1a1f
+const COL_BLOOD_D := Color(0.290, 0.051, 0.063)  # #4a0d10
+const COL_BRASS := Color(0.910, 0.784, 0.471)  # #e8c878  성배·dashed flow
+const COL_BRASS_H := Color(1.0, 0.953, 0.753)  # #fff3c0
 
 # 타이밍 (s) — 이 상수만 만지면 된다.
-const OPEN_TIME    := 0.30
-const SIPHON_TIME  := 1.50
-const SEAL_TIME    := 0.70
-const FADE_TAIL    := 0.80         # seal 후 잔여 입자 페이드 여유
-const IMPACT_DELAY := OPEN_TIME    # battle_manager 동기화용 (siphon 시작 = 흡수 발동)
+const OPEN_TIME := 0.30
+const SIPHON_TIME := 1.50
+const SEAL_TIME := 0.70
+const FADE_TAIL := 0.80  # seal 후 잔여 입자 페이드 여유
+const IMPACT_DELAY := OPEN_TIME  # battle_manager 동기화용 (siphon 시작 = 흡수 발동)
 
-const RING_SQUASH  := 0.34         # 누운 원근 (rotateX 70° 근사)
-const PSPEED       := 60.0         # HTML(dt*0.06) → Godot(delta*60) 환산 계수
+const RING_SQUASH := 0.34  # 누운 원근 (rotateX 70° 근사)
+const PSPEED := 60.0  # HTML(dt*0.06) → Godot(delta*60) 환산 계수
 
 ## 흡수 발동(siphon 시작) 시점 — battle_scene 이 받아 SFX·효과 적용을 동기화.
 signal screen_effect
@@ -61,23 +50,41 @@ var _phase_age: float = 0.0
 var _wither_age: float = -1.0
 var _spiral_age: float = -1.0
 var _tether_age: float = -1.0
-var _sigil_age:  float = -1.0
+var _sigil_age: float = -1.0
 var _tether_fade_age: float = -1.0
 var _spiral_fade_age: float = -1.0
 var _wither_fade_age: float = -1.0
-var _sigil_fade_age:  float = -1.0
+var _sigil_fade_age: float = -1.0
 
-var _wave_t: float = 0.0           # tether wavy 위상 + dash 흐름
+var _wave_t: float = 0.0  # tether wavy 위상 + dash 흐름
 
-var _particles: Array = []         # {kind, ...}
+var _particles: Array = []  # {kind, ...}
+
+var _glow_layer: Node2D  # 가산 — tether/flow/rise/sigil
+var _ground_layer: Node2D  # 캐릭터 뒤 z — wither/spiral
+
+
+func _pcount(n: int) -> int:
+	if _particle_scale_override > 0.0:
+		return maxi(1, int(round(n * _particle_scale_override)))
+	var gs := get_node_or_null("/root/GameSettings")
+	return n if gs == null else maxi(1, int(round(n * gs.particle_count_scale())))
+
+
+func _scale() -> float:
+	if _particle_scale_override > 0.0:
+		return _particle_scale_override
+	var gs := get_node_or_null("/root/GameSettings")
+	return 1.0 if gs == null else gs.particle_count_scale()
+
+
 # kind:
 #   splat   — 초기 피 분출 (target). pos, vel, life, max_life, r, grav
-#   flow    — tether 따라 target→caster. t, t_speed, life, max_life, r, phase, jitter, tint(blood/brass)
+# flow    — tether 따라 target→caster. t, t_speed, life, max_life, r, phase, jitter, tint(blood/brass)
 #   rise    — 바닥 motes. pos, vel, life, max_life, r, tint(cold/warm)
 
 var _smoke_layer: Node2D  # 불투명 — splat
-var _glow_layer:  Node2D  # 가산 — tether/flow/rise/sigil
-var _ground_layer: Node2D # 캐릭터 뒤 z — wither/spiral
+
 
 # 흡수자(caster)와 대상(target) 의 발 위치를 지정. 없으면 _target/_caster 아래 42px 가정.
 func set_ground_anchors(caster_ground: Vector2, target_ground: Vector2) -> void:
@@ -88,6 +95,7 @@ func set_ground_anchors(caster_ground: Vector2, target_ground: Vector2) -> void:
 		_ground_layer.z_as_relative = false
 		# 더 위쪽(작은 y) 발 위치 - 1 → 캐릭터 두 명 모두 뒤로
 		_ground_layer.z_index = int(min(caster_ground.y, target_ground.y)) - 1
+
 
 func _ready() -> void:
 	set_process(false)
@@ -104,10 +112,12 @@ func _ready() -> void:
 	_glow_layer.setup(self, true)
 	add_child(_glow_layer)
 
+
 func play(caster_pos: Vector2, target_pos: Vector2) -> void:
 	_caster = caster_pos
 	_target = target_pos
 	_run()
+
 
 func _run() -> void:
 	# Phase 1: open — wound burst + wither 등장
@@ -142,6 +152,7 @@ func _run() -> void:
 	if is_inside_tree():
 		queue_free()
 
+
 # ── 입자 spawn ──
 
 func _spawn_wound_burst() -> void:
@@ -158,6 +169,7 @@ func _spawn_wound_burst() -> void:
 			"r": 1.4 + randf() * 1.6,
 			"grav": 0.08,
 		})
+
 
 func _spawn_flow() -> void:
 	# tether 따라 target→caster 로 흐르는 작은 코어
@@ -182,6 +194,7 @@ func _spawn_flow() -> void:
 			"jitter": randf_range(-6.0, 6.0),
 		})
 
+
 func _spawn_rising() -> void:
 	var t_floor: Vector2 = _target_ground if _has_grounds else _target + Vector2(0.0, 80.0)
 	var c_floor: Vector2 = _caster_ground if _has_grounds else _caster + Vector2(0.0, 80.0)
@@ -204,19 +217,28 @@ func _spawn_rising() -> void:
 			"r": 1.0 + randf() * 1.2,
 		})
 
+
 # ── _process ──
 
 func _process(delta: float) -> void:
 	_phase_age += delta
 	_wave_t += delta
-	if _wither_age >= 0.0: _wither_age += delta
-	if _spiral_age >= 0.0: _spiral_age += delta
-	if _tether_age >= 0.0: _tether_age += delta
-	if _sigil_age  >= 0.0: _sigil_age  += delta
-	if _tether_fade_age >= 0.0: _tether_fade_age += delta
-	if _spiral_fade_age >= 0.0: _spiral_fade_age += delta
-	if _wither_fade_age >= 0.0: _wither_fade_age += delta
-	if _sigil_fade_age  >= 0.0: _sigil_fade_age  += delta
+	if _wither_age >= 0.0:
+		_wither_age += delta
+	if _spiral_age >= 0.0:
+		_spiral_age += delta
+	if _tether_age >= 0.0:
+		_tether_age += delta
+	if _sigil_age >= 0.0:
+		_sigil_age += delta
+	if _tether_fade_age >= 0.0:
+		_tether_fade_age += delta
+	if _spiral_fade_age >= 0.0:
+		_spiral_fade_age += delta
+	if _wither_fade_age >= 0.0:
+		_wither_fade_age += delta
+	if _sigil_fade_age >= 0.0:
+		_sigil_fade_age += delta
 
 	# 분출
 	if _phase == 2:
@@ -283,6 +305,7 @@ func _draw_smoke_pass(canvas: CanvasItem) -> void:
 			var tip: Vector2 = p["pos"] - v.normalized() * tail
 			canvas.draw_line(p["pos"], tip, Color(COL_BLOOD_M, a * 0.55), p["r"] * 0.8)
 
+
 # 가산 — tether + flow + rise + sigil
 func _draw_glow_pass(canvas: CanvasItem) -> void:
 	if _tether_age >= 0.0:
@@ -297,8 +320,14 @@ func _draw_glow_pass(canvas: CanvasItem) -> void:
 				canvas.draw_circle(p["pos"], pr * 1.8, Color(col, a * 0.32))
 				canvas.draw_circle(p["pos"], pr, Color(col, a))
 				if pr > 1.8:
-					canvas.draw_rect(Rect2(p["pos"].x - pr * 1.6, p["pos"].y - 0.3, pr * 3.2, 0.6), Color(col, a))
-					canvas.draw_rect(Rect2(p["pos"].x - 0.3, p["pos"].y - pr * 1.6, 0.6, pr * 3.2), Color(col, a))
+					canvas.draw_rect(
+							Rect2(p["pos"].x - pr * 1.6, p["pos"].y - 0.3, pr * 3.2, 0.6),
+							Color(col, a)
+					)
+					canvas.draw_rect(
+							Rect2(p["pos"].x - 0.3, p["pos"].y - pr * 1.6, 0.6, pr * 3.2),
+							Color(col, a)
+					)
 			"rise":
 				var k2: float = p["life"] / p["max_life"]
 				var a2: float = 1.0 - k2
@@ -308,12 +337,14 @@ func _draw_glow_pass(canvas: CanvasItem) -> void:
 	if _sigil_age >= 0.0:
 		_draw_sigil(canvas)
 
+
 # 캐릭터 뒤 z — wither(target) + spiral(caster)
 func _draw_ground_pass(canvas: CanvasItem) -> void:
 	if _spiral_age >= 0.0:
 		_draw_spiral(canvas)
 	if _wither_age >= 0.0:
 		_draw_wither(canvas)
+
 
 # ── 데코 그리기 ──
 
@@ -357,6 +388,7 @@ func _draw_tether(canvas: CanvasItem) -> void:
 		if (i + dash_offset) % (dash_period + 2) < dash_period:
 			canvas.draw_line(pts[i], pts[i + 1], Color(COL_BRASS, a * 0.85), 2.0, true)
 
+
 # wither — target 발 아래 누운 빨간 고리 두 줄 (정적)
 func _draw_wither(canvas: CanvasItem) -> void:
 	var appear: float = clampf(_wither_age / 0.5, 0.0, 1.0)
@@ -375,6 +407,7 @@ func _draw_wither(canvas: CanvasItem) -> void:
 			var ang: float = TAU * float(i) / 40.0
 			pts.append(rc + Vector2(cos(ang) * r, sin(ang) * r * RING_SQUASH))
 		canvas.draw_polyline(pts + PackedVector2Array([pts[0]]), Color(COL_BLOOD_D, a), 1.6, true)
+
 
 # spiral — caster 발 아래 누운 빨간 고리 + brass dashed 내부 + chalice glyph + 천천히 회전
 func _draw_spiral(canvas: CanvasItem) -> void:
@@ -409,6 +442,7 @@ func _draw_spiral(canvas: CanvasItem) -> void:
 		var p1: Vector2 = rc + Vector2(cos(a1) * inner_r, sin(a1) * inner_r * RING_SQUASH)
 		var p2: Vector2 = rc + Vector2(cos(a2) * inner_r, sin(a2) * inner_r * RING_SQUASH)
 		canvas.draw_line(p1, p2, Color(COL_BRASS, a * 0.55), 1.0, true)
+
 
 # sigil — caster 머리 위 성배 + 점 (popup → float 부드럽게 위로 떠오름)
 func _draw_sigil(canvas: CanvasItem) -> void:
@@ -448,10 +482,22 @@ func _draw_sigil(canvas: CanvasItem) -> void:
 	# 성배 윤곽 — 잔(좌·우 사선) + 줄기 + 받침
 	var cw: float = size * 0.55
 	var ch: float = size * 0.55
-	canvas.draw_line(c + Vector2(-cw, -ch * 0.2), c + Vector2(0.0, ch * 0.2), Color(COL_HOT, a), 1.5, true)
-	canvas.draw_line(c + Vector2(0.0, ch * 0.2), c + Vector2(cw, -ch * 0.2), Color(COL_HOT, a), 1.5, true)
-	canvas.draw_line(c + Vector2(0.0, ch * 0.2), c + Vector2(0.0, ch * 0.7), Color(COL_BRASS, a), 2.0, true)
-	canvas.draw_line(c + Vector2(-cw * 0.55, ch * 0.7), c + Vector2(cw * 0.55, ch * 0.7), Color(COL_BRASS, a), 2.0, true)
+	canvas.draw_line(
+			c + Vector2(-cw, -ch * 0.2), c + Vector2(0.0, ch * 0.2), Color(COL_HOT, a), 1.5, true
+	)
+	canvas.draw_line(
+			c + Vector2(0.0, ch * 0.2), c + Vector2(cw, -ch * 0.2), Color(COL_HOT, a), 1.5, true
+	)
+	canvas.draw_line(
+			c + Vector2(0.0, ch * 0.2), c + Vector2(0.0, ch * 0.7), Color(COL_BRASS, a), 2.0, true
+	)
+	canvas.draw_line(
+			c + Vector2(-cw * 0.55, ch * 0.7),
+			c + Vector2(cw * 0.55, ch * 0.7),
+			Color(COL_BRASS, a),
+			2.0,
+			true
+	)
 	# 잔 안 핏방울
 	var drop := PackedVector2Array([
 		c + Vector2(0.0, -ch * 0.05),
@@ -460,6 +506,7 @@ func _draw_sigil(canvas: CanvasItem) -> void:
 		c + Vector2(-cw * 0.18, ch * 0.12),
 	])
 	canvas.draw_colored_polygon(drop, Color(COL_BLOOD, a))
+
 
 # ── 블렌드 모드별 두 그리기 레이어 (heal_blessing 패턴과 동일) ──
 
@@ -481,6 +528,7 @@ class _DrawLayer:
 			_fx._draw_glow_pass(self)
 		else:
 			_fx._draw_smoke_pass(self)
+
 
 class _GroundLayer:
 	extends Node2D

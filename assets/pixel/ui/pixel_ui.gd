@@ -33,19 +33,33 @@ const _BOX_NAMES := {
 	"LineEdit": ["normal", "focus", "read_only"], "TextEdit": ["normal", "focus", "read_only"],
 	"Slider": ["slider", "grabber_area", "grabber_area_highlight"],
 	"ScrollBar": ["scroll", "scroll_focus", "grabber", "grabber_highlight", "grabber_pressed"],
-	"ProgressBar": ["background", "fill"], "ItemList": ["panel", "focus", "selected", "selected_focus", "hovered"],
-	"TabContainer": ["panel", "tab_selected", "tab_hovered", "tab_unselected", "tab_disabled", "tab_focus", "tabbar_background"],
+	"ProgressBar": ["background", "fill"],
+	"ItemList": ["panel", "focus", "selected", "selected_focus", "hovered"],
+	"TabContainer": [
+		"panel",
+		"tab_selected",
+		"tab_hovered",
+		"tab_unselected",
+		"tab_disabled",
+		"tab_focus",
+		"tabbar_background",
+	],
 	"TabBar": ["tab_selected", "tab_hovered", "tab_unselected", "tab_disabled", "tab_focus"],
 	"PopupMenu": ["panel", "hover"], "PopupPanel": ["panel"], "AcceptDialog": ["panel"],
 }
-const _RICH_FONTS := {"normal_font": "normal_font_size", "bold_font": "bold_font_size", "italics_font": "italics_font_size",
-	"bold_italics_font": "bold_italics_font_size", "mono_font": "mono_font_size"}
+const _RICH_FONTS := {
+	"normal_font": "normal_font_size",
+	"bold_font": "bold_font_size",
+	"italics_font": "italics_font_size",
+	"bold_italics_font": "bold_italics_font_size",
+	"mono_font": "mono_font_size",
+}
 const _TITLE_FONT := {"title_font": "title_font_size"}  # 창 제목 줄
 const _PLAIN_FONT := {"font": "font_size"}
 
-static var _font_cache := {}   # "언어묶음/크기" → Font
-static var _file_cache := {}   # 파일 → 불러온 FontFile
-static var _data_cache := {}   # "파일@고정 크기" → FontFile
+static var _font_cache := {}  # "언어묶음/크기" → Font
+static var _file_cache := {}  # 파일 → 불러온 FontFile
+static var _data_cache := {}  # "파일@고정 크기" → FontFile
 
 # ── 글꼴 ─────────────────────────────────────────────────────────────
 
@@ -68,6 +82,7 @@ static func snap_size(px: int, locale: String) -> int:
 			out = t
 	return out
 
+
 ## px 자리에 쓸 도트 글꼴. font_size 는 snap_size(px) 를 같이 써야 또렷하다.
 static func font(px: int, locale: String) -> Font:
 	var size := snap_size(px, locale)
@@ -79,9 +94,18 @@ static func font(px: int, locale: String) -> Font:
 	var wide := locale in _WIDE_LOCALES
 	var han := "zh_tw" if locale == "zh_TW" else "zh_hans"
 	var uni := "unifont_t.woff" if locale == "zh_TW" else "unifont.woff"
-	var table := _WIDE if wide and (locale in ["zh", "zh_TW"] or size < 24 or size % 12 != 0) else _GALMURI
+	var table := (
+			_WIDE
+			if wide and (locale in ["zh", "zh_TW"] or size < 24 or size % 12 != 0)
+			else _GALMURI
+	)
 	var file := ""
-	for base: int in ([12, 15, 16, 10] if size >= 36 and not (locale in ["zh", "zh_TW"]) else [15, 16, 12, 10]):
+	for base: int in ([
+		12,
+		15,
+		16,
+		10,
+	] if size >= 36 and not (locale in ["zh", "zh_TW"]) else [15, 16, 12, 10]):
 		if table.has(base) and size % base == 0:
 			file = uni if base == 16 else table[base].replace("%s", han)
 			break
@@ -104,7 +128,10 @@ static func font(px: int, locale: String) -> Font:
 		return v
 	if file != uni:
 		spare.append(_dots(uni, 16 * maxi(1, int(size / 16.0 + 0.3))))
-	for path in ["res://resources/theme/fonts/NotoSans-Regular.ttf", "res://resources/theme/fonts/NotoSansCJK-Regular.ttc"]:
+	for path in [
+		"res://resources/theme/fonts/NotoSans-Regular.ttf",
+		"res://resources/theme/fonts/NotoSansCJK-Regular.ttc",
+	]:
 		if ResourceLoader.exists(path):
 			spare.append(load(path))
 	v.fallbacks = spare
@@ -112,9 +139,11 @@ static func font(px: int, locale: String) -> Font:
 	_font_cache[key] = v
 	return v
 
+
 static func _line(f: FontFile, px: int, up: int, down: int) -> void:
 	f.set_cache_ascent(0, px, up)
 	f.set_cache_descent(0, px, down)
+
 
 static func _card_rows(locale: String) -> Array:
 	var han := "zh_tw" if locale == "zh_TW" else "zh_hans"
@@ -124,18 +153,29 @@ static func _card_rows(locale: String) -> Array:
 	var narrow := "Galmuri11-Condensed.woff"
 	var rows := []  # [파일, 대체 파일, 크기, 글자 한 칸]
 	if locale in _WIDE_LOCALES:
-		rows = [[f12, _GALMURI[12], 24, 12], [f10, _GALMURI[10], 20, 10], [uni, _GALMURI[12], 16, 16], [f12, _GALMURI[12], 12, 12]]
+		rows = [
+			[f12, _GALMURI[12], 24, 12],
+			[f10, _GALMURI[10], 20, 10],
+			[uni, _GALMURI[12], 16, 16],
+			[f12, _GALMURI[12], 12, 12],
+		]
 		if locale == "ru":
 			rows.append([narrow, f12, 12, 12])
 		rows.append([f10, _GALMURI[10], 10, 10])
 	else:
-		rows = [[_GALMURI[12], f12, 24, 12], [_GALMURI[10], f10, 20, 10], [_GALMURI[15], uni, 15, 15], [_GALMURI[12], f12, 12, 12]]
+		rows = [
+			[_GALMURI[12], f12, 24, 12],
+			[_GALMURI[10], f10, 20, 10],
+			[_GALMURI[15], uni, 15, 15],
+			[_GALMURI[12], f12, 12, 12],
+		]
 		if locale != "ja":
 			rows.append([narrow, _GALMURI[12], 12, 12])
 		rows.append([_GALMURI[10], f10, 10, 10])
 		if locale != "ja":  # 8px 한자는 읽을 수 없다
 			rows.append(["Galmuri7.woff", f10, 8, 8])
 	return rows
+
 
 ## 카드 글꼴을 한 프레임에 하나씩 미리 푼다. 안 하면 첫 카드가 뜰 때 0.14초 멈춘다.
 static func warm_card_fonts(locale: String, tree: SceneTree) -> void:
@@ -151,6 +191,7 @@ static func warm_card_fonts(locale: String, tree: SceneTree) -> void:
 		await tree.process_frame
 	card_fonts(locale)
 
+
 ## 카드 앞면 글꼴을 큰 것부터: [글꼴, 크기, 줄 높이]. 칸이 좁아 폭이 좁은 갈무리11 Condensed 도 쓴다.
 static func card_fonts(locale: String) -> Array:
 	var key := "card/" + (locale if locale in _WIDE_LOCALES or locale in ["ja", "ko"] else "en")
@@ -165,7 +206,8 @@ static func card_fonts(locale: String) -> Array:
 		v.base_font = _dots(r[0], 0, true)
 		v.fallbacks = [spare] as Array[Font]
 		v.set_meta("_px", true)
-		var up: int = 14 if r[3] == 16 else (7 if r[3] == 8 else r[2])  # 줄 높이 = 글자 칸 + 한 점 (유니폰트·갈무리7 은 칸 안에 여백이 있다)
+		# 줄 높이 = 글자 칸 + 한 점 (유니폰트·갈무리7 은 칸 안에 여백이 있다)
+		var up: int = 14 if r[3] == 16 else (7 if r[3] == 8 else r[2])
 		var down: int = 2 if r[3] == 16 else r[2] / r[3]
 		for zoom: int in [1, 2]:  # 2: 기운 카드는 두 배로 그려 줄인다
 			for f: FontFile in [v.base_font, spare]:
@@ -175,6 +217,7 @@ static func card_fonts(locale: String) -> Array:
 		out.append([v, r[2], up + down])
 	_font_cache[key] = out
 	return out
+
 
 # fixed: 대체 글꼴은 제 칸 크기가 달라 크기를 고정한다 (고정하면 테두리가 안 그려져 주 글꼴에는 쓰지 않는다)
 # card: 카드 앞면은 줄 높이를 따로 정하므로 글꼴도 따로 둔다
@@ -197,6 +240,7 @@ static func _dots(file: String, fixed: int = 0, card: bool = false) -> FontFile:
 	_data_cache[key] = f
 	return f
 
+
 # ── 옷 입히기 ────────────────────────────────────────────────────────
 
 ## node 하나를 지금 설정(PixelSprite.enabled)에 맞춘다. 여러 번 불러도 된다.
@@ -218,21 +262,34 @@ static func dress(node: Node, locale: String) -> void:
 	elif node.has_meta("_px_on"):
 		_undress(node)
 
+
 ## 화면 코드가 글자 크기나 상자를 바꾼 뒤 다시 맞춘다 (theme_changed 신호)
 static func refit(node: Node) -> void:
 	if PixelSprite.enabled and node.is_inside_tree():
 		_dress_fonts(node, TranslationServer.get_locale())
 		_dress_boxes(node)
 
+
 static func _font_slots(node: Node) -> Dictionary:
 	if node is RichTextLabel:
 		return _RICH_FONTS
-	if node is Label or node is Button or node is LineEdit or node is ProgressBar or node is TabContainer \
-			or node is TabBar or node is ItemList or node is TextEdit or node is LinkButton or node is PopupMenu:
+	if (
+			node is Label
+			or node is Button
+			or node is LineEdit
+			or node is ProgressBar
+			or node is TabContainer
+			or node is TabBar
+			or node is ItemList
+			or node is TextEdit
+			or node is LinkButton
+			or node is PopupMenu
+	):
 		return _PLAIN_FONT
 	if node is Window:
 		return _TITLE_FONT
 	return {}
+
 
 static func _dress_fonts(node: Node, locale: String) -> void:
 	if node is Label and node.label_settings != null:
@@ -258,6 +315,7 @@ static func _dress_fonts(node: Node, locale: String) -> void:
 			node.set_meta("_px_" + slot, [now if node.has_theme_font_override(slot) else null])
 		node.add_theme_font_override(slot, want)
 
+
 static func _dress_boxes(node: Node) -> void:
 	for type in _BOX_NAMES:
 		if not node.is_class(type):
@@ -268,20 +326,39 @@ static func _dress_boxes(node: Node) -> void:
 				if sb is StyleBoxFlat:
 					node.add_theme_stylebox_override(slot, PixelBox.wrap(sb))
 
+
 static func _is_card(node: Node) -> bool:
 	var root := node if node.scene_file_path != "" else node.owner
 	return root != null and root.scene_file_path.begins_with("res://scenes/card/")
 
+
 # 그라데이션 그림은 도트로 끊고, 1px 선은 한 점(2px) 굵기로 늘린다.
 static func _dress_rect(node: Node) -> void:
-	if node.has_meta("_px_grad") or not (node is TextureRect or node is ColorRect) or node.material != null \
-			or node.use_parent_material or _in_effect(node):
+	if (
+			node.has_meta("_px_grad")
+			or not (node is TextureRect or node is ColorRect)
+			or node.material != null
+			or node.use_parent_material
+			or _in_effect(node)
+	):
 		return
-	var grad: bool = node is TextureRect and (node.texture is GradientTexture2D or node.texture is GradientTexture1D)
-	var thin: bool = node is ColorRect and node.size.x > 0.0 and node.size.y > 0.0 and minf(node.size.x, node.size.y) < 2.0
+	var grad: bool = (
+			node is TextureRect
+			and (node.texture is GradientTexture2D or node.texture is GradientTexture1D)
+	)
+	var thin: bool = (
+			node is ColorRect
+			and node.size.x > 0.0
+			and node.size.y > 0.0
+			and minf(node.size.x, node.size.y) < 2.0
+	)
 	if not grad and not thin:
 		# 컨테이너나 앵커가 나중에 크기를 정하는 선은 크기가 정해진 뒤 다시 본다
-		if node is ColorRect and (node.size.x < 2.0 or node.size.y < 2.0) and not node.has_meta("_px_watch"):
+		if (
+				node is ColorRect
+				and (node.size.x < 2.0 or node.size.y < 2.0)
+				and not node.has_meta("_px_watch")
+		):
 			node.set_meta("_px_watch", true)
 			var again := func() -> void:
 				if PixelSprite.enabled:
@@ -297,6 +374,7 @@ static func _dress_rect(node: Node) -> void:
 	var fit := func() -> void: mat.set_shader_parameter("size", node.size)
 	node.resized.connect(fit)
 
+
 static func _in_effect(node: Node) -> bool:
 	var n := node
 	for i in 6:
@@ -307,6 +385,7 @@ static func _in_effect(node: Node) -> bool:
 			return true
 		n = n.get_parent()
 	return false
+
 
 static func _undress(node: Node) -> void:
 	for slot in _font_slots(node):
@@ -330,6 +409,7 @@ static func _undress(node: Node) -> void:
 	# 상자(PixelBox)는 스스로 원본을 그린다
 	if node is CanvasItem:
 		node.queue_redraw()
+
 
 ## style_sacred_scrollbar 의 2px 금색 선 손잡이를 도트 토막으로 바꾼다.
 static func scrollbar(bar: ScrollBar) -> void:

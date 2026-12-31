@@ -8,34 +8,21 @@ extends Node2D
 # 파티클 갯수 — GameSettings.particle_count_scale 적용
 var _particle_scale_override: float = -1.0
 
-func _pcount(n: int) -> int:
-	if _particle_scale_override > 0.0:
-		return maxi(1, int(round(n * _particle_scale_override)))
-	var gs := get_node_or_null("/root/GameSettings")
-	return n if gs == null else maxi(1, int(round(n * gs.particle_count_scale())))
+const COL_HOT := Color(0.784, 0.705, 1.0)  # #c8b4ff 보라 라이트
+const COL_MID := Color(0.478, 0.360, 0.784)  # #7a5cc8 중간 보라
+const COL_DEEP := Color(0.227, 0.117, 0.415)  # #3a1e6a 어두운 보라
+const COL_GOOP := Color(0.368, 0.266, 0.501)  # #5e4480 점액
 
-func _scale() -> float:
-	if _particle_scale_override > 0.0:
-		return _particle_scale_override
-	var gs := get_node_or_null("/root/GameSettings")
-	return 1.0 if gs == null else gs.particle_count_scale()
-
-
-const COL_HOT  := Color(0.784, 0.705, 1.0)         # #c8b4ff 보라 라이트
-const COL_MID  := Color(0.478, 0.360, 0.784)       # #7a5cc8 중간 보라
-const COL_DEEP := Color(0.227, 0.117, 0.415)       # #3a1e6a 어두운 보라
-const COL_GOOP := Color(0.368, 0.266, 0.501)       # #5e4480 점액
-
-const CHARGE_TIME    := 0.4    # orb → peak
-const IMPACT_DELAY   := CHARGE_TIME
-const DEBUFF_TIME    := 0.8    # 잔존 ring + drip
-const FADE_TIME      := 0.35
-const RING_RADIUS    := 110.0
-const RING_SQUASH    := 0.32
-const GOOP_W         := 200.0
-const GOOP_H         := 40.0
-const ORB_OFFSET_Y   := -80.0
-const PSPEED         := 60.0
+const CHARGE_TIME := 0.4  # orb → peak
+const IMPACT_DELAY := CHARGE_TIME
+const DEBUFF_TIME := 0.8  # 잔존 ring + drip
+const FADE_TIME := 0.35
+const RING_RADIUS := 110.0
+const RING_SQUASH := 0.32
+const GOOP_W := 200.0
+const GOOP_H := 40.0
+const ORB_OFFSET_Y := -80.0
+const PSPEED := 60.0
 
 ## 화면 플래시 (어두운 보라) + SFX 트리거 (peak 시점)
 signal screen_effect
@@ -44,6 +31,28 @@ var _target := Vector2.ZERO
 var _ground_pos := Vector2.ZERO
 var _has_ground: bool = false
 
+var _age := -1.0
+var _impact_emitted := false
+var _particles: Array = []
+var _ground_layer: Node2D  # goop + chevron ring + mist (캐릭터 뒤)
+var _glow_layer: Node2D  # charge orb + spiral + drip + bubble (캐릭터 앞)
+var _charge_orb: Sprite2D
+
+
+func _pcount(n: int) -> int:
+	if _particle_scale_override > 0.0:
+		return maxi(1, int(round(n * _particle_scale_override)))
+	var gs := get_node_or_null("/root/GameSettings")
+	return n if gs == null else maxi(1, int(round(n * gs.particle_count_scale())))
+
+
+func _scale() -> float:
+	if _particle_scale_override > 0.0:
+		return _particle_scale_override
+	var gs := get_node_or_null("/root/GameSettings")
+	return 1.0 if gs == null else gs.particle_count_scale()
+
+
 func set_ground_anchor(pos: Vector2) -> void:
 	_ground_pos = pos
 	_has_ground = true
@@ -51,20 +60,17 @@ func set_ground_anchor(pos: Vector2) -> void:
 		_ground_layer.z_as_relative = false
 		_ground_layer.z_index = int(pos.y) - 1
 
+
 func _foot_pos() -> Vector2:
 	return _ground_pos if _has_ground else _target + Vector2(0.0, 60.0)
 
-var _age := -1.0
-var _impact_emitted := false
-var _particles: Array = []
-var _ground_layer: Node2D   # goop + chevron ring + mist (캐릭터 뒤)
-var _glow_layer: Node2D     # charge orb + spiral + drip + bubble (캐릭터 앞)
-var _charge_orb: Sprite2D
 
 static func _make_orb_tex(c_core: Color, c_mid: Color, c_edge: Color) -> GradientTexture2D:
 	var grad := Gradient.new()
 	grad.offsets = PackedFloat32Array([0.0, 0.42, 0.72, 1.0])
-	grad.colors = PackedColorArray([c_core, c_mid, c_edge, Color(c_edge.r, c_edge.g, c_edge.b, 0.0)])
+	grad.colors = PackedColorArray(
+			[c_core, c_mid, c_edge, Color(c_edge.r, c_edge.g, c_edge.b, 0.0)]
+	)
 	var tex := GradientTexture2D.new()
 	tex.gradient = grad
 	tex.fill = GradientTexture2D.FILL_RADIAL
@@ -73,6 +79,7 @@ static func _make_orb_tex(c_core: Color, c_mid: Color, c_edge: Color) -> Gradien
 	tex.width = 128
 	tex.height = 128
 	return tex
+
 
 func _ready() -> void:
 	set_process(false)
@@ -90,6 +97,7 @@ func _ready() -> void:
 	add_child(_glow_layer)
 	_glow_layer.set_meta("pass", "glow")
 
+
 func play(_caster_pos: Vector2, target_pos: Vector2) -> void:
 	_target = target_pos
 	_charge_orb.position = target_pos + Vector2(0.0, ORB_OFFSET_Y)
@@ -101,6 +109,7 @@ func play(_caster_pos: Vector2, target_pos: Vector2) -> void:
 	await get_tree().create_timer(CHARGE_TIME + DEBUFF_TIME + FADE_TIME + 0.1).timeout
 	if is_inside_tree():
 		queue_free()
+
 
 # peak 시 — 외곽에서 타겟으로 수렴하는 spiral motes + 바닥 mist
 func _spawn_peak_burst() -> void:
@@ -135,12 +144,15 @@ func _spawn_peak_burst() -> void:
 			"grav": -0.005,
 		})
 
+
 # 잔존 동안 — 발치 drip + bubble + mist
 func _spawn_ambient() -> void:
 	var foot: Vector2 = _foot_pos()
 	if randf() < 0.35 * _scale():
 		_particles.append({
-			"pos": Vector2(foot.x + randf_range(-70.0, 70.0), foot.y - 18.0 + randf_range(-8.0, 8.0)),
+			"pos": Vector2(
+					foot.x + randf_range(-70.0, 70.0), foot.y - 18.0 + randf_range(-8.0, 8.0)
+			),
 			"vel": Vector2(randf_range(-0.2, 0.2), 0.4 + randf() * 0.4),
 			"life": 0.0,
 			"max_life": 0.8 + randf() * 0.4,
@@ -167,6 +179,7 @@ func _spawn_ambient() -> void:
 			"size": 3.0 + randf() * 2.0,
 			"kind": "bubble",
 		})
+
 
 func _process(delta: float) -> void:
 	_age += delta
@@ -200,11 +213,13 @@ func _process(delta: float) -> void:
 	_ground_layer.queue_redraw()
 	_glow_layer.queue_redraw()
 
+
 func _global_alpha() -> float:
 	if _age < CHARGE_TIME + DEBUFF_TIME:
 		return clampf(_age / 0.15, 0.0, 1.0)
 	var t: float = (_age - (CHARGE_TIME + DEBUFF_TIME)) / FADE_TIME
 	return clampf(1.0 - t, 0.0, 1.0)
+
 
 # ── ground (가산, 캐릭터 뒤) — goop puddle + 역chevron ring + mist ──
 func _draw_ground_pass(canvas: CanvasItem) -> void:
@@ -220,6 +235,7 @@ func _draw_ground_pass(canvas: CanvasItem) -> void:
 		var a: float = (1.0 - k) * 0.4 * ga
 		var r: float = p["size"] * (1.0 + k * 1.3)
 		canvas.draw_circle(p["pos"], r, Color(COL_MID, a))
+
 
 # ── glow (가산, 캐릭터 앞) — spiral motes + drip + bubble ──
 func _draw_glow_pass(canvas: CanvasItem) -> void:
@@ -256,6 +272,7 @@ func _draw_glow_pass(canvas: CanvasItem) -> void:
 		canvas.draw_circle(p["pos"], p["size"], Color(COL_MID, 0.3 * a))
 		canvas.draw_arc(p["pos"], p["size"], 0.0, TAU, 16, Color(COL_HOT, 0.65 * a), 1.0, true)
 
+
 # 발치 보라 goop puddle (납작한 ellipse)
 func _draw_goop(canvas: CanvasItem, ga: float) -> void:
 	var grow: float = clampf(_age / 0.5, 0.0, 1.0)
@@ -281,6 +298,7 @@ func _draw_goop(canvas: CanvasItem, ga: float) -> void:
 		var a: float = TAU * float(i) / float(seg)
 		pts2.append(foot + Vector2(cos(a) * w * 0.65, sin(a) * h * 0.65))
 	canvas.draw_colored_polygon(pts2, Color(COL_DEEP, alpha * 0.7))
+
 
 # 역방향 chevron ring — 외곽 원 + 안쪽 점선 원 + 3개 역방향 화살표 (감속)
 func _draw_chevron_ring(canvas: CanvasItem, ga: float) -> void:
@@ -325,6 +343,7 @@ func _draw_chevron_ring(canvas: CanvasItem, ga: float) -> void:
 		var fwd: Vector2 = Vector2(cos(ang), sin(ang) * RING_SQUASH) * r * 0.22
 		canvas.draw_line(tip + fwd + perp, tip, Color(COL_HOT, alpha), 2.5, true)
 		canvas.draw_line(tip + fwd - perp, tip, Color(COL_HOT, alpha), 2.5, true)
+
 
 # ── 블렌드 분리 레이어 ──
 class _DrawLayer:

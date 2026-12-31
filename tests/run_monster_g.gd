@@ -14,20 +14,26 @@ const Card := preload("res://resources/card_resource.gd")
 const Effect := preload("res://resources/effect_resource.gd")
 const Hero := preload("res://resources/hero_resource.gd")
 const Norse := preload("res://resources/enemies/norse/norse_normals.gd")
+const EncounterPicker := preload("res://autoload/run/encounter_picker.gd")
 const HEROES := ["napoleon", "musashi", "joan_of_arc"]
 const TURN_LIMIT := 120
 # 본체 → [신화, 막, 호위, 셋일 때 호위 수]
 const FIGHTS := {
-	"skoll": ["norse", 1, "ice_wolf", 2], "scarab_queen": ["egyptian", 1, "scarab", 2], "medusa": ["greek", 1, "snake", 2],
-	"troll_warrior": ["norse", 2, "runestone_golem", 1], "valkyrie": ["norse", 3, "einherjar_ghost", 2], "shuten_doji": ["japanese", 2, "shuten_minion", 2],
+	"skoll": ["norse", 1, "ice_wolf", 2], "scarab_queen": ["egyptian", 1, "scarab", 2],
+	"medusa": ["greek", 1, "snake", 2],
+	"troll_warrior": ["norse", 2, "runestone_golem", 1],
+	"valkyrie": ["norse", 3, "einherjar_ghost", 2],
+	"shuten_doji": ["japanese", 2, "shuten_minion", 2],
 }
 
 var passed := 0
 var failed := 0
 var events: Array = []  # 이 전투의 승패·알림 기록
 
+
 func _init() -> void:
 	call_deferred("_run")
+
 
 func _check(ok: bool, label: String) -> void:
 	if ok:
@@ -36,8 +42,10 @@ func _check(ok: bool, label: String) -> void:
 		failed += 1
 		print("  FAIL: monster G " + label)
 
+
 func _same(got: Variant, want: Variant, label: String) -> void:
 	_check(got == want, "%s — 나온 값 %s, 기대 %s" % [label, got, want])
+
 
 func _run() -> void:
 	AudioServer.set_bus_mute(0, true)
@@ -61,16 +69,18 @@ func _run() -> void:
 	print("Monster G: %d passed, %d failed" % [passed, failed])
 	quit(1 if failed else 0)
 
+
 # ─── 준비물 ───
 
 func _team(count: int) -> Object:
-	var tm = TM.new()
+	var tm: Variant = TM.new()
 	for id: String in HEROES.slice(0, count):
 		var hero := Hero.new()
 		hero.hero_id = id
 		hero.max_hp = 1000
 		tm.add_hero(hero)
 	return tm
+
 
 func _gm(myth: String, act: int, tm: Object) -> Object:
 	var gm := GM.new()
@@ -80,10 +90,11 @@ func _gm(myth: String, act: int, tm: Object) -> Object:
 	gm._test_tm_override = tm
 	return gm
 
+
 # 게임이 만드는 그대로의 엘리트·보스 전투(막 배율 전, 옛 단위).
 func _fight(main: String, living: int) -> Array:
-	var tm = _team(living)
-	var gm = _gm(FIGHTS[main][0], FIGHTS[main][1], tm)
+	var tm: Variant = _team(living)
+	var gm: Variant = _gm(FIGHTS[main][0], FIGHTS[main][1], tm)
 	var act_mod: GDScript = Monsters._ACTS[FIGHTS[main][0]][FIGHTS[main][1] - 1]
 	var enemies: Array = []
 	if main == act_mod.boss():
@@ -91,18 +102,23 @@ func _fight(main: String, living: int) -> Array:
 	else:
 		var scope: String = "elite:" + FIGHTS[main][0]
 		for other: String in act_mod.elites():
-			gm.encounter_counts[gm._encounter_key(scope, [other])] = 0 if other == main else 99
+			gm.encounters.counts[EncounterPicker.key(scope, [other])] = 0 if other == main else 99
 		enemies = gm._make_elite_enemies()
 	gm.free()
 	tm.free()
 	return enemies
+
 
 func _card(owner_id: String, cost: int, value: int, kind: int) -> Resource:
 	var card := Card.new()
 	card.card_name = "%s cost %d" % [owner_id, cost]
 	card.owner_id = owner_id
 	card.cost = cost
-	card.card_type = Card.CardType.ATTACK if kind == Effect.EffectType.DAMAGE else Card.CardType.SKILL
+	card.card_type = (
+			Card.CardType.ATTACK
+			if kind == Effect.EffectType.DAMAGE
+			else Card.CardType.SKILL
+	)
 	var effect := Effect.new()
 	effect.effect_type = kind
 	effect.value = value
@@ -110,14 +126,22 @@ func _card(owner_id: String, cost: int, value: int, kind: int) -> Resource:
 	card.effects = [effect]
 	return card
 
+
 func _battle(enemies: Array, heroes: int = 1) -> Object:
-	var bm = BM.new()
+	var bm: Variant = BM.new()
 	bm.team_mgr = _team(heroes)
 	bm.deck_mgr = DM.new()
 	bm._test_disable_crit = true
 	for hero: Resource in bm.team_mgr.heroes:
 		for i in range(8):
-			bm.deck_mgr.add_card_to_deck(_card(hero.hero_id, i % 2, 15, Effect.EffectType.DAMAGE if i % 4 else Effect.EffectType.BLOCK))
+			bm.deck_mgr.add_card_to_deck(
+					_card(
+							hero.hero_id,
+							i % 2,
+							15,
+							Effect.EffectType.DAMAGE if i % 4 else Effect.EffectType.BLOCK
+					)
+			)
 	events = []
 	bm.battle_won.connect(func() -> void: events.append("won"))
 	bm.battle_lost.connect(func() -> void: events.append("lost"))
@@ -128,15 +152,18 @@ func _battle(enemies: Array, heroes: int = 1) -> Object:
 	bm.setup_battle(enemies)
 	return bm
 
+
 func _free(bm: Object) -> void:
 	bm.deck_mgr.free()
 	bm.team_mgr.free()
 	bm.free()
 
+
 func _turn(bm: Object, i: int) -> void:
 	bm._current_actor_id = "enemy:%d" % i
 	bm._run_one_enemy_turn(i, true)
 	bm._current_actor_id = ""
+
 
 func _kill(bm: Object, i: int) -> void:
 	bm._current_actor_id = "hero:napoleon"
@@ -145,14 +172,21 @@ func _kill(bm: Object, i: int) -> void:
 		if bm.is_enemy_alive(i):
 			bm._deal_damage_to_enemy(i, 9999, "slash")
 
+
 func _lost_hp(bm: Object) -> int:
 	return 1000 - bm.team_mgr.get_current_hp("napoleon")
+
 
 # 문구가 있고, 서식 자리의 수와 종류가 값과 맞는가.
 func _fits(key: String, args: Array) -> bool:
 	var text := str(TranslationServer.translate(key)).replace("%%", "")
-	var slots := RegEx.create_from_string("%[ds]").search_all(text).map(func(m: RegExMatch) -> String: return m.get_string())
-	return text != key and slots == args.map(func(a: Variant) -> String: return "%s" if a is String else "%d")
+	var slots := RegEx.create_from_string("%[ds]").search_all(text).map(
+			func(m: RegExMatch) -> String: return m.get_string()
+	)
+	return text != key and slots == args.map(
+			func(a: Variant) -> String: return "%s" if a is String else "%d"
+	)
+
 
 # escort_* 장치의 칩 하나. 없으면 {}.
 func _chip(bm: Object, i: int) -> Dictionary:
@@ -163,11 +197,16 @@ func _chip(bm: Object, i: int) -> Dictionary:
 			return chip
 	return {}
 
+
 func _icon_exists(spec: String) -> bool:
-	return ResourceLoader.exists("res://assets/pixel/icons/%s/%s.png" % [spec.get_slice(":", 0), spec.get_slice(":", 1)])
+	return ResourceLoader.exists(
+			"res://assets/pixel/icons/%s/%s.png" % [spec.get_slice(":", 0), spec.get_slice(":", 1)]
+	)
+
 
 func _next(bm: Object, i: int) -> Resource:
 	return bm._get_active_pattern(i)[bm._enemy_intent_index[i]]
+
 
 # ─── 조우 변형 ───
 
@@ -188,18 +227,31 @@ func _test_variant_table() -> void:
 		counts[myth] = variants.size()
 		var stages := {}
 		for v: Dictionary in variants:
-			if v.stage < 1 or v.stage > 10 or stages.has(v.stage) or known.has(_sorted(v.pack)) or v.pack.size() > 4 \
-				or not v.pack.all(func(f: String) -> bool: return species.has(f) and mod.has_method(f)):
+			var exists := func(f: String) -> bool: return species.has(f) and mod.has_method(f)
+			if (
+					v.stage < 1
+					or v.stage > 10
+					or stages.has(v.stage)
+					or known.has(_sorted(v.pack))
+					or v.pack.size() > 4
+					or not v.pack.all(exists)
+			):
 				bad.append([myth, v])
 			stages[v.stage] = true
-	_same(counts, {"greek": 3, "egyptian": 3, "norse": 3, "buddhist": 5, "daoist": 3, "japanese": 3}, "변형 20개")
+	_same(
+			counts,
+			{"greek": 3, "egyptian": 3, "norse": 3, "buddhist": 5, "daoist": 3, "japanese": 3},
+			"변형 20개"
+	)
 	_same(bad, [], "변형의 단계·구성")
 	_same(Monsters.get_all_monsters().size(), 193, "도감 종 수")
+
 
 func _sorted(pack: Array) -> Array:
 	var copy := pack.duplicate()
 	copy.sort()
 	return copy
+
 
 func _stage_of(mod: GDScript, pack: Array) -> int:
 	var at: int = mod.encounters().find(pack)
@@ -210,30 +262,49 @@ func _stage_of(mod: GDScript, pack: Array) -> int:
 			return v.stage
 	return 0
 
+
 func _is_variant(mod: GDScript, pack: Array) -> bool:
 	return pack not in mod.encounters()
 
+
 func _pick(gm: Object, myth: String, floor_idx: int, with_variants: bool = true) -> Array:
 	var mod: GDScript = Monsters._NORMALS[myth]
-	return gm._pick_weighted_encounter(mod.encounters(), floor_idx, "normal:" + myth, mod.encounter_variants() if with_variants else [])
+	return gm._pick_weighted_encounter(
+			mod.encounters(),
+			floor_idx,
+			"normal:" + myth,
+			mod.encounter_variants() if with_variants else []
+	)
+
 
 func _test_stage_window() -> void:
-	var tm = _team(3)
-	var gm = _gm("greek", 1, tm)
+	var tm: Variant = _team(3)
+	var gm: Variant = _gm("greek", 1, tm)
 	var outside := 0
 	for myth: String in Monsters.MYTH_ORDER:
 		for floor_idx in range(13):
-			var weights: Array[float] = gm._normal_encounter_weights(10, floor_idx)
+			var weights: Array[float] = EncounterPicker.floor_weights(10, floor_idx)
 			for _i in range(200):
-				outside += int(weights[_stage_of(Monsters._NORMALS[myth], _pick(gm, myth, floor_idx)) - 1] <= 0.0)
+				outside += int(
+						weights[_stage_of(
+								Monsters._NORMALS[myth], _pick(gm, myth, floor_idx)
+						) - 1] <= 0.0
+				)
 	_same(outside, 0, "층의 난이도 창을 벗어난 조우")
-	_same(gm._pick_fresh_stage([["a"]], [{"stage": 1, "pack": ["b"]}], [0.0] as Array[float], "normal:x"), [], "열린 단계가 없으면 빈 조합")
+	_same(
+			gm.encounters.pick_fresh_stage(
+					[["a"]], [{"stage": 1, "pack": ["b"]}], [0.0] as Array[float], "normal:x"
+			),
+			[],
+			"열린 단계가 없으면 빈 조합"
+	)
 	gm.free()
 	tm.free()
 
+
 func _test_solo() -> void:
-	var tm = _team(1)
-	var gm = _gm("greek", 1, tm)
+	var tm: Variant = _team(1)
+	var gm: Variant = _gm("greek", 1, tm)
 	var hard := 0
 	var met := {}
 	for i in range(2000):
@@ -248,9 +319,10 @@ func _test_solo() -> void:
 	gm.free()
 	tm.free()
 
+
 func _test_repeat_and_ratio() -> void:
-	var tm = _team(3)
-	var gm = _gm("greek", 1, tm)
+	var tm: Variant = _team(3)
+	var gm: Variant = _gm("greek", 1, tm)
 	var floors := [0, 2, 4, 5, 7, 8, 10, 12]
 	var repeats := 0
 	for myth: String in Monsters.MYTH_ORDER:
@@ -260,49 +332,65 @@ func _test_repeat_and_ratio() -> void:
 			counts.resize(10)
 			counts.fill(0)
 			for run in range(2000):
-				gm.encounter_counts.clear()
-				gm.encounter_species_counts.clear()
-				gm.last_encounters.clear()
+				gm.encounters.counts.clear()
+				gm.encounters.species_counts.clear()
+				gm.encounters.last.clear()
 				var previous: Array = []
 				for floor_idx: int in floors:
 					var pack := _pick(gm, myth, floor_idx, with_variants)
 					repeats += int(pack == previous)
 					previous = pack
 					counts[_stage_of(Monsters._NORMALS[myth], pack) - 1] += 1
-			share[with_variants] = counts.map(func(n: int) -> float: return n / (2000.0 * floors.size()))
-		var gap: float = range(10).map(func(i: int) -> float: return absf(share[true][i] - share[false][i])).max()
+			share[with_variants] = counts.map(
+					func(n: int) -> float: return n / (2000.0 * floors.size())
+			)
+		var gap: float = range(10).map(
+				func(i: int) -> float: return absf(share[true][i] - share[false][i])
+		).max()
 		_check(gap <= 0.02, "%s 단계 비율 차이 %.3f" % [myth, gap])
 	_same(repeats, 0, "같은 조합이 연달아 나오지 않는다")
 	gm.free()
 	tm.free()
 
+
 func _test_alternation() -> void:
-	var gm = _gm("greek", 1, null)
+	var gm: Variant = _gm("greek", 1, null)
 	var base := [["a"], ["b"]]
 	var only: Array[float] = [0.0, 1.0]
 	for _run in range(20):
-		gm.encounter_counts.clear()
-		gm.last_encounters.clear()
-		gm.encounter_species_counts.clear()
-		var got: Array = range(4).map(func(_i: int) -> String: return gm._pick_fresh_stage(base, [{"stage": 2, "pack": ["c"]}], only, "normal:x")[0])
-		_check(got.count("b") == 2 and got[0] != got[1] and got[1] != got[2], "한 단계 안에서 번갈아 나온다: %s" % [got])
+		gm.encounters.counts.clear()
+		gm.encounters.last.clear()
+		gm.encounters.species_counts.clear()
+		var got: Array = range(4).map(
+				func(_i: int) -> String: return gm.encounters.pick_fresh_stage(
+						base, [{"stage": 2, "pack": ["c"]}], only, "normal:x"
+				)[0]
+		)
+		_check(
+				got.count("b") == 2 and got[0] != got[1] and got[1] != got[2],
+				"한 단계 안에서 번갈아 나온다: %s" % [got]
+		)
 	gm.free()
 
+
 func _test_without_variants() -> void:
-	var gm = _gm("greek", 1, null)
+	var gm: Variant = _gm("greek", 1, null)
 	var encounters: Array = Monsters._NORMALS["greek"].encounters()
 	var results: Array = []
 	for direct: bool in [true, false]:
-		gm.encounter_counts.clear()
-		gm.encounter_species_counts.clear()
-		gm.last_encounters.clear()
+		gm.encounters.counts.clear()
+		gm.encounters.species_counts.clear()
+		gm.encounters.last.clear()
 		seed(77)
 		results.append(range(13).map(func(f: int) -> Array:
 			if direct:
-				return gm._pick_fresh_encounter(encounters, gm._normal_encounter_weights(10, f), "normal:greek")
+				return gm.encounters.pick_fresh(
+						encounters, EncounterPicker.floor_weights(10, f), "normal:greek"
+				)
 			return gm._pick_weighted_encounter(encounters, f, "normal:greek")))
 	_same(results[1], results[0], "변형을 안 넘기면 전과 같은 결과")
 	gm.free()
+
 
 # ─── 호위 ───
 
@@ -312,17 +400,38 @@ func _test_escort_counts() -> void:
 		for living in range(4):
 			var enemies := _fight(main, living)
 			var want: int = [0, 1, 1, full][living]
-			_same([enemies.size() - 1, enemies[0].enemy_name.get_slice(".", 2)], [want, main], "%s 영웅 %d: 호위 수와 0번" % [main, living])
-			_check(enemies[0].grade == (Enemy.Grade.BOSS if main == "shuten_doji" else Enemy.Grade.ELITE), main + " 등급")
+			_same(
+					[enemies.size() - 1, enemies[0].enemy_name.get_slice(".", 2)],
+					[want, main],
+					"%s 영웅 %d: 호위 수와 0번" % [main, living]
+			)
+			_check(
+					enemies[0].grade
+							== (Enemy.Grade.BOSS if main == "shuten_doji" else Enemy.Grade.ELITE),
+					main + " 등급"
+			)
 			for escort: Resource in enemies.slice(1):
-				_same([escort.enemy_name, escort.grade], ["enemy.%s.%s" % [FIGHTS[main][0], FIGHTS[main][2]], Enemy.Grade.NORMAL], main + " 호위 종류")
-	for act_mod: GDScript in Monsters.MYTH_ORDER.map(func(m: String) -> Array: return Monsters._ACTS[m]).reduce(func(a: Array, b: Array) -> Array: return a + b, []):
+				_same(
+						[escort.enemy_name, escort.grade],
+						["enemy.%s.%s" % [FIGHTS[main][0], FIGHTS[main][2]], Enemy.Grade.NORMAL],
+						main + " 호위 종류"
+				)
+	for act_mod: GDScript in Monsters.MYTH_ORDER.map(
+			func(m: String) -> Array: return Monsters._ACTS[m]
+	).reduce(func(a: Array, b: Array) -> Array: return a + b, []):
 		if act_mod.has_method("escorts"):
 			for main: String in act_mod.escorts():
-				_check(FIGHTS.has(main) and main in act_mod.elites() + [act_mod.boss()], "호위 표의 이름: " + main)
+				_check(
+						FIGHTS.has(main) and main in act_mod.elites() + [act_mod.boss()],
+						"호위 표의 이름: " + main
+				)
+
 
 func _attacks(enemy: Resource) -> Array:
-	return enemy.intent_pattern.filter(func(i: Resource) -> bool: return i.action_type == Intent.ActionType.ATTACK).map(func(i: Resource) -> int: return i.value)
+	return enemy.intent_pattern.filter(
+			func(i: Resource) -> bool: return i.action_type == Intent.ActionType.ATTACK
+	).map(func(i: Resource) -> int: return i.value)
+
 
 func _test_escort_numbers() -> void:
 	var hp: Array = []
@@ -341,11 +450,18 @@ func _test_escort_numbers() -> void:
 				Packs.Counters.fit_party(alone, living)
 			var want: Array = _attacks(alone)
 			if main in ["medusa", "skoll"]:
-				want = want.map(func(v: int) -> int: return roundi(v * (0.9 if main == "medusa" else 0.85)))
-			_same([enemies[0].max_hp, _attacks(enemies[0])], [alone.max_hp, want], "%s 영웅 %d: 본체 수치" % [main, living])
+				want = want.map(
+						func(v: int) -> int: return roundi(v * (0.9 if main == "medusa" else 0.85))
+				)
+			_same(
+					[enemies[0].max_hp, _attacks(enemies[0])],
+					[alone.max_hp, want],
+					"%s 영웅 %d: 본체 수치" % [main, living]
+			)
 	var medusa: Resource = SmallNumbers.convert(_fight("medusa", 3)[0])
 	_same([medusa.max_hp, _attacks(medusa)], [340, [41, 57]], "메두사")
 	_same(SmallNumbers.convert(_fight("valkyrie", 3)[1]).intent_pattern[0].value, 12, "유령의 회복")
+
 
 # ─── 스콜 ───
 
@@ -354,18 +470,23 @@ func _plain_wolf() -> Resource:
 	wolf.signatures_enabled = false
 	return wolf
 
+
 func _test_pack() -> void:
 	var enemies := _fight("skoll", 3)
 	for enemy: Resource in enemies:
 		enemy.signatures_enabled = false  # 라그나로크의 힘 +1 이 섞이지 않게
-	var bm = _battle(enemies)
+	var bm: Variant = _battle(enemies)
 	var bite: Resource = bm.get_enemy(0).intent_pattern[1]
 	var shown: Array = [bm.get_intent_display_damage(0, bite)]
 	_same([_chip(bm, 0).text, _chip(bm, 1).tip_key], ["+0%", "mech.escort_pack.tip_escort"], "처음 칩")
 	for wolf in [1, 2]:
 		_kill(bm, wolf)
 		shown.append(bm.get_intent_display_damage(0, bite))
-	_same([shown, _chip(bm, 0).text, events], [[42, 52, 63], "+50%", ["escort_pack", "escort_pack"]], "늑대가 쓰러질 때마다 의도 숫자가 오른다")
+	_same(
+			[shown, _chip(bm, 0).text, events],
+			[[42, 52, 63], "+50%", ["escort_pack", "escort_pack"]],
+			"늑대가 쓰러질 때마다 의도 숫자가 오른다"
+	)
 	var extra: int = bm.mech_spawn(_plain_wolf())
 	_kill(bm, extra)
 	_same([bm.get_intent_display_damage(0, bite), events.size()], [63, 2], "나중에 온 늑대는 세지 않는다")
@@ -388,18 +509,23 @@ func _test_pack() -> void:
 	_same(events, ["won"], "본체가 먼저 쓰러져도 한 번 이긴다")
 	_free(bm)
 
+
 # ─── 트롤 전사 ───
 
 func _test_brace() -> void:
 	# 패턴: 공격 → 방어 6 → 충전(2차례) → 방어 부수기 → 전체 공격
-	var bm = _battle(_fight("troll_warrior", 3))
+	var bm: Variant = _battle(_fight("troll_warrior", 3))
 	var gains: Array = []
 	for _i in range(5):
 		var before: int = bm._enemy_block[0]
 		_turn(bm, 0)
 		gains.append(bm._enemy_block[0] - before)
 	_same(gains, [0, 16, 10, 0, 0], "충전이 다음 행동이거나 진행 중일 때만 차례 끝에 방어 10")
-	_same([_chip(bm, 0).text, _chip(bm, 0).icon, _chip(bm, 1).tip_key], ["10", "intent:block", "mech.escort_brace.tip_escort"], "칩")
+	_same(
+			[_chip(bm, 0).text, _chip(bm, 0).icon, _chip(bm, 1).tip_key],
+			["10", "intent:block", "mech.escort_brace.tip_escort"],
+			"칩"
+	)
 	_free(bm)
 	# 충전 중에 골렘 처치
 	bm = _battle(_fight("troll_warrior", 3))
@@ -407,7 +533,17 @@ func _test_brace() -> void:
 		_turn(bm, 0)
 	_same(bm._enemy_status[0].get("charge_remaining", 0), 1, "충전 중")
 	_kill(bm, 1)
-	_same([bm._enemy_status[0].has("charge_remaining"), bm._enemy_intent_index[0], bm._enemy_status[0].stun, events, _chip(bm, 0)], [false, 0, 1, ["escort_brace"], {}], "골렘이 쓰러지면 충전이 풀리고 기절한다")
+	_same(
+			[
+				bm._enemy_status[0].has("charge_remaining"),
+				bm._enemy_intent_index[0],
+				bm._enemy_status[0].stun,
+				events,
+				_chip(bm, 0),
+			],
+			[false, 0, 1, ["escort_brace"], {}],
+			"골렘이 쓰러지면 충전이 풀리고 기절한다"
+	)
 	var block: int = bm._enemy_block[0]
 	for _i in range(3):
 		_turn(bm, 0)
@@ -442,17 +578,35 @@ func _test_brace() -> void:
 # ─── 슈텐도지 ───
 
 func _test_sake() -> void:
-	var bm = _battle(_fight("shuten_doji", 3))
+	var bm: Variant = _battle(_fight("shuten_doji", 3))
 	_same([bm._enemy_intent_index, _chip(bm, 0).text], [[0, 0, 1], "2"], "졸개 둘은 엇박으로 시작한다")
 	bm._enemy_hp[0] = 100
 	_turn(bm, 2)
 	_same(bm.get_enemy_hp(0), 100, "공격 차례에는 따르지 않는다")
 	var info: Dictionary = bm.mech_intent_info(2, _next(bm, 2))
-	_same([info.icon, info.number, info.label_key, info.tip_args.slice(1)], ["intent:heal", -1, "mech.escort_sake.intent", [1, 3]], "술 따르기 의도")
+	_same(
+			[info.icon, info.number, info.label_key, info.tip_args.slice(1)],
+			["intent:heal", -1, "mech.escort_sake.intent", [1, 3]],
+			"술 따르기 의도"
+	)
 	_check(_fits(info.label_key, []) and _fits(info.tip_key, info.tip_args), "의도 문구")
-	_same([bm.mech_intent_info(1, _next(bm, 1)), bm.mech_intent_info(0, _next(bm, 0))], [{}, {}], "공격하는 졸개와 본체의 의도는 그대로다")
+	_same(
+			[bm.mech_intent_info(1, _next(bm, 1)), bm.mech_intent_info(0, _next(bm, 0))],
+			[{}, {}],
+			"공격하는 졸개와 본체의 의도는 그대로다"
+	)
 	_turn(bm, 2)
-	_same([bm._enemy_status[0].get("strength", 0), bm.get_enemy_hp(0), bm._enemy_status[2].get("strength", 0), bm._enemy_intent_index[2], events], [1, 114, 0, 3, ["escort_sake"]], "본체가 힘 1과 체력 3%를 받는다")
+	_same(
+			[
+				bm._enemy_status[0].get("strength", 0),
+				bm.get_enemy_hp(0),
+				bm._enemy_status[2].get("strength", 0),
+				bm._enemy_intent_index[2],
+				events,
+			],
+			[1, 114, 0, 3, ["escort_sake"]],
+			"본체가 힘 1과 체력 3%를 받는다"
+	)
 	bm._enemy_hp[0] = 478
 	bm._enemy_intent_index[2] = 2
 	_turn(bm, 2)
@@ -473,7 +627,7 @@ func _test_sake() -> void:
 # ─── 발키리 ───
 
 func _test_mend() -> void:
-	var bm = _battle(_fight("valkyrie", 3))
+	var bm: Variant = _battle(_fight("valkyrie", 3))
 	bm._enemy_hp[0] = 100
 	bm._enemy_hp[2] = 10
 	_turn(bm, 1)
@@ -500,21 +654,35 @@ func _play_out(bm: Object) -> int:
 			bm.end_player_turn()
 	return turns
 
+
 func _test_always_ends() -> void:
 	for main: String in FIGHTS:
 		for living in [1, 3]:
-			var bm = _battle(_fight(main, living), living)
+			var bm: Variant = _battle(_fight(main, living), living)
 			for i in range(bm.get_enemy_count() - 1, -1, -1):
 				_kill(bm, i)
-			_same([bm.is_battle_active, events.count("won")], [false, 1], "%s 영웅 %d: 모두 쓰러뜨리면 한 번 이긴다" % [main, living])
+			_same(
+					[bm.is_battle_active, events.count("won")],
+					[false, 1],
+					"%s 영웅 %d: 모두 쓰러뜨리면 한 번 이긴다" % [main, living]
+			)
 			bm.setup_battle([Norse.ice_wolf(null)])
-			_check(bm._mech[0]["s"].keys().all(func(id: String) -> bool: return not id.begins_with("escort")), main + " 다음 전투에 상태가 남지 않는다")
+			_check(
+					bm._mech[0]["s"].keys().all(
+							func(id: String) -> bool: return not id.begins_with("escort")
+					),
+					main + " 다음 전투에 상태가 남지 않는다"
+			)
 			_free(bm)
 			bm = _battle(_fight(main, living), living)
 			var turns := _play_out(bm)
-			_check(not bm.is_battle_active and turns < TURN_LIMIT, "%s 영웅 %d: 아무 카드나 내도 전투가 끝난다 (%d 차례)" % [main, living, turns])
+			_check(
+					not bm.is_battle_active and turns < TURN_LIMIT,
+					"%s 영웅 %d: 아무 카드나 내도 전투가 끝난다 (%d 차례)" % [main, living, turns]
+			)
 			_check(bm.get_enemy_count() <= 3, main + " 적 수")
 			_free(bm)
+
 
 # ─── 도감·보상 화면 ───
 
@@ -523,20 +691,43 @@ func _test_catalog() -> void:
 	for mon: Resource in Monsters.get_all_monsters():
 		by_name["%s|%d" % [mon.enemy_name, mon.grade]] = mon
 		for text: Dictionary in Monsters.mechanic_texts(mon):
-			_check(not text.name.begins_with("mech.") and not text.desc.begins_with("mech.") and not text.desc.contains("%d") and not text.desc.contains("%s"), "%s 의 %s 설명" % [mon.enemy_name, text.id])
-	var ids := func(key: String) -> Array: return Monsters.mechanic_texts(by_name[key]).map(func(t: Dictionary) -> String: return t.id)
-	_check("escort_pack" in ids.call("enemy.norse.skoll|1") and "shared_mark" in ids.call("enemy.norse.skoll|1"), "스콜: 무리 사냥과 표식")
+			_check(
+					not text.name.begins_with("mech.")
+							and not text.desc.begins_with("mech.")
+							and not text.desc.contains("%d")
+							and not text.desc.contains("%s"),
+					"%s 의 %s 설명" % [mon.enemy_name, text.id]
+			)
+	var ids := func(key: String) -> Array: return Monsters.mechanic_texts(by_name[key]).map(
+			func(t: Dictionary) -> String: return t.id
+	)
+	_check(
+			"escort_pack" in ids.call("enemy.norse.skoll|1")
+					and "shared_mark" in ids.call("enemy.norse.skoll|1"),
+			"스콜: 무리 사냥과 표식"
+	)
 	_check("escort_brace" in ids.call("enemy.norse.troll_warrior|1"), "트롤 전사: 버팀돌")
 	_check("escort_sake" in ids.call("enemy.japanese.shuten_doji|2"), "슈텐도지: 술 시중")
 	_same(ids.call("enemy.norse.ice_wolf|0"), [], "얼음 늑대에는 장치가 없다")
 	for entry: Array in [["skoll", 25], ["troll_warrior", 10], ["shuten_doji", 1]]:
 		var grade: int = 2 if entry[0] == "shuten_doji" else 1
 		var mon: Resource = by_name["enemy.%s.%s|%d" % [FIGHTS[entry[0]][0], entry[0], grade]]
-		var found: Array = Mechanics.describe(mon).filter(func(t: Dictionary) -> bool: return t.id.begins_with("escort"))
-		_check(found.size() == 1 and _fits(found[0].desc_key, found[0].desc_args) and entry[1] in found[0].desc_args, entry[0] + " 도감 설명 값")
+		var found: Array = Mechanics.describe(mon).filter(
+				func(t: Dictionary) -> bool: return t.id.begins_with("escort")
+		)
+		_check(
+				found.size() == 1
+						and _fits(found[0].desc_key, found[0].desc_args)
+						and entry[1] in found[0].desc_args,
+				entry[0] + " 도감 설명 값"
+		)
+
 
 func _labels(node: Node) -> Array:
-	return node.find_children("*", "Label", true, false).map(func(l: Label) -> String: return l.text)
+	return node.find_children("*", "Label", true, false).map(
+			func(l: Label) -> String: return l.text
+	)
+
 
 func _test_codex_cell() -> void:
 	var pm: Node = root.get_node("ProgressManager")
@@ -544,43 +735,66 @@ func _test_codex_cell() -> void:
 	var wolf: Resource = null
 	for mon: Resource in Monsters.get_all_monsters():
 		match mon.enemy_name:
-			"enemy.norse.skoll": skoll = mon
-			"enemy.norse.ice_wolf": wolf = mon
-	var codex = load("res://scenes/ui/codex_scene.gd").new()
-	root.add_child(codex)
-	codex.set_process(false)
-	codex._tab = "monster"
+			"enemy.norse.skoll":
+				skoll = mon
+			"enemy.norse.ice_wolf":
+				wolf = mon
+	var tab: RefCounted = load("res://scenes/ui/codex/codex_monster_tab.gd").new()
 	pm.discovered_monsters = [wolf.enemy_name]
-	var hidden: Control = codex._make_monster_cell(skoll)
-	var plain: Control = codex._make_monster_cell(wolf)
+	var hidden: Control = tab.make_cell(skoll)
+	var plain: Control = tab.make_cell(wolf)
 	pm.discovered_monsters = [skoll.enemy_name]
-	var known: Control = codex._make_monster_cell(skoll)
-	var names: Array = Monsters.mechanic_texts(skoll).map(func(t: Dictionary) -> String: return t.name)
-	_check(" · ".join(names) in _labels(known) and names.size() == 2, "발견한 스콜의 장치 이름 줄: %s" % [names])
+	var known: Control = tab.make_cell(skoll)
+	var names: Array = Monsters.mechanic_texts(skoll).map(
+			func(t: Dictionary) -> String: return t.name
+	)
+	_check(
+			" · ".join(names) in _labels(known) and names.size() == 2,
+			"발견한 스콜의 장치 이름 줄: %s" % [names]
+	)
 	_check(not " · ".join(names) in _labels(hidden), "발견하지 못하면 장치를 알려 주지 않는다")
-	var tips := func(cell: Control) -> Array: return cell.find_children("*", "Control", true, false).filter(func(c: Node) -> bool: return c.has_meta("_sacred_tip"))
-	_same([tips.call(known).size(), tips.call(hidden).size(), tips.call(plain).size()], [1, 0, 0], "툴팁은 장치가 있는 발견한 칸에만")
+	var tips := func(cell: Control) -> Array: return cell.find_children(
+			"*", "Control", true, false
+	).filter(func(c: Node) -> bool: return c.has_meta("_sacred_tip"))
+	_same(
+			[tips.call(known).size(), tips.call(hidden).size(), tips.call(plain).size()],
+			[1, 0, 0],
+			"툴팁은 장치가 있는 발견한 칸에만"
+	)
 	var tip: Control = tips.call(known)[0]
-	_check(str(tip.get_meta("_sacred_tip")).split("\n").size() == 2 and tip.mouse_filter == Control.MOUSE_FILTER_STOP, "툴팁 두 줄, 마우스를 받는다")
-	_same(known.get_combined_minimum_size().y, plain.get_combined_minimum_size().y, "장치가 있든 없든 칸 높이가 같다")
+	_check(
+			str(tip.get_meta("_sacred_tip")).split("\n").size() == 2
+					and tip.mouse_filter == Control.MOUSE_FILTER_STOP,
+			"툴팁 두 줄, 마우스를 받는다"
+	)
+	_same(
+			known.get_combined_minimum_size().y,
+			plain.get_combined_minimum_size().y,
+			"장치가 있든 없든 칸 높이가 같다"
+	)
 	for cell: Control in [hidden, plain, known]:
 		cell.free()
-	codex.queue_free()
+
 
 func _test_toll() -> void:
 	var gm: Node = root.get_node("GameManager")
 	var old_toll: int = gm.last_battle_toll
 	for loss: int in [16, 0]:
-		var bm = _battle([Monsters._ACTS["greek"][1].charon(null), Norse.ice_wolf(null)])
+		var bm: Variant = _battle([Monsters._ACTS["greek"][1].charon(null), Norse.ice_wolf(null)])
 		bm.mech_state(0, "ferry_toll")["loss"] = loss
 		_same(gm._toll_lost(bm), loss, "뱃삯 %d 을 읽는다" % loss)
 		_free(bm)
 		gm.last_battle_toll = loss
-		var scene = load("res://scenes/card_pick/card_pick_scene.gd").new()
+		var scene: Variant = load("res://scenes/card_pick/card_pick_scene.gd").new()
 		scene._build_tally(960.0)
 		var line: Node = scene.get_node_or_null("TollLine")
 		_check((line != null) == (loss > 0), "뱃삯 %d 일 때의 보상 화면 줄" % loss)
 		if line != null:
-			_check(line.text.contains("16") and line.position.y >= 288.0 and line.position.y + line.size.y <= 314.0, "문구와 자리: %s %s" % [line.text, line.position])
+			_check(
+					line.text.contains("16")
+							and line.position.y >= 288.0
+							and line.position.y + line.size.y <= 314.0,
+					"문구와 자리: %s %s" % [line.text, line.position]
+			)
 		scene.free()
 	gm.last_battle_toll = old_toll

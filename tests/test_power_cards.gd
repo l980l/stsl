@@ -4,17 +4,18 @@ class_name TestPowerCards
 extends RefCounted
 
 const BattleManagerClass = preload("res://autoload/battle_manager.gd")
-const TeamManagerClass   = preload("res://autoload/team_manager.gd")
-const DeckManagerClass   = preload("res://autoload/deck_manager.gd")
-const EffectRes  = preload("res://resources/effect_resource.gd")
-const CardRes    = preload("res://resources/card_resource.gd")
-const HeroRes    = preload("res://resources/hero_resource.gd")
-const EnemyRes   = preload("res://resources/enemy_resource.gd")
-const IntentRes  = preload("res://resources/intent_resource.gd")
+const TeamManagerClass = preload("res://autoload/team_manager.gd")
+const DeckManagerClass = preload("res://autoload/deck_manager.gd")
+const EffectRes = preload("res://resources/effect_resource.gd")
+const CardRes = preload("res://resources/card_resource.gd")
+const HeroRes = preload("res://resources/hero_resource.gd")
+const EnemyRes = preload("res://resources/enemy_resource.gd")
+const IntentRes = preload("res://resources/intent_resource.gd")
 
 var passed: int = 0
 var failed: int = 0
 var _to_free: Array = []
+
 
 func run_all() -> Dictionary:
 	print("[TestPowerCards] 권능 카드 테스트 시작")
@@ -38,6 +39,7 @@ func run_all() -> Dictionary:
 	_to_free.clear()
 	return { "passed": passed, "failed": failed }
 
+
 func _assert(condition: bool, msg: String) -> void:
 	if condition:
 		print("  PASS: " + msg)
@@ -45,6 +47,7 @@ func _assert(condition: bool, msg: String) -> void:
 	else:
 		print("  FAIL: " + msg)
 		failed += 1
+
 
 func _make_bm() -> BattleManagerClass:
 	var bm := BattleManagerClass.new()
@@ -56,16 +59,19 @@ func _make_bm() -> BattleManagerClass:
 	_to_free.append(bm.deck_mgr)
 	return bm
 
+
 func _make_hero(id: String, hp: int) -> Resource:
 	var h := HeroRes.new()
 	h.hero_id = id
 	h.max_hp = hp
 	return h
 
+
 func _make_enemy(hp: int) -> Resource:
 	var e := EnemyRes.new()
 	e.max_hp = hp
 	return e
+
 
 func _make_power_card(owner_id: String, status_type: String, value: int) -> Resource:
 	var c := CardRes.new()
@@ -79,6 +85,7 @@ func _make_power_card(owner_id: String, status_type: String, value: int) -> Reso
 	e.value = value
 	c.effects = [e]
 	return c
+
 
 # ---------- 1. 독의 왕좌 (poison_per_turn) ----------
 
@@ -96,7 +103,11 @@ func test_poison_per_turn_register() -> void:
 
 	var powers := bm.get_all_active_powers()
 	_assert(powers.has("power.poison_per_turn:cleopatra"), "독의 왕좌 권능 등록됨")
-	_assert(powers.get("power.poison_per_turn:cleopatra", {}).get("value", 0) == 3, "독의 왕좌 value == 3")
+	_assert(
+			powers.get("power.poison_per_turn:cleopatra", {}).get("value", 0) == 3,
+			"독의 왕좌 value == 3"
+	)
+
 
 func test_poison_per_turn_trigger() -> void:
 	print("[TestPowerCards] test_poison_per_turn_trigger")
@@ -115,6 +126,7 @@ func test_poison_per_turn_trigger() -> void:
 	var poison_stack: int = bm._enemy_status[0].get("poison_dmg", 0)
 	_assert(poison_stack >= 3, "다음 턴 시작 시 적 독 스택 +3 이상 (poison_dmg >= 3)")
 
+
 # ---------- 2. 전사의 각오 (block_per_turn) — 이순신 ----------
 
 func test_block_per_turn_register() -> void:
@@ -131,7 +143,11 @@ func test_block_per_turn_register() -> void:
 
 	var powers := bm.get_all_active_powers()
 	_assert(powers.has("power.block_per_turn:yi_sun_sin"), "전사의 각오 권능 등록됨")
-	_assert(powers.get("power.block_per_turn:yi_sun_sin", {}).get("value", 0) == 20, "전사의 각오 value == 20")
+	_assert(
+			powers.get("power.block_per_turn:yi_sun_sin", {}).get("value", 0) == 20,
+			"전사의 각오 value == 20"
+	)
+
 
 func test_block_per_turn_trigger() -> void:
 	print("[TestPowerCards] test_block_per_turn_trigger")
@@ -149,6 +165,7 @@ func test_block_per_turn_trigger() -> void:
 	bm.start_player_turn()
 	var blk: int = bm._hero_block.get("yi_sun_sin", 0)
 	_assert(blk == 20, "턴 시작 시 이순신 블록 +20 (blk == 20)")
+
 
 func test_block_per_turn_permanent() -> void:
 	print("[TestPowerCards] test_block_per_turn_permanent")
@@ -172,6 +189,7 @@ func test_block_per_turn_permanent() -> void:
 	var blk: int = bm._hero_block.get("yi_sun_sin", 0)
 	_assert(blk - _blk_before == 20, "3번째 턴에도 블록 +20 발동")
 
+
 # ---------- 3. 반격 태세 (counter_per_attack) ----------
 
 func test_counter_per_attack_register() -> void:
@@ -188,7 +206,11 @@ func test_counter_per_attack_register() -> void:
 
 	var powers := bm.get_all_active_powers()
 	_assert(powers.has("power.counter_per_attack:yi_sun_sin"), "반격 태세 권능 등록됨")
-	_assert(powers.get("power.counter_per_attack:yi_sun_sin", {}).get("value", 0) == 50, "반격 태세 value == 50")
+	_assert(
+			powers.get("power.counter_per_attack:yi_sun_sin", {}).get("value", 0) == 50,
+			"반격 태세 value == 50"
+	)
+
 
 func test_counter_per_attack_trigger() -> void:
 	print("[TestPowerCards] test_counter_per_attack_trigger")
@@ -214,6 +236,7 @@ func test_counter_per_attack_trigger() -> void:
 	_assert(hp_after < hp_before, "반격 태세 발동: 적 HP 감소")
 	_assert(hp_before - hp_after == 20, "반격 데미지 == 블록(40) * 50% == 20")
 
+
 # ---------- 4. 성가대 (heal_team_per_turn) — 잔 다르크 ----------
 
 func test_heal_team_per_turn_register() -> void:
@@ -230,7 +253,11 @@ func test_heal_team_per_turn_register() -> void:
 
 	var powers := bm.get_all_active_powers()
 	_assert(powers.has("power.heal_team_per_turn:joan_of_arc"), "성가대 권능 등록됨")
-	_assert(powers.get("power.heal_team_per_turn:joan_of_arc", {}).get("value", 0) == 5, "성가대 value == 5")
+	_assert(
+			powers.get("power.heal_team_per_turn:joan_of_arc", {}).get("value", 0) == 5,
+			"성가대 value == 5"
+	)
+
 
 func test_heal_team_per_turn_trigger() -> void:
 	print("[TestPowerCards] test_heal_team_per_turn_trigger")
@@ -255,6 +282,7 @@ func test_heal_team_per_turn_trigger() -> void:
 	_assert(hp_after > hp_before, "턴 시작 시 잔 다르크 HP 회복")
 	_assert(hp_after - hp_before == 5, "회복량 == 5")
 
+
 # ---------- 5. 초원의 군주 (draw_per_turn) — 칭기즈칸 ----------
 
 func test_draw_per_turn_register() -> void:
@@ -271,7 +299,11 @@ func test_draw_per_turn_register() -> void:
 
 	var powers := bm.get_all_active_powers()
 	_assert(powers.has("power.draw_per_turn:genghis_khan"), "초원의 군주 권능 등록됨")
-	_assert(powers.get("power.draw_per_turn:genghis_khan", {}).get("value", 0) == 2, "초원의 군주 value == 2")
+	_assert(
+			powers.get("power.draw_per_turn:genghis_khan", {}).get("value", 0) == 2,
+			"초원의 군주 value == 2"
+	)
+
 
 func test_draw_per_turn_trigger() -> void:
 	print("[TestPowerCards] test_draw_per_turn_trigger")
@@ -297,6 +329,7 @@ func test_draw_per_turn_trigger() -> void:
 	bm.start_player_turn()
 	_assert(bm._cards_drawn_this_turn >= 2, "_cards_drawn_this_turn >= 2 (draw_per_turn 발동)")
 
+
 # ---------- 6. 검의 깨달음 (block_per_turn) — 무사시 ----------
 
 func test_block_per_turn_musashi_register() -> void:
@@ -317,6 +350,7 @@ func test_block_per_turn_musashi_register() -> void:
 	# 이순신 권능과 구분 — musashi 키만 있어야 함 (이순신 미사용 상태)
 	_assert(not powers.has("power.block_per_turn:yi_sun_sin"), "이순신 block_per_turn 권능 없음 (키 구분 확인)")
 
+
 func test_block_per_turn_musashi_trigger() -> void:
 	print("[TestPowerCards] test_block_per_turn_musashi_trigger")
 	var bm := _make_bm()
@@ -335,6 +369,7 @@ func test_block_per_turn_musashi_trigger() -> void:
 	var yi_blk: int = bm._hero_block.get("yi_sun_sin", 0)
 	_assert(musashi_blk == 30, "무사시 블록 +30")
 	_assert(yi_blk == 0, "이순신 블록은 0 (무사시 권능에 영향 없음)")
+
 
 # ---------- 7. setup_battle() 리셋 ----------
 

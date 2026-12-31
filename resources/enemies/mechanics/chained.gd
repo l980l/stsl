@@ -5,6 +5,7 @@ const ID := "chained"
 const IntentRes = preload("res://resources/intent_resource.gd")
 const RED := Color(1.0, 0.4, 0.4)
 
+
 static func on_attach(bm: Object, me: int, _ev: Dictionary) -> void:
 	var p: Dictionary = bm.mech_params(me, ID)
 	bm.mech_state(me, ID).merge({
@@ -12,12 +13,18 @@ static func on_attach(bm: Object, me: int, _ev: Dictionary) -> void:
 		"need": maxi(1, ceili(bm.get_enemy(me).max_hp * int(p.get("pct_break", 25)) / 100.0)),
 	}, true)
 
+
 static func enemy_turn_start(bm: Object, me: int, _ev: Dictionary) -> void:
 	bm.mech_state(me, ID)["acting"] = true
 
+
 # 안전장치: 묶인 채 공격 순번에 닿아도 공격하지 않는다.
 static func before_intent(bm: Object, me: int, ev: Dictionary) -> bool:
-	return bm.mech_state(me, ID).get("chained", false) and ev.intent.action_type == IntentRes.ActionType.ATTACK
+	return (
+			bm.mech_state(me, ID).get("chained", false)
+			and ev.intent.action_type == IntentRes.ActionType.ATTACK
+	)
+
 
 static func enemy_outgoing(bm: Object, me: int, ev: Dictionary) -> void:
 	var s: Dictionary = bm.mech_state(me, ID)
@@ -28,6 +35,7 @@ static func enemy_outgoing(bm: Object, me: int, ev: Dictionary) -> void:
 		if not ev.preview:
 			s["rage"] -= 1
 			bm.mech_notify("enemy_%d" % me)
+
 
 static func enemy_damaged(bm: Object, me: int, ev: Dictionary) -> void:
 	var s: Dictionary = bm.mech_state(me, ID)
@@ -40,6 +48,7 @@ static func enemy_damaged(bm: Object, me: int, ev: Dictionary) -> void:
 	else:
 		bm.mech_notify("enemy_%d" % me)
 
+
 static func enemy_turn_end(bm: Object, me: int, _ev: Dictionary) -> void:
 	var s: Dictionary = bm.mech_state(me, ID)
 	s["acting"] = false
@@ -50,6 +59,7 @@ static func enemy_turn_end(bm: Object, me: int, _ev: Dictionary) -> void:
 		_release(bm, me, s)
 	else:
 		bm.mech_notify("enemy_%d" % me)
+
 
 static func _release(bm: Object, me: int, s: Dictionary) -> void:
 	s["chained"] = false
@@ -62,22 +72,62 @@ static func _release(bm: Object, me: int, s: Dictionary) -> void:
 	bm.mech_toast.emit(me, "mech.chained.toast", [], "ui:lock_icon")
 	bm.mech_notify("enemy_%d" % me)
 
+
 static func readouts(bm: Object, me: int) -> Array:
 	var s: Dictionary = bm.mech_state(me, ID)
 	if s.get("chained", false):
-		var args := [maxi(0, s["need"] - s["dmg"]), s["left"], int(bm.mech_params(me, ID).get("n_rage", 2))]
+		var args := [
+			maxi(0, s["need"] - s["dmg"]),
+			s["left"],
+			int(bm.mech_params(me, ID).get("n_rage", 2)),
+		]
 		return [
-			{"icon": "ui:lock_icon", "text": "%d/%d" % [s["dmg"], s["need"]], "tip_key": "mech.chained.tip", "tip_args": args},
-			{"icon": "ui:clock", "text": str(s["left"]), "tip_key": "mech.chained.tip", "tip_args": args},
+			{
+				"icon": "ui:lock_icon",
+				"text": "%d/%d" % [s["dmg"], s["need"]],
+				"tip_key": "mech.chained.tip",
+				"tip_args": args,
+			},
+			{
+				"icon": "ui:clock",
+				"text": str(s["left"]),
+				"tip_key": "mech.chained.tip",
+				"tip_args": args,
+			},
 		]
 	if s.get("rage", 0) > 0:
-		return [{"icon": "status:strength", "text": "x2", "tip_key": "mech.chained.rage_tip", "tip_args": [s["rage"]], "color": RED}]
+		return [{
+			"icon": "status:strength",
+			"text": "x2",
+			"tip_key": "mech.chained.rage_tip",
+			"tip_args": [s["rage"]],
+			"color": RED,
+		}]
 	return []
 
+
 static func intent_info(bm: Object, me: int, ev: Dictionary) -> Dictionary:
-	if ev.index != me or ev.intent.action_type != IntentRes.ActionType.ATTACK or not bm.mech_state(me, ID).get("chained", false):
+	if (
+			ev.index != me
+			or ev.intent.action_type != IntentRes.ActionType.ATTACK
+			or not bm.mech_state(me, ID).get("chained", false)
+	):
 		return {}
-	return {"icon": "ui:lock_icon", "number": -1, "label_key": "mech.chained.intent", "tip_key": "mech.chained.intent_tip"}
+	return {
+		"icon": "ui:lock_icon",
+		"number": -1,
+		"label_key": "mech.chained.intent",
+		"tip_key": "mech.chained.intent_tip",
+	}
+
 
 static func describe(_enemy: Resource, p: Dictionary) -> Dictionary:
-	return {"name_key": "mech.chained.name", "desc_key": "mech.chained.desc", "desc_args": [int(p.get("n_turns", 3)), int(p.get("pct_break", 25)), int(p.get("n_rage", 2))]}
+	return {
+		"name_key": "mech.chained.name",
+		"desc_key": "mech.chained.desc",
+		"desc_args": [
+			int(p.get("n_turns", 3)),
+			int(p.get("pct_break", 25)),
+			int(p.get("n_rage", 2)),
+		],
+	}

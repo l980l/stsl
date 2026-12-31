@@ -24,7 +24,7 @@ const PX_PER_M_Z := 100.0
 const SCREEN_CENTER := Vector2(960.0, 540.0)
 const HERO_FOOTS := [
 	Vector2(345.0 + 120.0, 228.0 + 280.0),  # H1
-	Vector2(77.0 + 120.0,  274.0 + 280.0),  # H2
+	Vector2(77.0 + 120.0, 274.0 + 280.0),  # H2
 	Vector2(610.0 + 120.0, 283.0 + 280.0),  # H3
 ]
 const ENEMY_FOOTS := [
@@ -36,7 +36,7 @@ const ENEMY_FOOTS := [
 	Vector2(1354.0 + 120.0, 472.0 + 280.0),  # E6
 ]
 const HERO_COLORS := [
-	Color(0.40, 0.70, 1.0),   # H1 파랑
+	Color(0.40, 0.70, 1.0),  # H1 파랑
 	Color(0.95, 0.85, 0.30),  # H2 노랑
 	Color(0.75, 0.45, 0.95),  # H3 보라
 ]
@@ -44,12 +44,13 @@ const HERO_COLORS := [
 var _camera: Camera3D
 var _hero_billboards: Array = []  # Sprite3D × 3
 var _enemy_billboards: Array = []  # Sprite3D × 6
-var _vfx_canvas: CanvasLayer       # A안 — 기존 2D vfx 띄움
+var _vfx_canvas: CanvasLayer  # A안 — 기존 2D vfx 띄움
 var _status_label: Label
 var _use_b_an: bool = false
 var _busy: bool = false
 # A안 추적용 — {wrapper: Node2D, target_3d: Sprite3D, foot_offset_local: Vector2, base_zoom: Vector2}
 var _active_2d_vfx: Array = []
+
 
 func _ready() -> void:
 	# ── 환경 (ambient + sky) ──
@@ -90,14 +91,14 @@ func _ready() -> void:
 
 	# ── 영웅 3명 (battle_scene 슬롯 위치 매핑) ──
 	for i in HERO_FOOTS.size():
-		var pos3d: Vector3 = _2d_foot_to_3d(HERO_FOOTS[i])
+		var pos3d: Vector3 = _foot_to_3d(HERO_FOOTS[i])
 		var b := _make_char_billboard(HERO_COLORS[i], pos3d)
 		add_child(b)
 		_hero_billboards.append(b)
 
 	# ── 적 6명 (battle_scene 슬롯 위치 매핑) ──
 	for i in ENEMY_FOOTS.size():
-		var pos3d: Vector3 = _2d_foot_to_3d(ENEMY_FOOTS[i])
+		var pos3d: Vector3 = _foot_to_3d(ENEMY_FOOTS[i])
 		var b := _make_char_billboard(Color(1.0, 0.4, 0.4), pos3d)
 		add_child(b)
 		_enemy_billboards.append(b)
@@ -140,12 +141,14 @@ func _ready() -> void:
 	_vfx_canvas.add_child(_status_label)
 	_update_status()
 
+
 # ── 2D 슬롯 발 좌표 → 3D ground 위치 매핑 ──
 # 화면 중앙 (960, 540) 이 3D 원점. 화면 위(y 작음) = -z 방향 (멀리).
-func _2d_foot_to_3d(p_2d: Vector2) -> Vector3:
+func _foot_to_3d(p_2d: Vector2) -> Vector3:
 	var x: float = (p_2d.x - SCREEN_CENTER.x) / PX_PER_M_X
 	var z: float = (p_2d.y - SCREEN_CENTER.y) / PX_PER_M_Z
 	return Vector3(x, 0.0, z)
+
 
 # ── 빌보드 헬퍼 ──
 func _make_char_billboard(color: Color, foot_pos: Vector3) -> Sprite3D:
@@ -162,6 +165,7 @@ func _make_char_billboard(color: Color, foot_pos: Vector3) -> Sprite3D:
 	spr.position = foot_pos + Vector3(0, 160.0 * 0.011 * 0.5, 0)
 	return spr
 
+
 func _spawn_bg_object(path: String, foot_pos: Vector3, height_m: float) -> void:
 	if not ResourceLoader.exists(path):
 		return
@@ -176,6 +180,7 @@ func _spawn_bg_object(path: String, foot_pos: Vector3, height_m: float) -> void:
 	spr.position = foot_pos + Vector3(0, height_m * 0.5, 0)
 	add_child(spr)
 
+
 # ── 입력 ──
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed:
@@ -188,7 +193,11 @@ func _unhandled_input(event: InputEvent) -> void:
 				_update_status()
 			KEY_ESCAPE:
 				get_tree().quit()
-	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+	elif (
+			event is InputEventMouseButton
+			and event.pressed
+			and event.button_index == MOUSE_BUTTON_LEFT
+	):
 		# 마우스 → 3D ray → ground 교차점으로 dolly
 		var ray_origin: Vector3 = _camera.project_ray_origin(event.position)
 		var ray_dir: Vector3 = _camera.project_ray_normal(event.position)
@@ -197,6 +206,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			if t > 0.0:
 				var hit: Vector3 = ray_origin + ray_dir * t
 				_dolly_to(hit)
+
 
 # ── 카메라 dolly ──
 func _dolly_to(ground_target: Vector3) -> void:
@@ -212,7 +222,9 @@ func _dolly_to(ground_target: Vector3) -> void:
 		ground_target.z + 5.5
 	)
 	var tw_in := create_tween().set_parallel(true)
-	tw_in.tween_property(_camera, "position", cam_target, 0.45).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw_in.tween_property(
+			_camera, "position", cam_target, 0.45
+	).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	tw_in.tween_method(func(t: float) -> void:
 		var cur_look: Vector3 = _CAM_LOOK.lerp(look_target, t)
 		_camera.look_at(cur_look, Vector3.UP),
@@ -221,13 +233,16 @@ func _dolly_to(ground_target: Vector3) -> void:
 	await get_tree().create_timer(0.5).timeout
 	# 복귀
 	var tw_out := create_tween().set_parallel(true)
-	tw_out.tween_property(_camera, "position", _CAM_HOME, 0.5).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN_OUT)
+	tw_out.tween_property(
+			_camera, "position", _CAM_HOME, 0.5
+	).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN_OUT)
 	tw_out.tween_method(func(t: float) -> void:
 		var cur_look: Vector3 = look_target.lerp(_CAM_LOOK, t)
 		_camera.look_at(cur_look, Vector3.UP),
 		0.0, 1.0, 0.5)
 	await tw_out.finished
 	_busy = false
+
 
 # ── VFX dispatch ──
 func _spawn_defense_buff_on(target: Sprite3D) -> void:
@@ -236,14 +251,15 @@ func _spawn_defense_buff_on(target: Sprite3D) -> void:
 	else:
 		_spawn_defense_buff_2d(target)
 
+
 # A안 — 기존 2D defense_buff.gd 를 CanvasLayer 의 wrapper Node2D 안에 spawn.
 # wrapper.position 을 매 프레임 unproject 로 업데이트 → 카메라 이동 시 vfx 가 캐릭터 따라감.
 # 한계: 카메라 zoom 시 vfx 자체 크기는 변하지 않음 (화면 평면 고정). 추후 fov 거리 비율로 wrapper.scale 도 가능.
 func _spawn_defense_buff_2d(target: Sprite3D) -> void:
-	var DBClass = preload("res://scenes/vfx/defense_buff.gd")
+	var DBClass := preload("res://scenes/vfx/defense_buff.gd")
 	var wrapper := Node2D.new()
 	_vfx_canvas.add_child(wrapper)
-	var fx = DBClass.new()
+	var fx: Variant = DBClass.new()
 	wrapper.add_child(fx)
 	# fx 의 _target / ground anchor 는 wrapper 로컬 좌표 — 발이 wrapper origin.
 	# 캐릭터 중심(가슴/머리) 은 발에서 위쪽 (화면 좌표 y 마이너스).
@@ -263,6 +279,7 @@ func _spawn_defense_buff_2d(target: Sprite3D) -> void:
 		if is_instance_valid(wrapper):
 			wrapper.queue_free())
 
+
 func _process(_delta: float) -> void:
 	# A안 vfx 캐릭터 추적 — wrapper.position 을 매 프레임 unproject
 	for entry in _active_2d_vfx:
@@ -274,19 +291,22 @@ func _process(_delta: float) -> void:
 		foot_world.y = 0.0
 		w.position = _camera.unproject_position(foot_world)
 
+
 # B안 — ground plane 에 박힌 진짜 3D 룬링 (MeshInstance3D + spatial shader).
 # 카메라 dolly/회전 시 perspective 자동 변형 — A안 화면 평면 한계 없음.
 # 단순화: orb/dome/barrier 는 구현 안 함 (룬링 중심 비교).
 func _spawn_defense_buff_3d(target: Sprite3D) -> void:
-	var DB3D = preload("res://scenes/vfx/defense_buff_3d.gd")
-	var fx = DB3D.new()
+	var DB3D := preload("res://scenes/vfx/defense_buff_3d.gd")
+	var fx: Variant = DB3D.new()
 	var foot_world: Vector3 = target.global_position
 	foot_world.y = 0.0
 	fx.position = foot_world
 	add_child(fx)
 	fx.play()
 
+
 func _update_status() -> void:
 	if _status_label == null:
 		return
-	_status_label.text = "VFX 모드: %s" % ("B안 — 3D ground plane (룬링만)" if _use_b_an else "A안 — 2D canvas + unproject")
+	var mode := "B안 — 3D ground plane (룬링만)" if _use_b_an else "A안 — 2D canvas + unproject"
+	_status_label.text = "VFX 모드: %s" % mode

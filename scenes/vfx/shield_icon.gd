@@ -3,11 +3,13 @@ extends Node2D
 @onready var _poly: Polygon2D = $ShieldPoly
 @onready var _outline: Line2D = $ShieldOutline
 
+
 func _ready() -> void:
 	_poly.polygon = _shield_points()
 	_outline.points = _shield_outline()
 	_poly.modulate.a = 0.0
 	_outline.modulate.a = 0.0
+
 
 func play_shield() -> void:
 	_poly.scale = Vector2(0.2, 0.2)
@@ -27,6 +29,7 @@ func play_shield() -> void:
 	tw.tween_property(_poly, "modulate:a", 0.0, 0.18)
 	tw.tween_property(_outline, "modulate:a", 0.0, 0.18)
 
+
 func _shield_points() -> PackedVector2Array:
 	var pts := PackedVector2Array()
 	var w := 28.0
@@ -44,6 +47,7 @@ func _shield_points() -> PackedVector2Array:
 	pts.append(Vector2(0, bot))
 	pts.append(Vector2(-w, mid))
 	return pts
+
 
 func _shield_outline() -> PackedVector2Array:
 	var pts := _shield_points()

@@ -20,6 +20,7 @@ const BACK: Array[String] = [
 	"..#",
 ]
 
+
 ## 흰 점 그림. 색은 단추의 icon_*_color 로 입힌다.
 static func texture(rows: Array[String]) -> ImageTexture:
 	var img := Image.create(rows[0].length() * 2, rows.size() * 2, false, Image.FORMAT_RGBA8)
@@ -28,6 +29,7 @@ static func texture(rows: Array[String]) -> ImageTexture:
 			if rows[y][x] == "#":
 				img.fill_rect(Rect2i(x * 2, y * 2, 2, 2), Color.WHITE)
 	return ImageTexture.create_from_image(img)
+
 
 ## 단추 글자의 앞 기호를 점 그림으로 바꾼다. 글자색을 그대로 따라간다. 옛 모습에서는 아무것도 하지 않는다.
 static func dress(btn: Button, rows: Array[String], text: String) -> void:
@@ -44,6 +46,7 @@ static func dress(btn: Button, rows: Array[String], text: String) -> void:
 		_match_color(btn)
 	else:
 		btn.tree_entered.connect(_match_color.bind(btn), CONNECT_ONE_SHOT)  # 테마 글자색은 화면에 붙은 뒤에야 안다
+
 
 static func _match_color(btn: Button) -> void:
 	for state in ["", "_hover", "_pressed", "_focus"]:

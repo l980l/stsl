@@ -9,6 +9,7 @@ const _Helpers = preload("res://scenes/vfx/gpu_particle_helpers.gd")
 var _gpu_petal: GPUParticles2D
 var _made: bool = false
 
+
 # 원본: 0.5 확률/frame × _scale × 60fps = 15/s × lifetime 2.2 = ~33 동시.
 # vel (cos*sp, sin*sp*0.5 - 0.3), sp 0.6~1.6 → speed 36~96 + y bias -18.
 # size 2.2~3.8, rot_v ±1.5 rad/s = ±86°/s (느린 회전).

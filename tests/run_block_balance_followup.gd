@@ -10,6 +10,7 @@ const FOCUS := [
 	["joan_of_arc", ["holy_touch", "communion"]],
 ]
 
+
 func _run() -> void:
 	AudioServer.set_bus_mute(0, true)
 	_set_legacy_combat(true)
@@ -30,7 +31,11 @@ func _run() -> void:
 		for partner in ["napoleon", "yi_sun_sin", "cleopatra"]:
 			if partner not in heroes and heroes.size() < 3:
 				heroes.append(partner)
-		var segment := {"label": _owner + ":" + ",".join(_package), "hero_ids": heroes, "probe_card": ""}
+		var segment := {
+			"label": _owner + ":" + ",".join(_package),
+			"hero_ids": heroes,
+			"probe_card": "",
+		}
 		for grade in [0, 1]:
 			for seed_value in [101, 202, 303]:
 				_keep = true
@@ -38,17 +43,57 @@ func _run() -> void:
 				_keep = false
 				var after := await _simulate(_encounter[0], segment, grade, seed_value, true)
 				var initial_equal: bool = before.initial_hash == after.initial_hash
-				if not initial_equal or before.outcome == "incomplete" or after.outcome == "incomplete":
+				if (
+						not initial_equal
+						or before.outcome == "incomplete"
+						or after.outcome == "incomplete"
+				):
 					invalid += 1
 				var trajectory := JSON.stringify([before.trace, after.trace]).sha256_text()
 				before.erase("trace")
 				after.erase("trace")
-				rows.append({"hero": _owner, "package": _package.duplicate(), "heroes": heroes.duplicate(), "encounter": "surtr", "initial_hp_percent": 50, "seed": seed_value, "grade": grade, "before": before, "after": after, "initial_equal": initial_equal, "trajectory_hash": trajectory, "hp_delta": after.remaining_hp - before.remaining_hp, "input_delta": after.hero_input_turns - before.hero_input_turns})
+				rows.append(
+						{
+							"hero": _owner,
+							"package": _package.duplicate(),
+							"heroes": heroes.duplicate(),
+							"encounter": "surtr",
+							"initial_hp_percent": 50,
+							"seed": seed_value,
+							"grade": grade,
+							"before": before,
+							"after": after,
+							"initial_equal": initial_equal,
+							"trajectory_hash": trajectory,
+							"hp_delta": after.remaining_hp - before.remaining_hp,
+							"input_delta": after.hero_input_turns - before.hero_input_turns,
+						}
+				)
 		print("Block followup completed: " + segment.label)
 	var hashes := _fingerprints()
-	for path in ["res://tests/run_block_balance_followup.gd", "res://tests/run_block_balance.gd", "res://tests/block_balance_battle_manager.gd", "res://tests/run_archetype_playtest.gd"]:
+	for path in [
+		"res://tests/run_block_balance_followup.gd",
+		"res://tests/run_block_balance.gd",
+		"res://tests/block_balance_battle_manager.gd",
+		"res://tests/run_archetype_playtest.gd",
+	]:
 		hashes[path] = FileAccess.get_sha256(path)
-	var report := {"schema": 1, "contract": "docs/game_design/block_balance_evaluation.md", "post_hoc": true, "overlap_with_initial": 5, "source_commit": _source_commit, "dirty": _dirty, "source_sha256": hashes, "seeds": [101, 202, 303], "grades": [0, 1], "policy": "unchanged first affordable hand-order", "cap": _cap, "integrity_failures": invalid, "summary": _summary(rows), "runs": rows}
+	var report := {
+		"schema": 1,
+		"contract": "docs/game_design/block_balance_evaluation.md",
+		"post_hoc": true,
+		"overlap_with_initial": 5,
+		"source_commit": _source_commit,
+		"dirty": _dirty,
+		"source_sha256": hashes,
+		"seeds": [101, 202, 303],
+		"grades": [0, 1],
+		"policy": "unchanged first affordable hand-order",
+		"cap": _cap,
+		"integrity_failures": invalid,
+		"summary": _summary(rows),
+		"runs": rows,
+	}
 	var path := "user://block_balance_followup.json"
 	var file := FileAccess.open(path, FileAccess.WRITE)
 	if file == null:
@@ -60,6 +105,7 @@ func _run() -> void:
 	print("Block followup report: " + ProjectSettings.globalize_path(path))
 	print(JSON.stringify(report.summary))
 	quit(0 if invalid == 0 and rows.size() == 30 else 1)
+
 
 func _result(bm: Object, turns: int, trace: Array, reason: String = "") -> Dictionary:
 	var result := super._result(bm, turns, trace, reason)

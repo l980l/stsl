@@ -12,15 +12,15 @@ const _Helpers = preload("res://scenes/vfx/gpu_particle_helpers.gd")
 signal screen_effect
 
 # 색 — HTML CSS var 매핑
-const COL_HOT  := Color(0.957, 1.000, 0.478)   # #f4ff7a — acid 하이라이트
-const COL_MID  := Color(0.784, 0.902, 0.290)   # #c8e64a — acid 본체
-const COL_DEEP := Color(0.353, 0.510, 0.078)   # #5a8214 — acid 잔재
-const COL_FOAM := Color(1.000, 0.988, 0.878)   # #fffce0 — foam 흰
+const COL_HOT := Color(0.957, 1.000, 0.478)  # #f4ff7a — acid 하이라이트
+const COL_MID := Color(0.784, 0.902, 0.290)  # #c8e64a — acid 본체
+const COL_DEEP := Color(0.353, 0.510, 0.078)  # #5a8214 — acid 잔재
+const COL_FOAM := Color(1.000, 0.988, 0.878)  # #fffce0 — foam 흰
 
-const CHARGE_TIME  := 0.4   # WINDUP
-const SPRAY_TIME   := 1.0   # SUSTAINED SPRAY
-const POOL_TIME    := 2.4   # AFTERMATH
-const IMPACT_DELAY := CHARGE_TIME   # spray 시작 = 피해 적용 시점
+const CHARGE_TIME := 0.4  # WINDUP
+const SPRAY_TIME := 1.0  # SUSTAINED SPRAY
+const POOL_TIME := 2.4  # AFTERMATH
+const IMPACT_DELAY := CHARGE_TIME  # spray 시작 = 피해 적용 시점
 
 # SFX — battle_scene._spawn_attack_beam_simple 이 자동 호출 (LAUNCH=play() 직후, IMPACT=screen_effect)
 const SFX_LAUNCH := "acid_spray_cry"
@@ -29,7 +29,7 @@ const SFX_IMPACT := "acid_spray_splat"
 # 3개 mouth — caster sprite center 기준 (위쪽)
 const MOUTH_OFFSETS := [
 	Vector2(-26.0, -60.0),
-	Vector2(  0.0, -78.0),
+	Vector2( 0.0, -78.0),
 	Vector2( 26.0, -60.0),
 ]
 
@@ -45,17 +45,20 @@ var _ground_pos := Vector2.ZERO
 var _has_ground: bool = false
 var _ground_layer: Node2D = null
 
+
 func _pcount(n: int) -> int:
 	if _particle_scale_override > 0.0:
 		return maxi(1, int(round(n * _particle_scale_override)))
 	var gs := get_node_or_null("/root/GameSettings")
 	return n if gs == null else maxi(1, int(round(n * gs.particle_count_scale())))
 
+
 func _scale() -> float:
 	if _particle_scale_override > 0.0:
 		return _particle_scale_override
 	var gs := get_node_or_null("/root/GameSettings")
 	return 1.0 if gs == null else gs.particle_count_scale()
+
 
 # 바닥 풀을 캐릭터 뒤 지면 레이어로 분리. battle_scene._spawn_attack_beam_simple 가 발 위치로 호출.
 func set_ground_anchor(pos: Vector2) -> void:
@@ -67,14 +70,17 @@ func set_ground_anchor(pos: Vector2) -> void:
 	_ground_layer.z_as_relative = false
 	_ground_layer.z_index = int(pos.y) - 1  # 캐릭터(z=발 y) 바로 뒤
 
+
 func _mouths() -> Array:
 	return [Vector2(0.0, -5.0), Vector2.ZERO, Vector2(0.0, 5.0)] if at_mouth else MOUTH_OFFSETS
+
 
 func play(caster: Vector2, target: Vector2) -> void:
 	_caster = caster
 	_target = target
 	_spawn_drool()
 	get_tree().create_timer(CHARGE_TIME).timeout.connect(_start_spray)
+
 
 # ── WINDUP — drool 응축 ──
 # 각 mouth 에서 작은 acid drop 이 아래로 흐르며 응축. 0.4s 지속.
@@ -93,6 +99,7 @@ func _spawn_drool() -> void:
 		d.position = _caster + off
 		add_child(d)
 		d.create_tween().tween_interval(CHARGE_TIME).finished.connect(d.set.bind("emitting", false))
+
 
 # ── SPRAY — 3 mouth 콘 분사 + 매 0.1s splatter ──
 func _start_spray() -> void:
@@ -139,6 +146,7 @@ func _start_spray() -> void:
 	_splatter_timer.timeout.connect(_spawn_splatter_tick)
 	get_tree().create_timer(SPRAY_TIME).timeout.connect(_end_spray)
 
+
 func _spawn_splatter_tick() -> void:
 	# secondary 튐 (작은 입자 사방으로) — 일반 블렌드. SFX 는 battle_scene 의 SFX_IMPACT 가 1회 처리.
 	var splatter := _Helpers.make_emitter({
@@ -167,6 +175,7 @@ func _spawn_splatter_tick() -> void:
 	foam.position = _target
 	add_child(foam)
 
+
 # ── AFTERMATH — 발치 풀 + 타겟 화상 ──
 func _end_spray() -> void:
 	for e in _spray_emitters:
@@ -178,6 +187,7 @@ func _end_spray() -> void:
 	_spawn_pool()
 	_spawn_burns()
 	get_tree().create_timer(POOL_TIME + 0.5).timeout.connect(queue_free)
+
 
 func _spawn_pool() -> void:
 	# 발치 산성 풀 — Sprite2D (큰 옅은 가산 타원, 캐릭터 뒤) + sizzle bubbles emitter (앞)
@@ -212,7 +222,10 @@ func _spawn_pool() -> void:
 	})
 	sizzle.position = ground
 	add_child(sizzle)
-	sizzle.create_tween().tween_interval(POOL_TIME * 0.85).finished.connect(sizzle.set.bind("emitting", false))
+	sizzle.create_tween().tween_interval(POOL_TIME * 0.85).finished.connect(
+			sizzle.set.bind("emitting", false)
+	)
+
 
 func _spawn_burns() -> void:
 	# 타겟 몸 위 산성 드립 — drip 텍스처, 아래로 천천히
@@ -231,4 +244,6 @@ func _spawn_burns() -> void:
 	})
 	burns.position = _target + Vector2(0.0, -10.0)
 	add_child(burns)
-	burns.create_tween().tween_interval(POOL_TIME * 0.85).finished.connect(burns.set.bind("emitting", false))
+	burns.create_tween().tween_interval(POOL_TIME * 0.85).finished.connect(
+			burns.set.bind("emitting", false)
+	)

@@ -10,6 +10,7 @@ const SCENARIOS := {
 var _keep := false
 var _hp_percent := 100
 
+
 func _run() -> void:
 	AudioServer.set_bus_mute(0, true)
 	_set_legacy_combat(true)
@@ -40,23 +41,65 @@ func _run() -> void:
 					_encounter.append(enemies["enemy." + id])
 				for hp_percent in [100, 50]:
 					_hp_percent = hp_percent
-					var segment := {"label": hero_id + ":" + ",".join(package), "hero_ids": heroes, "probe_card": ""}
+					var segment := {
+						"label": hero_id + ":" + ",".join(package),
+						"hero_ids": heroes,
+						"probe_card": "",
+					}
 					_keep = true
 					var before := await _simulate(_encounter[0], segment, 0, 101, true)
 					_keep = false
 					var after := await _simulate(_encounter[0], segment, 0, 101, true)
 					var initial_equal: bool = before.initial_hash == after.initial_hash
-					if not initial_equal or before.outcome == "incomplete" or after.outcome == "incomplete":
+					if (
+							not initial_equal
+							or before.outcome == "incomplete"
+							or after.outcome == "incomplete"
+					):
 						invalid += 1
 					var trajectory := JSON.stringify([before.trace, after.trace]).sha256_text()
 					before.erase("trace")
 					after.erase("trace")
-					rows.append({"hero": hero_id, "package": package.duplicate(), "heroes": heroes.duplicate(), "encounter": encounter, "initial_hp_percent": hp_percent, "seed": 101, "grade": 0, "before": before, "after": after, "initial_equal": initial_equal, "trajectory_hash": trajectory, "hp_delta": after.remaining_hp - before.remaining_hp, "input_delta": after.hero_input_turns - before.hero_input_turns})
+					rows.append(
+							{
+								"hero": hero_id,
+								"package": package.duplicate(),
+								"heroes": heroes.duplicate(),
+								"encounter": encounter,
+								"initial_hp_percent": hp_percent,
+								"seed": 101,
+								"grade": 0,
+								"before": before,
+								"after": after,
+								"initial_equal": initial_equal,
+								"trajectory_hash": trajectory,
+								"hp_delta": after.remaining_hp - before.remaining_hp,
+								"input_delta": after.hero_input_turns - before.hero_input_turns,
+							}
+					)
 		print("Block balance completed: " + hero_id)
 	var hashes := _fingerprints()
-	for path in ["res://tests/run_block_balance.gd", "res://tests/block_balance_battle_manager.gd", "res://tests/run_archetype_playtest.gd"]:
+	for path in [
+		"res://tests/run_block_balance.gd",
+		"res://tests/block_balance_battle_manager.gd",
+		"res://tests/run_archetype_playtest.gd",
+	]:
 		hashes[path] = FileAccess.get_sha256(path)
-	var report := {"schema": 1, "contract": "docs/game_design/block_balance_evaluation.md", "source_commit": _source_commit, "dirty": _dirty, "source_sha256": hashes, "scenarios": SCENARIOS, "seed": 101, "cap": _cap, "policy": "first affordable hand-order; first living enemy; lowest-HP ally; transfers exclude self", "fixtures": "18 owner starter10+reward2 packages; two partners starter10; base grade; no relic; crit off; 100/50 percent initial HP; both sides small units", "integrity_failures": invalid, "summary": _summary(rows), "runs": rows}
+	var report := {
+		"schema": 1,
+		"contract": "docs/game_design/block_balance_evaluation.md",
+		"source_commit": _source_commit,
+		"dirty": _dirty,
+		"source_sha256": hashes,
+		"scenarios": SCENARIOS,
+		"seed": 101,
+		"cap": _cap,
+		"policy": "first affordable hand-order; first living enemy; lowest-HP ally; transfers exclude self",
+		"fixtures": "18 owner starter10+reward2 packages; two partners starter10; base grade; no relic; crit off; 100/50 percent initial HP; both sides small units",
+		"integrity_failures": invalid,
+		"summary": _summary(rows),
+		"runs": rows,
+	}
 	var path := "user://block_balance.json"
 	var file := FileAccess.open(path, FileAccess.WRITE)
 	if file == null:
@@ -69,15 +112,18 @@ func _run() -> void:
 	print(JSON.stringify(report.summary))
 	quit(0 if invalid == 0 and rows.size() == 144 else 1)
 
-func _make_battle_manager():
+
+func _make_battle_manager() -> Variant:
 	var bm := BalanceBM.new()
 	bm.keep_block = _keep
 	return bm
+
 
 func _on_battle_ready(bm: Object) -> void:
 	for hero in bm.team_mgr.heroes:
 		bm.team_mgr._hero_hp[hero.hero_id] = maxi(1, hero.max_hp * _hp_percent / 100)
 	bm.set_meta("initial_hash", JSON.stringify(_snapshot(bm, "initial", "", 0)).sha256_text())
+
 
 func _result(bm: Object, turns: int, trace: Array, reason: String = "") -> Dictionary:
 	var result := super._result(bm, turns, trace, reason)
@@ -88,8 +134,20 @@ func _result(bm: Object, turns: int, trace: Array, reason: String = "") -> Dicti
 	result["trajectory_hash"] = JSON.stringify(trace).sha256_text()
 	return result
 
+
 func _summary(rows: Array) -> Dictionary:
-	var out := {"pairs": rows.size(), "unique_paired_trajectories": 0, "before": {}, "after": {}, "new_losses": 0, "new_caps": 0, "hp_delta_min": 0, "hp_delta_sum": 0, "expired_block": 0, "segments": {}}
+	var out := {
+		"pairs": rows.size(),
+		"unique_paired_trajectories": 0,
+		"before": {},
+		"after": {},
+		"new_losses": 0,
+		"new_caps": 0,
+		"hp_delta_min": 0,
+		"hp_delta_sum": 0,
+		"expired_block": 0,
+		"segments": {},
+	}
 	var unique := {}
 	for row in rows:
 		unique[row.trajectory_hash] = true
@@ -104,7 +162,13 @@ func _summary(rows: Array) -> Dictionary:
 		out.expired_block += row.after.expired_block
 		var key: String = "%s:%s:%d" % [row.hero, ",".join(row.package), row.initial_hp_percent]
 		if not out.segments.has(key):
-			out.segments[key] = {"pairs": 0, "before_wins": 0, "after_wins": 0, "hp_delta_sum": 0, "input_delta_sum": 0}
+			out.segments[key] = {
+				"pairs": 0,
+				"before_wins": 0,
+				"after_wins": 0,
+				"hp_delta_sum": 0,
+				"input_delta_sum": 0,
+			}
 		var segment: Dictionary = out.segments[key]
 		segment.pairs += 1
 		segment.before_wins += int(row.before.won)

@@ -1,11 +1,18 @@
 extends SceneTree
 var d: RefCounted
-func _initialize() -> void: _run.call_deferred()
+
+
+func _initialize() -> void:
+	_run.call_deferred()
+
+
 func _run() -> void:
 	d = load("res://tools/video/director.gd").new(self)
-	if not d.start(18): return
+	if not d.start(18):
+		return
 	var t := "설정"
-	for c in CardCatalog.get_all_cards(): d.pm.discover_card(c.owner_id + "|" + c.card_name)
+	for c in CardCatalog.get_all_cards():
+		d.pm.discover_card(c.owner_id + "|" + c.card_name)
 	await d.go("res://scenes/main_menu/main_menu_scene.tscn")
 	d.scene().find_child("SettingsButton", true, false)._on_pressed()
 	var ov: Node = d.scene().get_node("SettingsOverlay")

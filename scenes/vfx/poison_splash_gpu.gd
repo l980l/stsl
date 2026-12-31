@@ -21,10 +21,13 @@ var _gpu_amb_bubble: GPUParticles2D
 var _gpu_amb_drip: GPUParticles2D
 var _amb_made: bool = false
 
+
 # ── trail (비행 중 매 프레임) ──
 # 원본:
-#  - drip: 1/frame. pos = trail + ±3, vel (±0.2, 0.2~0.6)*60, lifetime 0.7~1.2, r 4~9, grav 0.04 (down)
-#  - gas: 0.7 확률 × 60 = 42/s, pos = trail + ±2, vel (±0.15, -0.2~-0.5)*60, lifetime 0.9~1.4, r 8~16, grav -0.005 (up gentle)
+# - drip: 1/frame. pos = trail + ±3, vel (±0.2, 0.2~0.6)*60, lifetime 0.7~1.2, r 4~9, grav 0.04
+# (down)
+# - gas: 0.7 확률 × 60 = 42/s, pos = trail + ±2, vel (±0.15, -0.2~-0.5)*60, lifetime 0.9~1.4, r 8~16,
+# grav -0.005 (up gentle)
 func _spawn_trail(pos: Vector2) -> void:
 	if not _trail_made:
 		_trail_made = true
@@ -62,6 +65,7 @@ func _spawn_trail(pos: Vector2) -> void:
 		_gpu_trail_drip.position = pos
 		_gpu_trail_gas.position = pos
 
+
 # ── splash (one-time burst) ──
 # 원본:
 #  - drip 40: vel (cos*sp, sin*sp*0.6 - 1.2), sp 1~5 → speed 60~300 + y bias -72
@@ -75,8 +79,10 @@ func _spawn_splash(pos: Vector2) -> void:
 		return
 	_splash_made = true
 	# trail off
-	if is_instance_valid(_gpu_trail_drip): _gpu_trail_drip.emitting = false
-	if is_instance_valid(_gpu_trail_gas): _gpu_trail_gas.emitting = false
+	if is_instance_valid(_gpu_trail_drip):
+		_gpu_trail_drip.emitting = false
+	if is_instance_valid(_gpu_trail_gas):
+		_gpu_trail_gas.emitting = false
 	# drip 40 burst
 	var drip := _Helpers.make_emitter({
 		"count": _pcount(40), "lifetime": 1.1, "color": Color.WHITE,
@@ -117,11 +123,15 @@ func _spawn_splash(pos: Vector2) -> void:
 	spark.position = pos
 	add_child(spark)
 
+
 # ── ambient (POISON_TIME 동안 매 프레임) ──
 # 원본:
-#  - gas 0.7 확률 × 60 = 42/s, pos = target + (±35, 25~55), vel (±0.15, -0.4~-0.9)*60, lifetime 1.6~2.4, r 12~24, grav -0.005
-#  - bubble 0.3 확률 × 60 = 18/s, pos = target + (±30, 40~70), vel (±0.1, -0.6~-1.3)*60, lifetime 0.9~1.4, r 3~7, grav 0.0
-#  - drip 0.2 확률 × 60 = 12/s, pos = target + (±30, ±15), vel (±0.1, 0.5~0.9)*60, lifetime 0.9~1.3, r 2.4~4.2, grav 0.05
+# - gas 0.7 확률 × 60 = 42/s, pos = target + (±35, 25~55), vel (±0.15, -0.4~-0.9)*60, lifetime
+# 1.6~2.4, r 12~24, grav -0.005
+# - bubble 0.3 확률 × 60 = 18/s, pos = target + (±30, 40~70), vel (±0.1, -0.6~-1.3)*60, lifetime
+# 0.9~1.4, r 3~7, grav 0.0
+# - drip 0.2 확률 × 60 = 12/s, pos = target + (±30, ±15), vel (±0.1, 0.5~0.9)*60, lifetime 0.9~1.3, r
+# 2.4~4.2, grav 0.05
 func _spawn_ambient() -> void:
 	if _amb_made:
 		return

@@ -9,12 +9,14 @@ var _peak_made: bool = false
 var _gpu_amb_spark: GPUParticles2D
 var _amb_made: bool = false
 
+
 func _process(delta: float) -> void:
 	super._process(delta)
 	var ga: float = _global_alpha()
 	for child in get_children():
 		if child is GPUParticles2D:
 			child.modulate.a = ga
+
 
 # spark/dust GPU + streak CPU inline (super 호출 X)
 func _spawn_peak_burst() -> void:
@@ -61,6 +63,7 @@ func _spawn_peak_burst() -> void:
 			"kind": "streak",
 		})
 
+
 # ambient — spark GPU continuous + streak CPU inline
 func _spawn_ambient() -> void:
 	if not _amb_made:
@@ -87,7 +90,9 @@ func _spawn_ambient() -> void:
 	if randf() < 0.3 * _scale():
 		var dir: float = -1.0 if randf() < 0.5 else 1.0
 		_particles.append({
-			"pos": _target + Vector2(dir * 40.0 + randf_range(-15.0, 15.0), randf_range(-50.0, 30.0)),
+			"pos": _target + Vector2(
+					dir * 40.0 + randf_range(-15.0, 15.0), randf_range(-50.0, 30.0)
+			),
 			"vel": Vector2(dir * (2.0 + randf() * 2.0), 0.0),
 			"life": 0.0,
 			"max_life": 0.3 + randf() * 0.2,

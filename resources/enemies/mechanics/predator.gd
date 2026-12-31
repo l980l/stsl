@@ -6,17 +6,26 @@ const PREY := "enemy.buddhist.naga_spawn"
 const ALERT := Color(1, 0.75, 0.3)
 const SmallNumbers := preload("res://resources/balance/enemy_small_numbers.gd")
 
+
 static func _state(bm: Object, me: int) -> Dictionary:
 	var s: Dictionary = bm.mech_state(me, ID)
 	s.merge({"turns": 0, "eaten": 0, "started": false})  # started = 이번 차례의 삼키기 판정이 끝났나
 	return s
 
+
 static func _is_prey(bm: Object, me: int) -> bool:
 	return bm.mech_params(me, ID).get("role", "") == "prey"
 
+
 static func _can_eat(bm: Object, me: int) -> bool:
 	var status: Dictionary = bm._enemy_status[me]
-	return _state(bm, me).turns >= bm.mech_params(me, ID).n_wait and status.get("stun", 0) <= 0 and status.get("enthrall", 0) <= 0 and _find_prey(bm, me) >= 0
+	return (
+			_state(bm, me).turns >= bm.mech_params(me, ID).n_wait
+			and status.get("stun", 0) <= 0
+			and status.get("enthrall", 0) <= 0
+			and _find_prey(bm, me) >= 0
+	)
+
 
 # 살아 있는 먹이 가운데 가장 작은 번호. 없으면 -1.
 static func _find_prey(bm: Object, me: int) -> int:
@@ -25,6 +34,7 @@ static func _find_prey(bm: Object, me: int) -> int:
 		if i != me and bm.is_enemy_alive(i) and bm.get_enemy(i).enemy_name == prey:
 			return i
 	return -1
+
 
 static func enemy_turn_start(bm: Object, me: int, _ev: Dictionary) -> void:
 	if _is_prey(bm, me):
@@ -43,10 +53,12 @@ static func enemy_turn_start(bm: Object, me: int, _ev: Dictionary) -> void:
 	s.eaten += 1
 	bm.mech_notify("")
 
+
 # 다음 차례에 삼키고 바로 치므로, 얻을 힘을 의도 숫자에 미리 더한다. 삼킨 뒤에는 이미 상태의 힘에 들어 있다.
 static func enemy_outgoing(bm: Object, me: int, ev: Dictionary) -> void:
 	if ev.preview and not _is_prey(bm, me) and not _state(bm, me).started and _can_eat(bm, me):
 		ev.ctx.flat += int(bm.mech_params(me, ID).amt_strength)
+
 
 static func enemy_turn_end(bm: Object, me: int, _ev: Dictionary) -> void:
 	if not _is_prey(bm, me):
@@ -54,24 +66,37 @@ static func enemy_turn_end(bm: Object, me: int, _ev: Dictionary) -> void:
 		_state(bm, me).started = false
 		bm.mech_notify("enemy_%d" % me)
 
+
 # 가루다나 알이 쓰러지면 서로의 칩이 달라진다.
 static func enemy_death(bm: Object, _me: int, _ev: Dictionary) -> void:
 	bm.mech_notify("")
+
 
 static func readouts(bm: Object, me: int) -> Array:
 	if _is_prey(bm, me):
 		for i in range(bm.get_enemy_count()):
 			if bm.is_enemy_alive(i) and bm.mech_has(i, ID) and not _is_prey(bm, i):
 				var hunter: Dictionary = bm.mech_params(i, ID)
-				return [{"icon": "intent:warning", "text": "", "tip_key": "mech.predator.tip_prey", "tip_args": [hunter.amt_strength, hunter.amt_poison]}]
+				return [{
+					"icon": "intent:warning",
+					"text": "",
+					"tip_key": "mech.predator.tip_prey",
+					"tip_args": [hunter.amt_strength, hunter.amt_poison],
+				}]
 		return []
 	if _find_prey(bm, me) < 0:
 		return []
 	var p: Dictionary = bm.mech_params(me, ID)
-	var chip := {"icon": "status:strength", "text": "+%d" % p.amt_strength, "tip_key": "mech.predator.tip", "tip_args": [p.amt_strength, p.amt_poison]}
+	var chip := {
+		"icon": "status:strength",
+		"text": "+%d" % p.amt_strength,
+		"tip_key": "mech.predator.tip",
+		"tip_args": [p.amt_strength, p.amt_poison],
+	}
 	if _state(bm, me).turns >= p.n_wait:
 		chip.color = ALERT
 	return [chip]
+
 
 static func describe(enemy: Resource, params: Dictionary) -> Dictionary:
 	if params.get("role", "") == "prey":

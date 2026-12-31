@@ -21,8 +21,10 @@ const SCENES := [
 
 var gm: Node
 
+
 func _init() -> void:
 	call_deferred("_run")
+
 
 func _run() -> void:
 	AudioServer.set_bus_mute(0, true)
@@ -30,7 +32,11 @@ func _run() -> void:
 	gm = root.get_node("GameManager")
 	# 게임처럼 LocaleManager로 바꿔야 SacredTheme이 그 언어의 글꼴로 바꾼다.
 	# TranslationServer만 바꾸면 문구만 바뀌고 글꼴은 처음 언어(한국어) 그대로 찍힌다.
-	var locale := OS.get_environment("STSL_CAPTURE_LOCALE") if OS.get_environment("STSL_CAPTURE_LOCALE") != "" else "ko"
+	var locale := (
+			OS.get_environment("STSL_CAPTURE_LOCALE")
+			if OS.get_environment("STSL_CAPTURE_LOCALE") != ""
+			else "ko"
+	)
 	root.get_node("LocaleManager").set_locale(locale)
 	gm.start_run("napoleon", 1)
 	# Skip the one-shot story overlays so the map itself is captured.
@@ -49,6 +55,7 @@ func _run() -> void:
 	print("UI text captures written to %s" % ProjectSettings.globalize_path(out))
 	quit(0)
 
+
 # Scenes that bounce back to the map without pending run state.
 func _prepare(id: String) -> void:
 	match id:
@@ -58,6 +65,7 @@ func _prepare(id: String) -> void:
 			gm.card_rewards = gm._generate_card_rewards()
 		"game_over":
 			gm.run_won = false
+
 
 func _overlays(out: String, id: String) -> void:
 	match id:
@@ -81,6 +89,7 @@ func _overlays(out: String, id: String) -> void:
 		"card_upgrade":
 			await _upgrade_hover(out, "card_upgrade_hover")
 
+
 # 동료가 쓰러진 휴식처: 1명(카드 4장)과 2명(5장). 찍은 뒤 팀을 처음 상태로 되돌린다.
 func _rest_revive(out: String) -> void:
 	var team: Node = root.get_node("TeamManager")
@@ -99,6 +108,7 @@ func _rest_revive(out: String) -> void:
 		team._hero_hp.erase(hero.hero_id)
 		team._hero_alive.erase(hero.hero_id)
 
+
 # 첫 카드에 마우스를 올린 상태(빛 효과 + 강화 전후 미리보기)를 찍는다.
 func _upgrade_hover(out: String, id: String) -> void:
 	var grid: Node = current_scene.find_children("*", "GridContainer", true, false)[0]
@@ -107,24 +117,25 @@ func _upgrade_hover(out: String, id: String) -> void:
 	await _settle(30)
 	await _shot(out, id)
 
+
 func _battle_extras(out: String) -> void:
 	var bm := root.get_node("BattleManager")
 	var scene: Node = current_scene
 	var hid: String = bm.get_current_hero_id()
 	# 행동 순서 칩: 마우스를 올렸을 때의 이름 툴팁, 일러스트가 없을 때의 이니셜 대체 표시.
 	var sacred: Node = root.get_node("SacredTheme")
-	sacred._on_tip_enter(scene._turn_queue_slots[1]["root"])
+	sacred._on_tip_enter(scene.turn_queue.slots[1]["root"])
 	await _settle(20)
 	await _shot(out, "battle_queue_tooltip")
 	sacred._on_tip_exit()
-	var cached: Dictionary = scene._turn_queue_faces.duplicate()
-	for path in scene._turn_queue_faces.keys():
-		scene._turn_queue_faces[path] = null
-	scene._refresh_turn_queue_widget()
+	var cached: Dictionary = scene.turn_queue.faces.duplicate()
+	for path in scene.turn_queue.faces.keys():
+		scene.turn_queue.faces[path] = null
+	scene.turn_queue.refresh()
 	await _settle(5)
 	await _shot(out, "battle_queue_initials")
-	scene._turn_queue_faces = cached
-	scene._refresh_turn_queue_widget()
+	scene.turn_queue.faces = cached
+	scene.turn_queue.refresh()
 	# Status badges, block and enemy debuffs as they would appear mid-fight.
 	for s in [["strength", 2], ["weak", 1]]:
 		bm._apply_status_to_hero(hid, s[0], s[1])
@@ -136,13 +147,15 @@ func _battle_extras(out: String) -> void:
 	await _shot(out, "battle_status_popup")
 	await _settle(50)
 	await _shot(out, "battle_status")
-	scene._show_deck_viewer_in_battle()
+	scene.open_deck_viewer()
 	await _settle(30)
 	await _shot(out, "battle_deck")
+
 
 func _settle(frames: int) -> void:
 	for i in frames:
 		await process_frame
+
 
 func _shot(out: String, id: String) -> void:
 	if DisplayServer.get_name() == "headless":
@@ -161,6 +174,7 @@ func _shot(out: String, id: String) -> void:
 		var queue := image.get_region(Rect2i(0, 0, 340, 80))
 		queue.resize(680, 160, Image.INTERPOLATE_NEAREST)
 		queue.save_png(out.path_join("battle_queue.png"))
+
 
 func _output() -> String:
 	var directory := OS.get_environment("STSL_UI_CAPTURE_OUTPUT")

@@ -2,36 +2,23 @@
 extends Node2D
 
 const PixelBackdrop := preload("res://scenes/components/pixel_backdrop.gd")
+const ScreenParts := preload("res://scenes/components/screen_parts.gd")
 const StatPanel := preload("res://scenes/components/stat_panel.gd")
 const _ROMAN := ["", "I", "II", "III", "IV", "V", "VI"]
 const _ToastScene = preload("res://scenes/ui/hero_unlock_toast.tscn")
+
 
 func _ready() -> void:
 	add_child(_ToastScene.instantiate())
 	_build_ui()
 
+
 func _build_ui() -> void:
-	var P := SacredPalette
 	var cleared: int = GameManager.current_chapter
 	var has_next: bool = cleared < GameManager.MAX_CHAPTERS
 	var roman: String = _ROMAN[cleared] if cleared < _ROMAN.size() else str(cleared)
 
-	var bg := ColorRect.new()
-	bg.color = P.INK_900
-	bg.position = Vector2.ZERO
-	bg.size = Vector2(1920, 1080)
-	add_child(bg)
-
-	var bloom := SacredTheme.make_top_ellipse_bloom(0.31, Vector2(2.0, 0.8))
-	bloom.position = Vector2.ZERO
-	bloom.size = Vector2(1920, 820)
-	add_child(bloom)
-
-	var crosshatch := SacredTheme.make_crosshatch_overlay()
-	crosshatch.position = Vector2.ZERO
-	crosshatch.size = Vector2(1920, 1080)
-	add_child(crosshatch)
-	PixelBackdrop.apply(bg, bloom, crosshatch)
+	PixelBackdrop.build(self, SacredPalette.INK_900, 820.0, 0.31, Vector2(2.0, 0.8))
 
 	# eyebrow
 	var eyebrow := Label.new()
@@ -46,7 +33,7 @@ func _build_ui() -> void:
 	var title := Label.new()
 	title.theme_type_variation = "TitleLabel"
 	title.add_theme_font_size_override("font_size", 60)
-	title.add_theme_color_override("font_color", P.BONE_100)
+	title.add_theme_color_override("font_color", SacredPalette.BONE_100)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.text = tr("ui.chapter_clear.title_chapter") % roman if has_next \
 			else tr("ui.chapter_clear.title_all_complete")
@@ -57,14 +44,7 @@ func _build_ui() -> void:
 	LabelUtils.fit_text(title, 60, 28, 1280.0)
 
 	# 디바이더
-	var div := TextureRect.new()
-	div.texture = SacredTheme.make_center_bright_h_tex()
-	div.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	div.stretch_mode = TextureRect.STRETCH_SCALE
-	div.position = Vector2(580, 226)
-	div.size = Vector2(760, 1)
-	div.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(div)
+	ScreenParts.add_gold_line(self, Vector2(580, 226), Vector2(760, 1))
 
 	# 서브
 	var sub := Label.new()
@@ -84,52 +64,69 @@ func _build_ui() -> void:
 		[tr("ui.chapter_clear.stat_relics"), str(GameManager.relics.size())],
 		[tr("ui.chapter_clear.stat_survivors"), _get_survivor_count()],
 	]
-	StatPanel.add(self, Vector2(660, PANEL_Y), 600, tr("ui.chapter_select.chapter%d.name" % cleared), stats)
+	StatPanel.add(
+			self,
+			Vector2(660, PANEL_Y),
+			600,
+			tr("ui.chapter_select.chapter%d.name" % cleared),
+			stats
+	)
 
-	# 버튼 영역
-	var btn_y := PANEL_Y + StatPanel.height(stats.size()) + 60
+	_build_buttons(PANEL_Y + StatPanel.height(stats.size()) + 60, has_next)
+
+
+func _build_buttons(y: int, has_next: bool) -> void:
 	if has_next:
-		var btn_next := Button.new()
-		btn_next.theme_type_variation = "PrimaryButton"
-		btn_next.text = tr("ui.chapter_clear.btn_next_chapter")
-		btn_next.position = Vector2(740, btn_y)
-		btn_next.size = Vector2(240, 52)
-		btn_next.add_theme_font_size_override("font_size", 18)
-		btn_next.pressed.connect(_on_next_chapter)
-		add_child(btn_next)
-		LabelUtils.fit_text(btn_next, 18, SacredTheme.FS_SMALL)
-		SacredTheme.animate_button(btn_next)
-
-		var btn_menu := Button.new()
-		btn_menu.theme_type_variation = "VowButton"
-		btn_menu.text = tr("ui.chapter_clear.btn_main_menu")
-		btn_menu.position = Vector2(1000, btn_y)
-		btn_menu.size = Vector2(180, 52)
-		btn_menu.add_theme_font_size_override("font_size", SacredTheme.FS_TEXT)
-		btn_menu.pressed.connect(_on_main_menu)
-		add_child(btn_menu)
-		LabelUtils.fit_text(btn_menu, SacredTheme.FS_TEXT, SacredTheme.FS_SMALL)
-		SacredTheme.animate_button(btn_menu)
+		_add_button(
+			"PrimaryButton",
+			"ui.chapter_clear.btn_next_chapter",
+			Rect2(740, y, 240, 52),
+			Vector2i(18, SacredTheme.FS_SMALL),
+			_on_next_chapter
+		)
+		_add_button(
+			"VowButton",
+			"ui.chapter_clear.btn_main_menu",
+			Rect2(1000, y, 180, 52),
+			Vector2i(SacredTheme.FS_TEXT, SacredTheme.FS_SMALL),
+			_on_main_menu
+		)
 	else:
-		var btn_menu := Button.new()
-		btn_menu.theme_type_variation = "PrimaryButton"
-		btn_menu.text = tr("ui.chapter_clear.btn_main_menu")
-		btn_menu.position = Vector2(810, btn_y)
-		btn_menu.size = Vector2(300, 52)
-		btn_menu.add_theme_font_size_override("font_size", 20)
-		btn_menu.pressed.connect(_on_main_menu)
-		add_child(btn_menu)
-		LabelUtils.fit_text(btn_menu, 20, 14)
-		SacredTheme.animate_button(btn_menu)
+		_add_button(
+			"PrimaryButton",
+			"ui.chapter_clear.btn_main_menu",
+			Rect2(810, y, 300, 52),
+			Vector2i(20, 14),
+			_on_main_menu
+		)
+
+
+# font_px는 가장 큰 글자 크기와 가장 작은 글자 크기
+func _add_button(
+	variation: String, key: String, rect: Rect2, font_px: Vector2i, on_pressed: Callable
+) -> void:
+	var btn := Button.new()
+	btn.theme_type_variation = variation
+	btn.text = tr(key)
+	btn.position = rect.position
+	btn.size = rect.size
+	btn.add_theme_font_size_override("font_size", font_px.x)
+	btn.pressed.connect(on_pressed)
+	add_child(btn)
+	LabelUtils.fit_text(btn, font_px.x, font_px.y)
+	SacredTheme.animate_button(btn)
+
 
 func _get_survivor_count() -> String:
-	var tm = get_node_or_null("/root/TeamManager")
+	var tm: Node = get_node_or_null("/root/TeamManager")
 	if tm:
 		return str(tm.get_living_heroes().size())
 	return "?"
 
+
 func _on_next_chapter() -> void:
 	SceneTransition.go("res://scenes/chapter_select/chapter_select_scene.tscn")
+
 
 func _on_main_menu() -> void:
 	SceneTransition.go("res://scenes/main_menu/main_menu_scene.tscn")

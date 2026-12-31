@@ -1,6 +1,7 @@
 # scenes/vfx/holy_fire.gd
 # 시전자→타겟 성스러운 화염 VFX — fire_blast 의 황금/홀리 색감 변종.
-# Joan of Arc 의 saints_flame 등 — battle_scene 이 holy_fire damage_type 공격 시 .new() → add_child → play.
+# Joan of Arc 의 saints_flame 등 — battle_scene 이 holy_fire damage_type 공격 시 .new() → add_child →
+# play.
 # 노드는 position (0,0)으로 add_child해야 한다 (좌표를 global로 받아 그대로 그림).
 # 어두운 연기는 가산 블렌드로 안 보이므로 연기(일반)·불꽃(가산) 2개 레이어로 분리해 그린다.
 extends Node2D
@@ -8,33 +9,20 @@ extends Node2D
 # 파티클 갯수 — GameSettings.particle_count_scale 적용 (하/중/상 = 0.25/0.5/1.0배)
 var _particle_scale_override: float = -1.0  # vfx_preview 3-way 비교용 (음수=GameSettings)
 
-func _pcount(n: int) -> int:
-	if _particle_scale_override > 0.0:
-		return maxi(1, int(round(n * _particle_scale_override)))
-	var gs := get_node_or_null("/root/GameSettings")
-	return n if gs == null else maxi(1, int(round(n * gs.particle_count_scale())))
-
-
-# ambient/trail 의 확률 spawn 에 사용 — _pcount 와 동일 스케일
-func _scale() -> float:
-	if _particle_scale_override > 0.0:
-		return _particle_scale_override
-	var gs := get_node_or_null("/root/GameSettings")
-	return 1.0 if gs == null else gs.particle_count_scale()
-const COL_HOT   := Color(1.0, 0.965, 0.85)    # 거의 흰 코어
-const COL_MID   := Color(1.0, 0.820, 0.4)     # #ffd166 — 황금
-const COL_DEEP  := Color(0.784, 0.573, 0.196) # #c89232 — 진금빛
-const COL_SMOKE := Color(0.165, 0.137, 0.078) # 어두운 황갈색 — 그을음
+const COL_HOT := Color(1.0, 0.965, 0.85)  # 거의 흰 코어
+const COL_MID := Color(1.0, 0.820, 0.4)  # #ffd166 — 황금
+const COL_DEEP := Color(0.784, 0.573, 0.196)  # #c89232 — 진금빛
+const COL_SMOKE := Color(0.165, 0.137, 0.078)  # 어두운 황갈색 — 그을음
 
 # 크기/타이밍 — 이 상수만 만지면 된다.
 const ORB_CHARGE_START := 0.12  # 차지 구체 시작
-const ORB_CHARGE_FULL  := 0.36  # 차지 완료
-const CHARGE_TIME      := 0.32  # 차지 시간(s)
-const PROJ_FLIGHT      := 0.45  # 투사체 비행 시간(s)
-const IMPACT_DELAY     := CHARGE_TIME + PROJ_FLIGHT  # battle_manager 동기화용
-const ARC_HEIGHT       := 120.0 # 포물선 최고점 높이(px)
-const BURN_TIME        := 2.0   # 명중 후 잔불(DoT) 지속(s)
-const PSPEED           := 60.0  # HTML(dt*0.06) → Godot(delta*60) 환산 계수
+const ORB_CHARGE_FULL := 0.36  # 차지 완료
+const CHARGE_TIME := 0.32  # 차지 시간(s)
+const PROJ_FLIGHT := 0.45  # 투사체 비행 시간(s)
+const IMPACT_DELAY := CHARGE_TIME + PROJ_FLIGHT  # battle_manager 동기화용
+const ARC_HEIGHT := 120.0  # 포물선 최고점 높이(px)
+const BURN_TIME := 2.0  # 명중 후 잔불(DoT) 지속(s)
+const PSPEED := 60.0  # HTML(dt*0.06) → Godot(delta*60) 환산 계수
 
 ## 투사체 명중 순간 — 화면 플래시·흔들림·SFX·피격 피드백 요청 (battle_scene이 수신)
 signal screen_effect
@@ -51,13 +39,32 @@ var _shock_life := -1.0
 var _heat_life := -1.0
 var _burn_timer := 0.0
 
+
+func _pcount(n: int) -> int:
+	if _particle_scale_override > 0.0:
+		return maxi(1, int(round(n * _particle_scale_override)))
+	var gs := get_node_or_null("/root/GameSettings")
+	return n if gs == null else maxi(1, int(round(n * gs.particle_count_scale())))
+
+
+# ambient/trail 의 확률 spawn 에 사용 — _pcount 와 동일 스케일
+func _scale() -> float:
+	if _particle_scale_override > 0.0:
+		return _particle_scale_override
+	var gs := get_node_or_null("/root/GameSettings")
+	return 1.0 if gs == null else gs.particle_count_scale()
+
+
 static func proj_pos(a: Vector2, b: Vector2, t: float, arc_h: float) -> Vector2:
 	return a.lerp(b, t) + Vector2(0.0, -sin(t * PI) * arc_h)
+
 
 static func _make_orb_tex(c_core: Color, c_mid: Color, c_edge: Color) -> GradientTexture2D:
 	var grad := Gradient.new()
 	grad.offsets = PackedFloat32Array([0.0, 0.42, 0.72, 1.0])
-	grad.colors = PackedColorArray([c_core, c_mid, c_edge, Color(c_edge.r, c_edge.g, c_edge.b, 0.0)])
+	grad.colors = PackedColorArray(
+			[c_core, c_mid, c_edge, Color(c_edge.r, c_edge.g, c_edge.b, 0.0)]
+	)
 	var tex := GradientTexture2D.new()
 	tex.gradient = grad
 	tex.fill = GradientTexture2D.FILL_RADIAL
@@ -66,6 +73,7 @@ static func _make_orb_tex(c_core: Color, c_mid: Color, c_edge: Color) -> Gradien
 	tex.width = 256
 	tex.height = 256
 	return tex
+
 
 func _ready() -> void:
 	set_process(false)
@@ -82,16 +90,20 @@ func _ready() -> void:
 	_fire_layer.setup(self, true)
 	add_child(_fire_layer)
 
+
 func play(caster_pos: Vector2, target_pos: Vector2) -> void:
 	_caster = caster_pos
 	_target = target_pos
 	_charge_orb.position = caster_pos
 	_run()
 
+
 func _run() -> void:
 	var tw := create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	tw.tween_property(_charge_orb, "modulate:a", 1.0, 0.2)
-	tw.parallel().tween_property(_charge_orb, "scale", Vector2(ORB_CHARGE_FULL, ORB_CHARGE_FULL), CHARGE_TIME)
+	tw.parallel().tween_property(
+			_charge_orb, "scale", Vector2(ORB_CHARGE_FULL, ORB_CHARGE_FULL), CHARGE_TIME
+	)
 	set_process(true)
 	await get_tree().create_timer(CHARGE_TIME).timeout
 	if not is_inside_tree():
@@ -102,6 +114,7 @@ func _run() -> void:
 	await get_tree().create_timer(PROJ_FLIGHT + BURN_TIME + 1.5).timeout
 	if is_inside_tree():
 		queue_free()
+
 
 func _spawn_trail(pos: Vector2) -> void:
 	for _i in range(_pcount(8)):
@@ -116,6 +129,7 @@ func _spawn_trail(pos: Vector2) -> void:
 		_particles.append(_mk(pos,
 			Vector2(randf_range(-1.75, 1.75), randf_range(-1.75, 1.75) - 0.4),
 			0.5 + randf() * 0.5, 1.4 + randf() * 1.2, "ember", 0.02))
+
 
 func _spawn_explosion(pos: Vector2) -> void:
 	for _i in range(_pcount(70)):
@@ -137,6 +151,7 @@ func _spawn_explosion(pos: Vector2) -> void:
 			Vector2(cos(a) * sp, sin(a) * sp),
 			1.4 + randf() * 0.9, 26.0 + randf() * 30.0, "smoke", -0.01))
 
+
 func _spawn_burn() -> void:
 	if randf() < 0.7:
 		_particles.append(_mk(_target + Vector2(randf_range(-20.0, 20.0), randf_range(-5.0, 5.0)),
@@ -147,11 +162,24 @@ func _spawn_burn() -> void:
 			Vector2(randf_range(-0.3, 0.3), -0.8 - randf() * 0.9),
 			0.6 + randf() * 0.5, 1.2 + randf() * 1.0, "ember", 0.01))
 
-func _mk(pos: Vector2, vel: Vector2, max_life: float, r: float, kind: String, grav: float) -> Dictionary:
-	return {"pos": pos, "vel": vel, "life": 0.0, "max_life": max_life, "r": r, "kind": kind, "grav": grav}
+
+func _mk(
+		pos: Vector2, vel: Vector2, max_life: float, r: float, kind: String, grav: float
+) -> Dictionary:
+	return {
+		"pos": pos,
+		"vel": vel,
+		"life": 0.0,
+		"max_life": max_life,
+		"r": r,
+		"kind": kind,
+		"grav": grav,
+	}
+
 
 func _rand_off(m: float) -> Vector2:
 	return Vector2(randf_range(-m, m), randf_range(-m, m))
+
 
 func _process(delta: float) -> void:
 	if _proj_t >= 0.0:
@@ -184,6 +212,7 @@ func _process(delta: float) -> void:
 	_smoke_layer.queue_redraw()
 	_fire_layer.queue_redraw()
 
+
 func _on_impact() -> void:
 	_impacted = true
 	_proj_t = -1.0
@@ -192,6 +221,7 @@ func _on_impact() -> void:
 	_heat_life = 0.0
 	_burn_timer = BURN_TIME
 	screen_effect.emit()
+
 
 # 황금 톤 색 변환 — 흰노랑 → 황금 → 진금빛 (fire 의 주황·진홍을 황금 계열로)
 func _fire_color(kind: String, k: float) -> Color:
@@ -207,6 +237,7 @@ func _fire_color(kind: String, k: float) -> Color:
 		return Color(1.0, 0.820, 0.4, 0.7)
 	return Color(0.6, 0.4, 0.15, 0.45)
 
+
 func _draw_smoke_pass(canvas: CanvasItem) -> void:
 	for p in _particles:
 		if p["kind"] != "smoke":
@@ -215,6 +246,7 @@ func _draw_smoke_pass(canvas: CanvasItem) -> void:
 		var a: float = (1.0 - k) * 0.35
 		var r: float = p["r"] * (1.0 + k * 1.6)
 		canvas.draw_circle(p["pos"], r, Color(COL_SMOKE, a))
+
 
 func _draw_fire_pass(canvas: CanvasItem) -> void:
 	for p in _particles:
@@ -247,13 +279,23 @@ func _draw_fire_pass(canvas: CanvasItem) -> void:
 	if _shock_life >= 0.0 and _shock_life <= 1.0:
 		var rad: float = 14.0 + _shock_life * 340.0
 		var sa: float = (1.0 - _shock_life) * 0.85
-		canvas.draw_arc(_target, rad, 0.0, TAU, 48, Color(COL_MID, sa), 1.0 + 4.0 * (1.0 - _shock_life), true)
+		canvas.draw_arc(
+				_target,
+				rad,
+				0.0,
+				TAU,
+				48,
+				Color(COL_MID, sa),
+				1.0 + 4.0 * (1.0 - _shock_life),
+				true
+		)
 	if _proj_t >= 0.0:
 		var pp := proj_pos(_caster, _target, clampf(_proj_t, 0.0, 1.0), ARC_HEIGHT)
 		canvas.draw_circle(pp, 38.0, Color(COL_DEEP, 0.22))
 		canvas.draw_circle(pp, 22.0, Color(COL_MID, 0.5))
 		canvas.draw_circle(pp, 10.0, Color(COL_HOT, 0.9))
 		canvas.draw_circle(pp, 5.0, Color(1, 1, 1, 1))
+
 
 class _DrawLayer:
 	extends Node2D

@@ -15,6 +15,7 @@ const DOT := 2.0
 			source.changed.connect(_sync)
 			_sync()
 
+
 ## 같은 원본에는 같은 상자를 돌려준다. StyleBoxFlat 이 아니면 그대로 돌려준다.
 static func wrap(sb: StyleBox) -> StyleBox:
 	if not (sb is StyleBoxFlat):
@@ -27,10 +28,12 @@ static func wrap(sb: StyleBox) -> StyleBox:
 	sb.set_meta("_px_box", weakref(box))
 	return box
 
+
 func _sync() -> void:
 	for side in [SIDE_LEFT, SIDE_TOP, SIDE_RIGHT, SIDE_BOTTOM]:
 		set_content_margin(side, source.get_margin(side))
 	emit_changed()
+
 
 func _get_draw_rect(rect: Rect2) -> Rect2:
 	if source == null:
@@ -38,6 +41,7 @@ func _get_draw_rect(rect: Rect2) -> Rect2:
 	var r := rect.grow_individual(source.expand_margin_left, source.expand_margin_top,
 		source.expand_margin_right, source.expand_margin_bottom)
 	return r.merge(Rect2(r.position + source.shadow_offset, r.size).grow(source.shadow_size + DOT))
+
 
 func _draw(ci: RID, rect: Rect2) -> void:
 	if source == null:
@@ -52,7 +56,11 @@ func _draw(ci: RID, rect: Rect2) -> void:
 		return
 	# 가는 선으로 쓰는 상자는 한 점 굵기로 채운다
 	if minf(r.size.x, r.size.y) < DOT * 2.0:
-		var edge := source.get_border_width_min() > 0 or not source.draw_center or source.bg_color.a == 0.0
+		var edge := (
+				source.get_border_width_min() > 0
+				or not source.draw_center
+				or source.bg_color.a == 0.0
+		)
 		var line := source.border_color if edge else source.bg_color
 		_fill(ci, Rect2(r.position, r.size.max(Vector2(DOT, DOT))), line)
 		return
@@ -83,9 +91,11 @@ func _draw(ci: RID, rect: Rect2) -> void:
 	if any and source.border_color.a > 0.0:
 		_shape(ci, r, rad, bw, source.border_color, false)
 
+
 func _fill(ci: RID, r: Rect2, c: Color) -> void:
 	if r.size.x > 0.0 and r.size.y > 0.0:
 		RenderingServer.canvas_item_add_rect(ci, r, c)
+
 
 ## 반지름 n점 모서리에서 y번째 줄이 안으로 들어가는 점 수
 func _inset(n: float, y: float) -> float:
@@ -94,6 +104,7 @@ func _inset(n: float, y: float) -> float:
 	if n == 1.0:
 		return 1.0
 	return roundf(n - sqrt(maxf(0.0, n * n - (n - y - 0.5) * (n - y - 0.5))))
+
 
 # solid: 속까지 채운다. 아니면 bw 두께의 테두리만.
 func _shape(ci: RID, r: Rect2, rad: Array, bw: Array, c: Color, solid: bool) -> void:
@@ -118,19 +129,29 @@ func _shape(ci: RID, r: Rect2, rad: Array, bw: Array, c: Color, solid: bool) -> 
 			continue
 		# 안쪽 모서리는 테두리 두께만큼 작은 원
 		if bw[0] > 0.0:
-			var ix: float = r.position.x + bw[0] + _inset(maxf(lr - bw[0] / DOT, 0.0), row[2] - edge) * DOT
+			var ix: float = r.position.x + bw[0] + _inset(
+					maxf(lr - bw[0] / DOT, 0.0), row[2] - edge
+			) * DOT
 			_fill(ci, Rect2(x0, row[0], maxf(ix - x0, DOT), row[1]), c)
 		if bw[2] > 0.0:
-			var jx: float = r.end.x - bw[2] - _inset(maxf(rr - bw[2] / DOT, 0.0), row[2] - edge) * DOT
+			var jx: float = r.end.x - bw[2] - _inset(
+					maxf(rr - bw[2] / DOT, 0.0), row[2] - edge
+			) * DOT
 			_fill(ci, Rect2(minf(jx, x1 - DOT), row[0], maxf(x1 - jx, DOT), row[1]), c)
+
 
 # 위는 밝게 아래는 어둡게 한 줄씩 — 도트 상자의 두께감
 func _bevel(ci: RID, r: Rect2, bw: Array, rad: Array) -> void:
 	var gap: float = maxf(rad.max() - 1.0, 0.0) * DOT
 	var x: float = r.position.x + bw[0] + gap
 	var w: float = r.size.x - bw[0] - bw[2] - gap * 2.0
-	_fill(ci, Rect2(x, r.position.y + bw[1], w, DOT), Color(source.border_color.lightened(0.2), 0.16))
+	_fill(
+			ci,
+			Rect2(x, r.position.y + bw[1], w, DOT),
+			Color(source.border_color.lightened(0.2), 0.16)
+	)
 	_fill(ci, Rect2(x, r.end.y - bw[3] - DOT, w, DOT), Color(0, 0, 0, 0.35))
+
 
 # 번지는 빛·그림자 대신 바깥으로 갈수록 옅어지는 계단 테
 func _glow(ci: RID, r: Rect2) -> void:

@@ -13,8 +13,11 @@ var _msg: Label = null
 var _closing := false
 var _on_escape := Callable()
 
+
 # left, right = [문구, 눌렀을 때 부를 함수]. 닫기만 하는 단추는 Callable() 을 준다.
-static func open(parent: Node, message: String, left: Array, right: Array, on_escape := Callable()) -> CanvasLayer:
+static func open(
+		parent: Node, message: String, left: Array, right: Array, on_escape := Callable()
+) -> CanvasLayer:
 	var popup: CanvasLayer = new()
 	popup._on_escape = on_escape
 	popup._build(message, left, right)
@@ -22,6 +25,7 @@ static func open(parent: Node, message: String, left: Array, right: Array, on_es
 	LabelUtils.fit_text(popup._msg, 20, 14)  # 화면에 붙은 뒤에만 잰다
 	popup._pop_in()
 	return popup
+
 
 func _build(message: String, left: Array, right: Array) -> void:
 	layer = 50
@@ -59,6 +63,7 @@ func _build(message: String, left: Array, right: Array) -> void:
 	_add_button(left, "VowButton", x)
 	_add_button(right, "PrimaryButton", x + BTN.x + GAP)
 
+
 func _add_button(choice: Array, variation: String, x: float) -> void:
 	var btn := Button.new()
 	btn.text = choice[0]
@@ -73,6 +78,7 @@ func _add_button(choice: Array, variation: String, x: float) -> void:
 	_panel.add_child(btn)
 	SacredTheme.animate_button(btn)
 
+
 func _choose(action: Callable) -> void:
 	if _closing:
 		return
@@ -80,12 +86,16 @@ func _choose(action: Callable) -> void:
 	if action.is_valid():
 		action.call()
 
+
 func _pop_in() -> void:
 	_panel.modulate.a = 0.0
 	_panel.scale = Vector2(0.95, 0.95)
-	var tw := create_tween().set_parallel(true).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	var tw := create_tween().set_parallel(true).set_trans(
+			Tween.TRANS_CUBIC
+	).set_ease(Tween.EASE_OUT)
 	tw.tween_property(_panel, "modulate:a", 1.0, 0.20)
 	tw.tween_property(_panel, "scale", Vector2.ONE, 0.18)
+
 
 func close() -> void:
 	if _closing:
@@ -95,6 +105,7 @@ func close() -> void:
 	tw.tween_property(_panel, "modulate:a", 0.0, 0.15)
 	tw.tween_property(_panel, "scale", Vector2(0.95, 0.95), 0.15)
 	tw.chain().tween_callback(queue_free)
+
 
 func _unhandled_input(ev: InputEvent) -> void:
 	if ev is InputEventKey and ev.pressed and ev.keycode == KEY_ESCAPE:

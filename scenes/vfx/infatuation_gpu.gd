@@ -17,10 +17,11 @@ var _gpu_amb_sparkle: GPUParticles2D
 var _amb_made: bool = false
 
 # trail emitters — 5 hearts 각각 heart + sparkle + halo emitter (총 15).
-var _gpu_trail_emitters: Array[GPUParticles2D] = []      # heart_small × 5
-var _gpu_trail_sparkles: Array[GPUParticles2D] = []      # sparkle × 5
-var _gpu_trail_halos: Array[GPUParticles2D] = []         # halo × 5 (비행 hearts halo)
+var _gpu_trail_emitters: Array[GPUParticles2D] = []  # heart_small × 5
+var _gpu_trail_sparkles: Array[GPUParticles2D] = []  # sparkle × 5
+var _gpu_trail_halos: Array[GPUParticles2D] = []  # halo × 5 (비행 hearts halo)
 var _trail_setup: bool = false
+
 
 func _setup_trail_emitters() -> void:
 	if _trail_setup:
@@ -86,15 +87,18 @@ func _setup_trail_emitters() -> void:
 			"size_base": 22.86,  # 32 / 1.4 (halo_tex 안쪽 반경 매핑)
 			"texture": _Helpers.halo_tex(),
 			"one_shot": false, "explosiveness": 0.0,
-			"start_alpha": 1.0, "mid_alpha": 1.0, "end_alpha": 1.0,  # halo 는 alpha 고정 (페이드 X — 텍스처 자체 alpha 사용)
+			# halo 는 alpha 고정 (페이드 X — 텍스처 자체 alpha 사용)
+			"start_alpha": 1.0, "mid_alpha": 1.0, "end_alpha": 1.0,
 		})
 		halo.emitting = false
 		add_child(halo)
 		_gpu_trail_halos.append(halo)
 
+
 # super 의 _spawn_trail override — heart_small + sparkle 모두 GPU. super CPU _particles 안 채움.
 func _spawn_trail(_pos: Vector2, _tint: String) -> void:
 	pass
+
 
 func _process(delta: float) -> void:
 	super._process(delta)
@@ -132,6 +136,7 @@ func _process(delta: float) -> void:
 			_gpu_trail_emitters[i].emitting = false
 			_gpu_trail_sparkles[i].emitting = false
 			_gpu_trail_halos[i].emitting = false
+
 
 # ── impact burst ──
 # 원본:
@@ -234,6 +239,7 @@ func _spawn_impact_burst() -> void:
 	smoke.position = b
 	smoke.z_index = -1
 	add_child(smoke)
+
 
 # ── ambient (BUFF_TIME 동안 매 프레임) ──
 # 원본:

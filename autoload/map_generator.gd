@@ -5,9 +5,10 @@ extends RefCounted
 
 const MapNodeRes = preload("res://resources/map_node_resource.gd")
 
-const FLOORS := 15   # 총 15층 (floor 0~14, floor 14 = 보스)
-const COLS := 7      # 7열 (col 0~6)
-const PATHS := 6     # 동시 진행 경로 수
+const FLOORS := 15  # 총 15층 (floor 0~14, floor 14 = 보스)
+const COLS := 7  # 7열 (col 0~6)
+const PATHS := 6  # 동시 진행 경로 수
+
 
 static func generate(act: int = 1, seed_value: int = -1) -> Array:
 	var rng := RandomNumberGenerator.new()
@@ -16,6 +17,7 @@ static func generate(act: int = 1, seed_value: int = -1) -> Array:
 	else:
 		rng.randomize()
 	return _generate_with_rng(act, rng)
+
 
 static func _generate_with_rng(act: int, rng: RandomNumberGenerator) -> Array:
 	# grid[floor][col] = node_id, -1이면 노드 없음
@@ -27,7 +29,7 @@ static func _generate_with_rng(act: int, rng: RandomNumberGenerator) -> Array:
 		grid.append(row)
 
 	var nodes: Array = []
-	var edges_set: Dictionary = {}   # 교차 검출용: _edge_key(from,to) → true
+	var edges_set: Dictionary = {}  # 교차 검출용: _edge_key(from,to) → true
 
 	# Phase 1: 시작 컬럼 6개 선정 (최소 2 distinct 보장)
 	var starts: Array = []
@@ -59,6 +61,7 @@ static func _generate_with_rng(act: int, rng: RandomNumberGenerator) -> Array:
 
 	return nodes
 
+
 # 노드 생성 또는 기존 노드 ID 반환 (node_id == nodes 배열 인덱스 invariant 유지)
 static func _ensure(grid: Array, nodes: Array, flr: int, col: int) -> int:
 	if grid[flr][col] != -1:
@@ -71,6 +74,7 @@ static func _ensure(grid: Array, nodes: Array, flr: int, col: int) -> int:
 	grid[flr][col] = node.node_id
 	return node.node_id
 
+
 # 엣지 추가 (중복 방지, connections/parents 동시 설정)
 static func _add_edge(edges_set: Dictionary, nodes: Array, from_id: int, to_id: int) -> void:
 	var key := _edge_key(from_id, to_id)
@@ -82,8 +86,11 @@ static func _add_edge(edges_set: Dictionary, nodes: Array, from_id: int, to_id: 
 	if from_id not in nodes[to_id].parents:
 		nodes[to_id].parents.append(from_id)
 
+
 # 다음 컬럼 선택 (교차 금지 적용)
-static func _step(col: int, flr: int, rng: RandomNumberGenerator, edges_set: Dictionary, grid: Array) -> int:
+static func _step(
+		col: int, flr: int, rng: RandomNumberGenerator, edges_set: Dictionary, grid: Array
+) -> int:
 	var candidates: Array = []
 	for delta: int in [-1, 0, 1]:
 		var nc: int = col + delta
@@ -96,16 +103,21 @@ static func _step(col: int, flr: int, rng: RandomNumberGenerator, edges_set: Dic
 		return col
 	return candidates[rng.randi_range(0, candidates.size() - 1)]
 
+
 # (floor, from_col)→(floor+1, to_col) 엣지가 (floor, to_col)→(floor+1, from_col)와 교차하는지 검사
-static func _would_cross(grid: Array, edges_set: Dictionary, flr: int, from_col: int, to_col: int) -> bool:
+static func _would_cross(
+		grid: Array, edges_set: Dictionary, flr: int, from_col: int, to_col: int
+) -> bool:
 	var mirror_from: int = grid[flr][to_col]
 	var mirror_to: int = grid[flr + 1][from_col]
 	if mirror_from == -1 or mirror_to == -1:
 		return false
 	return edges_set.has(_edge_key(mirror_from, mirror_to))
 
+
 static func _edge_key(from_id: int, to_id: int) -> int:
 	return from_id * 1000 + to_id  # 최대 노드 수 << 1000 이므로 충돌 없음
+
 
 static func _distinct_count(arr: Array) -> int:
 	var seen := {}
@@ -113,7 +125,10 @@ static func _distinct_count(arr: Array) -> int:
 		seen[v] = true
 	return seen.size()
 
-static func _assign_room_types(grid: Array, nodes: Array, rng: RandomNumberGenerator, _act: int) -> void:
+
+static func _assign_room_types(
+		grid: Array, nodes: Array, rng: RandomNumberGenerator, _act: int
+) -> void:
 	for f in range(FLOORS - 1):  # 0..13 (floor 14 = 보스, Phase 3에서 이미 설정)
 		for c in range(COLS):
 			var nid: int = grid[f][c]
@@ -127,13 +142,16 @@ static func _assign_room_types(grid: Array, nodes: Array, rng: RandomNumberGener
 			else:
 				node.room_type = _weighted_room_type(node, nodes, f, c, grid, rng)
 
-static func _weighted_room_type(node: Resource, nodes: Array, flr: int, col: int, grid: Array, rng: RandomNumberGenerator) -> MapNodeRes.RoomType:
+
+static func _weighted_room_type(
+		node: Resource, nodes: Array, flr: int, col: int, grid: Array, rng: RandomNumberGenerator
+) -> MapNodeRes.RoomType:
 	var weights := {
 		MapNodeRes.RoomType.BATTLE: 50,
-		MapNodeRes.RoomType.EVENT:  20,
-		MapNodeRes.RoomType.ELITE:  14,
-		MapNodeRes.RoomType.REST:   10,
-		MapNodeRes.RoomType.SHOP:    6,
+		MapNodeRes.RoomType.EVENT: 20,
+		MapNodeRes.RoomType.ELITE: 14,
+		MapNodeRes.RoomType.REST: 10,
+		MapNodeRes.RoomType.SHOP: 6,
 	}
 
 	# 층 기반 제한
@@ -162,6 +180,7 @@ static func _weighted_room_type(node: Resource, nodes: Array, flr: int, col: int
 		weights[rt] = 0
 
 	return _pick_weighted(weights, rng)
+
 
 static func _pick_weighted(weights: Dictionary, rng: RandomNumberGenerator) -> MapNodeRes.RoomType:
 	var total := 0

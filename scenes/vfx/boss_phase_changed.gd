@@ -8,36 +8,23 @@ extends Node2D
 # 파티클 갯수 — GameSettings.particle_count_scale 적용
 var _particle_scale_override: float = -1.0
 
-func _pcount(n: int) -> int:
-	if _particle_scale_override > 0.0:
-		return maxi(1, int(round(n * _particle_scale_override)))
-	var gs := get_node_or_null("/root/GameSettings")
-	return n if gs == null else maxi(1, int(round(n * gs.particle_count_scale())))
+const COL_HOT := Color(1.0, 1.0, 1.0)
+const COL_RIM := Color(1.0, 0.541, 0.164)  # #ff8a2a 주황
+const COL_RIM_HOT := Color(1.0, 0.843, 0.415)  # #ffd76a 황금
+const COL_BLOOD := Color(0.850, 0.290, 0.313)  # #d94a50
+const COL_BLOOD_DEEP := Color(0.290, 0.050, 0.062)  # #4a0d10
+const COL_BRASS := Color(0.909, 0.784, 0.470)  # #e8c878
 
-func _scale() -> float:
-	if _particle_scale_override > 0.0:
-		return _particle_scale_override
-	var gs := get_node_or_null("/root/GameSettings")
-	return 1.0 if gs == null else gs.particle_count_scale()
-
-
-const COL_HOT       := Color(1.0, 1.0, 1.0)
-const COL_RIM       := Color(1.0, 0.541, 0.164)         # #ff8a2a 주황
-const COL_RIM_HOT   := Color(1.0, 0.843, 0.415)         # #ffd76a 황금
-const COL_BLOOD     := Color(0.850, 0.290, 0.313)       # #d94a50
-const COL_BLOOD_DEEP := Color(0.290, 0.050, 0.062)      # #4a0d10
-const COL_BRASS     := Color(0.909, 0.784, 0.470)       # #e8c878
-
-const BUILD_TIME    := 0.5     # rumble + aura 강화 (긴장감 빌드업)
-const PEAK_DELAY    := 0.65    # core erupt + screen_effect
-const IMPACT_DELAY  := PEAK_DELAY
-const HOLD_TIME     := 1.4     # shockwave 확장 + holdTint 잔존 + title 표시
-const FADE_TIME     := 0.7
-const RING_RADIUS   := 240.0   # 보스 발치 큰 ring (더 큰)
-const RING_SQUASH   := 0.32
-const AURA_R        := 280.0   # 보스 둘레 aura (더 큰)
-const CORE_R        := 42.0    # white-hot core 시작 반경
-const PSPEED        := 60.0
+const BUILD_TIME := 0.5  # rumble + aura 강화 (긴장감 빌드업)
+const PEAK_DELAY := 0.65  # core erupt + screen_effect
+const IMPACT_DELAY := PEAK_DELAY
+const HOLD_TIME := 1.4  # shockwave 확장 + holdTint 잔존 + title 표시
+const FADE_TIME := 0.7
+const RING_RADIUS := 240.0  # 보스 발치 큰 ring (더 큰)
+const RING_SQUASH := 0.32
+const AURA_R := 280.0  # 보스 둘레 aura (더 큰)
+const CORE_R := 42.0  # white-hot core 시작 반경
+const PSPEED := 60.0
 
 ## 화면 플래시 + screen shake + SFX (peak = core erupt 시점)
 signal screen_effect
@@ -46,6 +33,27 @@ var _target := Vector2.ZERO
 var _ground_pos := Vector2.ZERO
 var _has_ground: bool = false
 
+var _age := -1.0
+var _impact_emitted := false
+var _particles: Array = []
+var _ground_layer: Node2D
+var _glow_layer: Node2D
+
+
+func _pcount(n: int) -> int:
+	if _particle_scale_override > 0.0:
+		return maxi(1, int(round(n * _particle_scale_override)))
+	var gs := get_node_or_null("/root/GameSettings")
+	return n if gs == null else maxi(1, int(round(n * gs.particle_count_scale())))
+
+
+func _scale() -> float:
+	if _particle_scale_override > 0.0:
+		return _particle_scale_override
+	var gs := get_node_or_null("/root/GameSettings")
+	return 1.0 if gs == null else gs.particle_count_scale()
+
+
 func set_ground_anchor(pos: Vector2) -> void:
 	_ground_pos = pos
 	_has_ground = true
@@ -53,14 +61,10 @@ func set_ground_anchor(pos: Vector2) -> void:
 		_ground_layer.z_as_relative = false
 		_ground_layer.z_index = int(pos.y) - 1
 
+
 func _foot_pos() -> Vector2:
 	return _ground_pos if _has_ground else _target + Vector2(0.0, 60.0)
 
-var _age := -1.0
-var _impact_emitted := false
-var _particles: Array = []
-var _ground_layer: Node2D
-var _glow_layer: Node2D
 
 func _ready() -> void:
 	set_process(false)
@@ -73,6 +77,7 @@ func _ready() -> void:
 	add_child(_glow_layer)
 	_glow_layer.set_meta("pass", "glow")
 
+
 func play(_caster_pos: Vector2, target_pos: Vector2) -> void:
 	_target = target_pos
 	_age = 0.0
@@ -80,6 +85,7 @@ func play(_caster_pos: Vector2, target_pos: Vector2) -> void:
 	await get_tree().create_timer(IMPACT_DELAY + HOLD_TIME + FADE_TIME + 0.1).timeout
 	if is_inside_tree():
 		queue_free()
+
 
 # build 단계 — 외곽에서 보스 위치로 빠르게 수렴하는 motes (에너지 흡수)
 func _spawn_inflow(intensity: int) -> void:
@@ -108,6 +114,7 @@ func _spawn_inflow(intensity: int) -> void:
 			"target_x": ctr.x,
 			"target_y": ctr.y,
 		})
+
 
 # peak (core erupt) — 외곽 큰 sparks + 발치 dust 폭발
 func _spawn_peak_burst() -> void:
@@ -155,6 +162,7 @@ func _spawn_peak_burst() -> void:
 			"grav": -0.005,
 		})
 
+
 # hold 동안 — ember 잔존 (분노 잔불)
 func _spawn_hold_ember() -> void:
 	var foot: Vector2 = _foot_pos()
@@ -168,6 +176,7 @@ func _spawn_hold_ember() -> void:
 			"kind": "spark",
 			"tint": "rim",
 		})
+
 
 func _process(delta: float) -> void:
 	_age += delta
@@ -208,11 +217,13 @@ func _process(delta: float) -> void:
 	_ground_layer.queue_redraw()
 	_glow_layer.queue_redraw()
 
+
 func _global_alpha() -> float:
 	if _age < IMPACT_DELAY + HOLD_TIME:
 		return clampf(_age / 0.15, 0.0, 1.0)
 	var t: float = (_age - (IMPACT_DELAY + HOLD_TIME)) / FADE_TIME
 	return clampf(1.0 - t, 0.0, 1.0)
+
 
 # ── ground (가산, 보스 뒤) — 큰 발치 ring + 보스 둘레 aura + holdTint + dust ──
 func _draw_ground_pass(canvas: CanvasItem) -> void:
@@ -243,6 +254,7 @@ func _draw_ground_pass(canvas: CanvasItem) -> void:
 		var r: float = p["size"] * (1.0 + k * 1.3)
 		canvas.draw_circle(p["pos"], r, Color(COL_BLOOD_DEEP, a))
 
+
 # 보스 둘레 큰 aura — 주황·빨강 그라데이션, peak 후 확장
 func _draw_aura(canvas: CanvasItem, ga: float) -> void:
 	var grow: float = clampf(_age / 0.5, 0.0, 1.0)
@@ -268,6 +280,7 @@ func _draw_aura(canvas: CanvasItem, ga: float) -> void:
 	canvas.draw_circle(ctr, r * 0.65, Color(COL_RIM, alpha * 0.55))
 	# 코어 (옅은 빨강)
 	canvas.draw_circle(ctr, r * 0.35, Color(COL_BLOOD, alpha * 0.4))
+
 
 # 발치 큰 회전 ring — 외원 + 점선 + 6 방향 마커
 func _draw_ring(canvas: CanvasItem, ga: float) -> void:
@@ -310,6 +323,7 @@ func _draw_ring(canvas: CanvasItem, ga: float) -> void:
 			mp + Vector2(0, -sz), mp + Vector2(sz, 0),
 			mp + Vector2(0, sz), mp + Vector2(-sz, 0),
 		]), Color(COL_RIM_HOT, alpha * 0.95))
+
 
 # ── glow (가산, 보스 앞) — core erupt + 4겹 shockwave + 외곽 sparks ──
 func _draw_glow_pass(canvas: CanvasItem) -> void:
@@ -359,11 +373,16 @@ func _draw_glow_pass(canvas: CanvasItem) -> void:
 			var dir := Vector2(cos(ang), sin(ang)) * stl
 			canvas.draw_line(p["pos"] - dir, p["pos"], col, 1.0, true)
 
+
 func _spark_color(tint: String, a: float) -> Color:
 	match tint:
-		"hot":   return Color(COL_HOT.r, COL_HOT.g, COL_HOT.b, a)
-		"blood": return Color(COL_BLOOD.r, COL_BLOOD.g, COL_BLOOD.b, a)
-		_:        return Color(COL_RIM_HOT.r, COL_RIM_HOT.g, COL_RIM_HOT.b, a)
+		"hot":
+			return Color(COL_HOT.r, COL_HOT.g, COL_HOT.b, a)
+		"blood":
+			return Color(COL_BLOOD.r, COL_BLOOD.g, COL_BLOOD.b, a)
+		_:
+			return Color(COL_RIM_HOT.r, COL_RIM_HOT.g, COL_RIM_HOT.b, a)
+
 
 # build-up — 보스 가슴 위치 작은 charging glow (BUILD_TIME 동안 강해짐, peak 직후 소멸)
 func _draw_build_glow(canvas: CanvasItem, ga: float) -> void:
@@ -383,6 +402,7 @@ func _draw_build_glow(canvas: CanvasItem, ga: float) -> void:
 	canvas.draw_circle(ctr, r * 2.5, Color(COL_BLOOD, alpha * 0.35))
 	canvas.draw_circle(ctr, r * 1.5, Color(COL_RIM, alpha * 0.65))
 	canvas.draw_circle(ctr, r * 0.6, Color(COL_HOT, alpha * 0.95))
+
 
 # core erupt — peak 시점 중심 white-hot 폭발 (scale 0.1→2.2→3.5)
 func _draw_core(canvas: CanvasItem, ga: float) -> void:
@@ -419,6 +439,7 @@ func _draw_core(canvas: CanvasItem, ga: float) -> void:
 	# 흰 코어
 	canvas.draw_circle(ctr, r * 0.45, Color(COL_HOT, alpha * 0.98))
 
+
 # 보스 머리 위 vertical streaks — peak 부터 위로 솟구치는 빛기둥 (6개)
 func _draw_vertical_streaks(canvas: CanvasItem, ga: float) -> void:
 	var t: float = (_age - IMPACT_DELAY) / 0.9
@@ -444,6 +465,7 @@ func _draw_vertical_streaks(canvas: CanvasItem, ga: float) -> void:
 		canvas.draw_line(ctr + Vector2(x_off, 0.0), Vector2(ctr.x + x_off, top_y),
 			Color(COL_HOT, line_a * 0.5), 0.8, true)
 
+
 # 6겹 shockwave — peak 부터 1.8s 동안 확장
 func _draw_shockwave(canvas: CanvasItem, delay: float, ga: float, base_col: Color) -> void:
 	var t: float = (_age - IMPACT_DELAY - delay) / 1.8
@@ -462,6 +484,7 @@ func _draw_shockwave(canvas: CanvasItem, delay: float, ga: float, base_col: Colo
 	var rad: float = 60.0 * sc
 	var thick: float = lerpf(5.0, 0.5, t)
 	canvas.draw_arc(ctr, rad, 0.0, TAU, 64, Color(base_col, alpha), thick, true)
+
 
 # ── 블렌드 분리 레이어 ──
 class _DrawLayer:

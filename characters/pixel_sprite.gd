@@ -33,14 +33,18 @@ var _off := false  # 표적까지 절반 넘게 달려왔는지
 var take := 0  # 몇 번째 동작인지
 var _next := ""  # 하던 동작을 마친 뒤 이어서 할 버프·디버프 동작
 
+
 static func has(id: String) -> bool:
 	return enabled and SHEETS.has(id)
+
 
 static func path(id: String) -> String:
 	return _DIR + id + ".png"
 
+
 static func moves_path(id: String) -> String:
 	return _MOVES + id + ".png"
+
 
 # 동작을 시작하고 마지막으로 닿는 순간까지의 시간(초). 닿는 순간이 없으면 0
 static func hit_time(id: String, anim: String) -> float:
@@ -52,26 +56,37 @@ static func hit_time(id: String, anim: String) -> float:
 		beats += a["holds"][i]
 	return beats / float(a["fps"])
 
+
 # 전투 밖(도감·영웅 선택)에 세우는 대기 자세 한 장
 static func still(id: String) -> AtlasTexture:
 	var m: Dictionary = SHEETS[id]
 	var atlas := AtlasTexture.new()
 	atlas.atlas = load(path(id))
-	atlas.region = Rect2(m["root"][0] + m["box"][0], m["anims"]["idle"]["row"] * m["h"] + m["root"][1] + m["box"][1], m["box"][2], m["box"][3])
+	atlas.region = Rect2(
+			m["root"][0] + m["box"][0],
+			m["anims"]["idle"]["row"] * m["h"] + m["root"][1] + m["box"][1],
+			m["box"][2],
+			m["box"][3]
+	)
 	return atlas
+
 
 # 차례 표시줄에 쓰는 얼굴 조각
 static func face(id: String) -> AtlasTexture:
 	var m: Dictionary = SHEETS[id]
 	var atlas := AtlasTexture.new()
 	atlas.atlas = load(path(id))
-	atlas.region = Rect2(m["root"][0] + m["face"][0], m["root"][1] + m["face"][1], m["face"][2], m["face"][2])
+	atlas.region = Rect2(
+			m["root"][0] + m["face"][0], m["root"][1] + m["face"][1], m["face"][2], m["face"][2]
+	)
 	return atlas
+
 
 func _init() -> void:
 	centered = false
 	region_enabled = true
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+
 
 func _ready() -> void:
 	# 부모의 가로세로 배율이 달라서(1.44, 2.4) 거꾸로 나눠 점을 정사각형으로 맞춘다. 좌우 반전은 그대로 물려받는다.
@@ -79,14 +94,19 @@ func _ready() -> void:
 	scale = Vector2(DOT, DOT) / ext
 	position = Vector2(0.0, _FOOT_Y / ext.y)
 
+
 func setup(id: String) -> void:
 	_meta = SHEETS[id]
 	_sheet = load(path(id))
-	_moves = load(moves_path(id)) if _meta["anims"].values().any(func(a: Dictionary) -> bool: return a.has("frames")) else null
+	_moves = load(moves_path(id)) if _meta["anims"].values().any(
+			func(a: Dictionary) -> bool: return a.has("frames")
+	) else null
 	_anim = ""
 	play("idle")
 
-# hurt / buff / debuff / death / phase / idle 과 공격·시전 동작(characters/motion_pick.gd). 시트에 없는 동작은 무시한다.
+
+# hurt / buff / debuff / death / phase / idle 과 공격·시전 동작(characters/motion_pick.gd). 시트에 없는 동작은
+# 무시한다.
 # hit_at 이 있으면 그 시각(초)에 닿도록 앞부분의 빠르기를 맞춘다.
 # target(표적 캐릭터의 전역 위치)이 있으면 달려드는 동작은 무기가 그 자리에 닿을 때까지 나간다.
 func play(anim: String, hit_at := -1.0, strong := false, target := Vector2.INF) -> void:
@@ -129,6 +149,7 @@ func play(anim: String, hit_at := -1.0, strong := false, target := Vector2.INF) 
 	_show_frame(randi() % _meta["anims"][anim]["holds"].size() if anim == "idle" else 0)
 	set_process(true)
 
+
 # 쓰러진 채로 전투에 들어온 캐릭터 — 쓰러지는 동작 없이 마지막 자세로 둔다.
 func lie_dead() -> void:
 	if not _meta["anims"].has("death"):
@@ -141,6 +162,7 @@ func lie_dead() -> void:
 	z_index = 0
 	_show_frame(_meta["anims"]["death"]["holds"].size() - 1)
 	set_process(false)
+
 
 func _process(delta: float) -> void:
 	_left -= delta * (_lead if _before_hit() else _speed)
@@ -161,6 +183,7 @@ func _process(delta: float) -> void:
 		_slide = _slide.move_toward(Vector2.ZERO, maxf(_slide.length(), 60.0) * delta / _SLIDE_TIME)
 		_place()
 
+
 func _show_frame(i: int) -> void:
 	var a: Dictionary = _meta["anims"][_anim]
 	if _strong and i > 0 and _before_hit() and is_inside_tree():
@@ -180,6 +203,7 @@ func _show_frame(i: int) -> void:
 	if not _held.is_empty():
 		_move_held()
 
+
 # 표적까지 나아간 만큼 그림과 발 그림자를 옮긴다. 오래 머무는 프레임은 마지막 두 박자에만 다음 자리로 옮겨 간다.
 func _place() -> void:
 	if get_parent() == null:
@@ -190,11 +214,17 @@ func _place() -> void:
 		var go: Array = a["go"]
 		var last: float = go[int(a["hits"][-1])]
 		var then: float = go[mini(_frame + 1, go.size() - 1)]
-		var along := lerpf(go[_frame], then, clampf(1.0 - _left * a["fps"] / minf(a["holds"][_frame], 2.0), 0.0, 1.0))
+		var along := lerpf(
+				go[_frame],
+				then,
+				clampf(1.0 - _left * a["fps"] / minf(a["holds"][_frame], 2.0), 0.0, 1.0)
+		)
 		if along >= last * 0.5 and not _off:
 			_off = true
 			_unveil()
-		at = (_rush * minf(along / last, 1.0) + Vector2(maxf(0.0, along - last), 0.0) - Vector2(go[_frame], 0.0)).round()
+		at = (_rush * minf(along / last, 1.0) + Vector2(
+				maxf(0.0, along - last), 0.0
+		) - Vector2(go[_frame], 0.0)).round()
 		_spot = at + Vector2(go[_frame], 0.0)
 	else:
 		_spot = Vector2.ZERO
@@ -202,13 +232,18 @@ func _place() -> void:
 	_spot += _slide
 	var ext: Vector2 = (get_parent() as Node2D).scale.abs()
 	position = (Vector2(0.0, _FOOT_Y) + at * DOT) / ext
-	var shadow: Variant = get_parent().get_meta("ground_shadow") if get_parent().has_meta("ground_shadow") else null
+	var shadow: Variant = (
+			get_parent().get_meta("ground_shadow")
+			if get_parent().has_meta("ground_shadow")
+			else null
+	)
 	if is_instance_valid(shadow):
 		shadow.offset = away()
 	for fx: Variant in _riders:
 		if is_instance_valid(fx):
 			fx.position = away()
 	_riders = _riders.filter(is_instance_valid)
+
 
 # 내민 무기의 끝이 표적의 몸 가운데에 닿는 자리까지의 거리(점)
 func _rush_to(target: Vector2) -> Vector2:
@@ -222,9 +257,11 @@ func _rush_to(target: Vector2) -> Vector2:
 	var tip: float = f[4] + f[2] - a["go"][i]
 	return Vector2(maxf(a["go"][i], gap.x * signf(body.scale.x) - tip), gap.y)
 
+
 func _before_hit() -> bool:
 	var hits: Array = _meta["anims"][_anim].get("hits", []) if _anim != "" else []
 	return not hits.is_empty() and _frame < int(hits[-1])
+
 
 # 지금 자세를 옅은 푸른빛으로 남긴다 (강한 공격만)
 func _leave_ghost() -> void:
@@ -246,6 +283,7 @@ func _leave_ghost() -> void:
 	tw.tween_property(g, "modulate:a", 0.0, 0.22 / maxf(_speed, 0.01))
 	tw.tween_callback(g.queue_free)
 
+
 # 지금 동작이 닿는 순간 손이나 무기가 나가 있는 거리(화면 픽셀). toward: 상대가 있는 쪽(1 오른쪽, -1 왼쪽)
 func reach(toward: float) -> float:
 	var a: Dictionary = _meta["anims"].get(_anim, {})
@@ -257,6 +295,7 @@ func reach(toward: float) -> float:
 	var side: float = toward * signf((get_parent() as Node2D).scale.x)
 	return maxf(0.0, (f[4] + f[2] - ran if side > 0.0 else -f[4]) * DOT)
 
+
 # 투사체가 나가는 손(활은 화살촉)의 전역 자리. 몬스터는 내민 손이나 입 한 곳(tip). 내쏘는 동작이 아니면 INF
 func hand() -> Vector2:
 	var hands: Array = _meta["anims"].get(_anim, {}).get("hand", [])
@@ -266,6 +305,7 @@ func hand() -> Vector2:
 	var body: Node2D = get_parent()
 	return body.global_position + Vector2(h[0] * signf(body.scale.x) * DOT, _FOOT_Y + h[1] * DOT)
 
+
 # 몬스터가 내쏘는 자리: 지금 동작이 닿는 순간 내민 손이나 입의 전역 자리. 없으면 INF
 func tip() -> Vector2:
 	var t: Array = _meta["anims"].get(_anim, {}).get("tip", [])
@@ -274,16 +314,19 @@ func tip() -> Vector2:
 	var body: Node2D = get_parent()
 	return body.global_position + Vector2(t[0] * signf(body.scale.x) * DOT, _FOOT_Y + t[1] * DOT)
 
+
 # 몸에 거는 이펙트를 싣는다
 func ride(fx: Node2D) -> void:
 	_riders.append(fx)
 	fx.position = away()
+
 
 # 주문과 투사체를 손에 쥔다. 내쏘는 순간까지 손을 따라다니다가 그 자리에서 날아간다.
 func carry(fx: Node2D) -> void:
 	if hand().is_finite() and "_caster" in fx:
 		_held.append(fx)
 		_move_held()
+
 
 func _move_held() -> void:
 	var at := hand()
@@ -303,6 +346,7 @@ func _move_held() -> void:
 	if not _before_hit():
 		_held.clear()
 
+
 # 근접 이펙트는 몸이 절반 넘게 다가올 때까지 숨긴다. 제자리에서 힘을 모으는 동안 표적 앞에 먼저 뜨지 않게 한다.
 func veil(fx: Node2D) -> void:
 	if _rush != Vector2.ZERO and "tail_shown" in fx:
@@ -311,11 +355,13 @@ func veil(fx: Node2D) -> void:
 		fx.visible = false
 		_veiled.append(fx)
 
+
 func _unveil() -> void:
 	for fx: Variant in _veiled:
 		if is_instance_valid(fx):
 			fx.visible = true
 	_veiled.clear()
+
 
 # 그 화살이 떠나는 순간 — 아직 겨누고 있으면 바로 놓는 자세로 넘긴다.
 func release(fx: Node2D) -> void:
@@ -324,13 +370,16 @@ func release(fx: Node2D) -> void:
 		_left = 0.0
 		_show_frame(int(_meta["anims"][_anim]["hits"][-1]))
 
+
 # 표적에게 달려가 닿는 순간 발이 옮겨 간 거리(화면 픽셀)
 func rushed() -> Vector2:
 	return _rush * Vector2(signf((get_parent() as Node2D).scale.x), 1.0) * DOT
 
+
 # 지금 제자리에서 나가 있는 거리(화면 픽셀)
 func away() -> Vector2:
 	return (_spot * Vector2(signf((get_parent() as Node2D).scale.x), 1.0) * DOT).round()
+
 
 # 대기 자세가 차지하는 화면 칸 (캐릭터 노드 위치 기준, 카메라 1배)
 func box() -> Rect2:

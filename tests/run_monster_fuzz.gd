@@ -10,12 +10,23 @@ const Counters := preload("res://resources/enemies/elite_counters.gd")
 const Monsters := preload("res://resources/monster_catalog.gd")
 const SEED := 20261226
 const TURN_LIMIT := 400
-const TEAMS := [["musashi", "cleopatra", "yi_sun_sin"], ["cleopatra", "genghis_khan"], ["napoleon", "genghis_khan", "joan_of_arc"], ["musashi", "joan_of_arc"]]
+const TEAMS := [
+	["musashi", "cleopatra", "yi_sun_sin"],
+	["cleopatra", "genghis_khan"],
+	["napoleon", "genghis_khan", "joan_of_arc"],
+	["musashi", "joan_of_arc"],
+]
 const SOLO := ["musashi", "genghis_khan", "joan_of_arc", "napoleon", "cleopatra", "yi_sun_sin"]
 const RULES := {
 	"end": "%d차례 안에 끝난다" % TURN_LIMIT, "slots": "적이 6마리를 넘지 않는다", "signal": "승패 신호가 한 번만",
 	"dead_turn": "죽은 영웅의 차례가 없다", "stolen": "빼앗긴 카드가 모두 돌아온다", "number": "의도 숫자가 실제 피해와 같다",
 }
+
+var passed := 0
+var failed := 0
+var fights := 0
+var compared := 0
+
 
 # 적 차례마다 그 직전에 보인 의도 숫자와, 그 적이 영웅에게 보낸 피해(영웅 쪽 배율·방어 앞)를 적는다.
 class Watched extends "res://autoload/battle_manager.gd":
@@ -23,10 +34,26 @@ class Watched extends "res://autoload/battle_manager.gd":
 	var wrong: Array = []
 	var compared: int = 0
 
-	func _deal_damage_to_hero(hero_id: String, incoming_amount: float, damage_type: String = "", is_crit: bool = false, from_enemy_index: int = -1, action_block: Dictionary = {}, leave_alive: bool = false) -> void:
+	func _deal_damage_to_hero(
+			hero_id: String,
+			incoming_amount: float,
+			damage_type: String = "",
+			is_crit: bool = false,
+			from_enemy_index: int = -1,
+			action_block: Dictionary = {},
+			leave_alive: bool = false
+	) -> void:
 		if from_enemy_index >= 0:
 			hits.append([from_enemy_index, int(incoming_amount)])
-		super(hero_id, incoming_amount, damage_type, is_crit, from_enemy_index, action_block, leave_alive)
+		super(
+				hero_id,
+				incoming_amount,
+				damage_type,
+				is_crit,
+				from_enemy_index,
+				action_block,
+				leave_alive
+		)
 
 	func _run_one_enemy_turn(i: int, legacy: bool = false) -> void:
 		var shown := _shown(i)
@@ -36,7 +63,9 @@ class Watched extends "res://autoload/battle_manager.gd":
 		if shown.has(-1) or not is_battle_active or not _enemy_alive[i]:
 			return
 		compared += 1
-		var dealt: Array = hits.filter(func(hit: Array) -> bool: return hit[0] == i).map(func(hit: Array) -> int: return hit[1])
+		var dealt: Array = hits.filter(
+				func(hit: Array) -> bool: return hit[0] == i
+		).map(func(hit: Array) -> int: return hit[1])
 		if dealt != shown:
 			wrong.append("%s 표시 %s 실제 %s" % [_enemies[i].enemy_name, shown, dealt])
 
@@ -61,13 +90,10 @@ class Watched extends "res://autoload/battle_manager.gd":
 				out.append(int(info.get("number", get_intent_display_damage(i, intent))))
 		return out
 
-var passed := 0
-var failed := 0
-var fights := 0
-var compared := 0
 
 func _init() -> void:
 	call_deferred("_run")
+
 
 func _check(ok: bool, label: String) -> void:
 	if ok:
@@ -76,16 +102,23 @@ func _check(ok: bool, label: String) -> void:
 		failed += 1
 		print("  FAIL: monster fuzz " + label)
 
+
 func _run() -> void:
 	AudioServer.set_bus_mute(0, true)
 	var start := Time.get_ticks_msec()
 	var at := 0
 	for myth: String in Monsters.MYTH_ORDER:
 		var normals: GDScript = Monsters._NORMALS[myth]
-		var packs: Array = normals.encounters() + normals.encounter_variants().map(func(v: Dictionary) -> Array: return v["pack"])
+		var packs: Array = normals.encounters() + normals.encounter_variants().map(
+				func(v: Dictionary) -> Array: return v["pack"]
+		)
 		for pack: Array in packs:
 			for team: Array in [TEAMS[at % TEAMS.size()], [SOLO[at % SOLO.size()]]]:
-				_fight("%s %s" % [myth, "+".join(pack)], pack.map(func(id: String) -> Resource: return normals.call(id, null)), team)
+				_fight(
+						"%s %s" % [myth, "+".join(pack)],
+						pack.map(func(id: String) -> Resource: return normals.call(id, null)),
+						team
+				)
 			at += 1
 		for act: GDScript in Monsters._ACTS[myth]:
 			for main: String in act.elites() + [act.boss()]:
@@ -93,12 +126,23 @@ func _run() -> void:
 					var boss: Resource = act.call(main, null)
 					if main != act.boss():
 						Counters.fit_party(boss, team.size())
-					_fight("%s %s" % [myth, main], [boss] + Packs.build(act, normals, main, boss, team.size()), team)
+					_fight(
+							"%s %s" % [myth, main],
+							[boss] + Packs.build(act, normals, main, boss, team.size()),
+							team
+					)
 				at += 1
 	_check(compared > 500, "의도 숫자를 견준 차례가 충분하다 — %d" % compared)
-	print("무작위 전투 %d판, 의도 비교 %d차례, %.1f초" % [fights, compared, (Time.get_ticks_msec() - start) / 1000.0])
+	print(
+			"무작위 전투 %d판, 의도 비교 %d차례, %.1f초" % [
+				fights,
+				compared,
+				(Time.get_ticks_msec() - start) / 1000.0,
+			]
+	)
 	print("Monster fuzz: %d passed, %d failed" % [passed, failed])
 	quit(1 if failed else 0)
+
 
 func _battle(enemies: Array, ids: Array) -> Object:
 	var bm := Watched.new()
@@ -108,7 +152,8 @@ func _battle(enemies: Array, ids: Array) -> Object:
 	for id: String in ids:
 		var hero := Hero.new()
 		hero.hero_id = id
-		hero.max_hp = [80, 300].pick_random() * (3 if ids.size() == 1 else 1)  # 일찍 지는 판과 뒤 페이즈까지 가는 판
+		# 일찍 지는 판과 뒤 페이즈까지 가는 판
+		hero.max_hp = [80, 300].pick_random() * (3 if ids.size() == 1 else 1)
 		bm.team_mgr.add_hero(hero)
 		var cards: GDScript = load("res://resources/cards/cards_%s.gd" % id)
 		var extra: Array = cards.pool()
@@ -117,6 +162,7 @@ func _battle(enemies: Array, ids: Array) -> Object:
 			bm.deck_mgr.add_card_to_deck(card)
 	bm.setup_battle(enemies)
 	return bm
+
 
 # 화면이 하듯 모든 표시를 읽는다. 읽기만으로 오류가 나거나 상태가 바뀌면 안 된다.
 func _read(bm: Object) -> void:
@@ -129,10 +175,12 @@ func _read(bm: Object) -> void:
 	for hero: Resource in bm.team_mgr.heroes:
 		bm.mech_hero_readouts(hero.hero_id)
 
+
 func _answer_discard(bm: Object) -> void:
 	while not bm._pending_discard_pick.is_empty():
 		var hand: Array = bm.deck_mgr.get_hand(bm.get_pending_discard_owner())
 		bm.resolve_pending_discard_pick(null if hand.is_empty() else hand[0])
+
 
 func _fight(title: String, enemies: Array, team: Array) -> void:
 	seed(hash([SEED, title, team]))
@@ -162,7 +210,9 @@ func _fight(title: String, enemies: Array, team: Array) -> void:
 		broken["signal"] = str(ends)
 	else:
 		var deck: Array = bm.deck_mgr.get_full_deck()
-		var lost: Array = stolen.keys().filter(func(card: Resource) -> bool: return card not in deck)
+		var lost: Array = stolen.keys().filter(
+				func(card: Resource) -> bool: return card not in deck
+		)
 		if not lost.is_empty() or not bm._enemy_stolen_cards.is_empty():
 			broken["stolen"] = "%d장" % (lost.size() + bm._enemy_stolen_cards.size())
 	if bm.get_enemy_count() > BM.MECH_MAX_ENEMIES:
@@ -172,17 +222,23 @@ func _fight(title: String, enemies: Array, team: Array) -> void:
 		if not bm.wrong.is_empty():
 			broken["number"] = "%d번, 처음 %s" % [bm.wrong.size(), bm.wrong[0]]
 	for rule: String in RULES:
-		_check(not broken.has(rule), "%s %s: %s — %s" % [title, team, RULES[rule], broken.get(rule, "")])
+		_check(
+				not broken.has(rule),
+				"%s %s: %s — %s" % [title, team, RULES[rule], broken.get(rule, "")]
+		)
 	bm.deck_mgr.free()
 	bm.team_mgr.free()
 	bm.free()
+
 
 func _play_turn(bm: Object, id: String) -> void:
 	_read(bm)
 	var hand: Array = bm.deck_mgr.get_hand(id).duplicate()
 	hand.shuffle()
 	for card: Resource in hand:
-		var living: Array = range(bm.get_enemy_count()).filter(func(i: int) -> bool: return bm.is_enemy_alive(i))
+		var living: Array = range(bm.get_enemy_count()).filter(
+				func(i: int) -> bool: return bm.is_enemy_alive(i)
+		)
 		if not bm.is_battle_active or living.is_empty():
 			return
 		bm.play_card(card, living.pick_random(), id)

@@ -28,14 +28,23 @@ const GREEK_GAPS := [0x0387, 0x038B, 0x038D, 0x03A2]
 const OTHER_LOCALES := ["ko", "en", "ja", "ru"]
 const CSV_DIR := "res://resources/translations"
 # 번체 중국어 글꼴이 꼭 가져야 할 글자: 한중일 문장부호, 한자(확장 A·B 이후 포함), 호환 한자, 전각 글자.
-const CJK_RANGES := [[0x3000, 0x303F], [0x3400, 0x4DBF], [0x4E00, 0x9FFF], [0xF900, 0xFAFF], [0xFF00, 0xFFEF], [0x20000, 0x2FFFF]]
+const CJK_RANGES := [
+	[0x3000, 0x303F],
+	[0x3400, 0x4DBF],
+	[0x4E00, 0x9FFF],
+	[0xF900, 0xFAFF],
+	[0xFF00, 0xFFEF],
+	[0x20000, 0x2FFFF],
+]
 
 var passed := 0
 var failed := 0
 var _call := RegEx.create_from_string("font_for_file\\(\"([^\"]+)\"\\)")
 
+
 func _init() -> void:
 	call_deferred("_run")
+
 
 func _run() -> void:
 	var theme_node: Node = root.get_node("SacredTheme")
@@ -56,15 +65,21 @@ func _run() -> void:
 		for path in _files(root_dir):
 			var src := FileAccess.get_file_as_string(path)
 			if not ALLOWED_DIRECT.has(path):
-				_check(not src.contains(FONT_DIR), "%s: 글꼴 파일을 직접 부른다. SacredTheme.font_for_file()을 쓴다" % path)
+				_check(
+						not src.contains(FONT_DIR),
+						"%s: 글꼴 파일을 직접 부른다. SacredTheme.font_for_file()을 쓴다" % path
+				)
 			for m in _call.search_all(src):
 				_check(file_roles.has(m.get_string(1)),
-					"%s: font_for_file(\"%s\")는 _LATIN_FILE_ROLES에 없는 파일이다" % [path, m.get_string(1)])
+					"%s: font_for_file(\"%s\")는 _LATIN_FILE_ROLES에 없는 파일이다" % [
+						path,
+						m.get_string(1),
+					])
 
 	var prev: String = locale.current_locale
 	print("[LocaleFonts] 그리스어: 주 글꼴이 그리스 글자 69자를 모두 가진다")
 	locale.set_locale("el")
-	var fonts := {}   # 이름 → Font
+	var fonts := {}  # 이름 → Font
 	var th: Theme = theme_node.theme
 	fonts["테마 기본"] = th.default_font
 	for type in th.get_font_type_list():
@@ -94,11 +109,15 @@ func _run() -> void:
 	for loc in OTHER_LOCALES:
 		locale.set_locale(loc)
 		for file in file_roles:
-			_check(theme_node.font_for_file(file) == load(FONT_DIR + file), "%s: %s 대신 다른 글꼴을 준다" % [loc, file])
+			_check(
+					theme_node.font_for_file(file) == load(FONT_DIR + file),
+					"%s: %s 대신 다른 글꼴을 준다" % [loc, file]
+			)
 	locale.set_locale(prev)
 
 	print("Locale fonts: %d passed, %d failed" % [passed, failed])
 	quit(1 if failed else 0)
+
 
 func _check(ok: bool, msg: String) -> void:
 	if ok:
@@ -106,6 +125,7 @@ func _check(ok: bool, msg: String) -> void:
 	else:
 		failed += 1
 		print("  FAIL ", msg)
+
 
 # 주 글꼴(대체 글꼴 말고)에 없는 그리스 글자를 모아 돌려준다. 다 있으면 "".
 func _missing_greek(font: Font) -> String:
@@ -120,6 +140,7 @@ func _missing_greek(font: Font) -> String:
 		if not ts.font_has_char(primary, cp):
 			out += char(cp)
 	return out
+
 
 # 번역 CSV의 한 언어 칸에 쓰인 글자 중 CJK_RANGES 안의 코드 포인트.
 func _csv_chars(column: String) -> Array:
@@ -143,6 +164,7 @@ func _csv_chars(column: String) -> Array:
 						break
 	return seen.keys()
 
+
 # 주 글꼴(대체 글꼴 말고)에 없는 글자를 모아 돌려준다. 다 있으면 "".
 func _missing_chars(font: Font, codepoints: Array) -> String:
 	if font == null:
@@ -154,6 +176,7 @@ func _missing_chars(font: Font, codepoints: Array) -> String:
 		if not ts.font_has_char(primary, cp):
 			out += char(cp)
 	return out
+
 
 func _files(dir_path: String) -> Array:
 	var out: Array = []

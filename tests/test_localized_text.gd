@@ -15,13 +15,17 @@ const ROOTS := ["res://scenes", "res://autoload"]
 const EXCLUDED := ["res://scenes/debug", "res://autoload/debug_manager.gd"]
 # 일부러 둔 한국어: 그 줄에 들어 있는 글자 조각.
 const ALLOWED_TEXT := {
-	"res://autoload/locale_manager.gd": ["\"한국어\""],   # 언어 고르기에 쓰는 그 언어 고유의 이름
-	"res://autoload/sacred_theme.gd": ["shader_type"],    # 셰이더 소스 문자열 안의 주석
-	"res://scenes/battle/battle_scene.gd": ["[DEBUG]"],   # Shift+H 디버그 안내(디버그 빌드 전용)
+	"res://autoload/locale_manager.gd": ["\"한국어\""],  # 언어 고르기에 쓰는 그 언어 고유의 이름
+	"res://autoload/sacred_theme.gd": ["shader_type"],  # 셰이더 소스 문자열 안의 주석
+	"res://scenes/battle/debug/battle_debug_tools.gd": ["[DEBUG]"],  # Shift+H 디버그 안내(디버그 빌드 전용)
 }
 # 일부러 둔 한국어: 디버그 빌드에서만 불리는 함수.
 const ALLOWED_FUNCS := {
-	"res://scenes/battle/battle_scene.gd": ["_open_enemy_hp_dialog", "_open_hero_slot_hp_dialog"],
+	"res://scenes/battle/debug/battle_debug_tools.gd": [
+		"_open_enemy_hp_dialog",
+		"_open_hero_slot_hp_dialog",
+		"_open_hp_dialog",
+	],
 }
 const CSV_DIR := "res://resources/translations"
 const ZH_TW_SIMPLIFIED := "res://tests/zh_tw_simplified_chars.txt"
@@ -30,15 +34,17 @@ const ZH_TW_MAINLAND_WORDS := {"菜單": "選單", "默認": "預設", "幾率":
 
 var passed := 0
 var failed := 0
-var _zh_simplified := {}   # 글자 → true
+var _zh_simplified := {}  # 글자 → true
 var _zh_tw_cells := 0
 var _log_call := RegEx.create_from_string("\\b(print\\w*|push_warning|push_error|assert)\\(")
 var _func_decl := RegEx.create_from_string("^(static\\s+)?func\\s+(\\w+)")
 var _fmt_slot := RegEx.create_from_string("%(?:%|[-+0-9.]*[sdfi])")
 var _name_slot := RegEx.create_from_string("\\{[a-z_0-9]+\\}")
 
+
 func _init() -> void:
 	call_deferred("_run")
+
 
 func _run() -> void:
 	print("[LocalizedText] 코드에 박힌 한국어 문구")
@@ -56,13 +62,14 @@ func _run() -> void:
 	print("Localized text: %d passed, %d failed" % [passed, failed])
 	quit(1 if failed else 0)
 
+
 func _check_script(path: String) -> void:
 	var src := FileAccess.get_file_as_string(path)
 	if not _has_hangul(src):
 		passed += 1
 		return
 	var lines := src.split("\n")
-	var funcs: Array = []   # 줄마다 그 줄이 속한 최상위 함수 이름
+	var funcs: Array = []  # 줄마다 그 줄이 속한 최상위 함수 이름
 	var current := ""
 	for line in lines:
 		var m := _func_decl.search(line)
@@ -84,11 +91,13 @@ func _check_script(path: String) -> void:
 	else:
 		failed += bad
 
+
 func _allowed(path: String, line: String, func_name: String) -> bool:
 	for piece in ALLOWED_TEXT.get(path, []):
 		if line.contains(piece):
 			return true
 	return func_name in ALLOWED_FUNCS.get(path, [])
+
 
 # 문자열 리터럴을 [시작 줄 번호, 내용]으로 모은다. 주석은 건너뛰고, 따옴표 세 개짜리 여러 줄 문자열도 읽는다.
 func _string_literals(src: String) -> Array:
@@ -126,6 +135,7 @@ func _string_literals(src: String) -> Array:
 			i += 1
 	return out
 
+
 func _check_csv(path: String) -> void:
 	var f := FileAccess.open(path, FileAccess.READ)
 	var header := f.get_csv_line()
@@ -150,10 +160,24 @@ func _check_csv(path: String) -> void:
 				printerr("FAIL: %s %s 칸이 비었음" % [where, lang])
 			elif _fmt_slots(row[col]) != ko_fmt:
 				ok = false
-				printerr("FAIL: %s %s 서식 자리 %s (한국어 %s)" % [where, lang, _fmt_slots(row[col]), ko_fmt])
+				printerr(
+						"FAIL: %s %s 서식 자리 %s (한국어 %s)" % [
+							where,
+							lang,
+							_fmt_slots(row[col]),
+							ko_fmt,
+						]
+				)
 			elif _name_slots(row[col]) != ko_names:
 				ok = false
-				printerr("FAIL: %s %s 이름 자리 %s (한국어 %s)" % [where, lang, _name_slots(row[col]), ko_names])
+				printerr(
+						"FAIL: %s %s 이름 자리 %s (한국어 %s)" % [
+							where,
+							lang,
+							_name_slots(row[col]),
+							ko_names,
+						]
+				)
 			elif lang == "zh_TW":
 				_zh_tw_cells += 1
 				var simplified := _simplified_in(row[col])
@@ -163,11 +187,19 @@ func _check_csv(path: String) -> void:
 				for word in ZH_TW_MAINLAND_WORDS:
 					if row[col].contains(word):
 						ok = false
-						printerr("FAIL: %s zh_TW 칸에 본토식 낱말 %s (대만식 %s): %s" % [where, word, ZH_TW_MAINLAND_WORDS[word], row[col]])
+						printerr(
+								"FAIL: %s zh_TW 칸에 본토식 낱말 %s (대만식 %s): %s" % [
+									where,
+									word,
+									ZH_TW_MAINLAND_WORDS[word],
+									row[col],
+								]
+						)
 		if ok:
 			passed += 1
 		else:
 			failed += 1
+
 
 # '#'로 시작하는 줄을 뺀 모든 글자(공백 제외)를 모은다.
 func _load_chars(path: String) -> Dictionary:
@@ -180,6 +212,7 @@ func _load_chars(path: String) -> Dictionary:
 				out[line[i]] = true
 	return out
 
+
 func _simplified_in(text: String) -> String:
 	var found := ""
 	for i in text.length():
@@ -187,12 +220,14 @@ func _simplified_in(text: String) -> String:
 			found += text[i]
 	return found
 
+
 func _fmt_slots(text: String) -> Array:
 	var out: Array = []
 	for m in _fmt_slot.search_all(text):
 		if m.get_string() != "%%":
 			out.append(m.get_string())
 	return out
+
 
 func _name_slots(text: String) -> Array:
 	var out: Array = []
@@ -202,6 +237,7 @@ func _name_slots(text: String) -> Array:
 	out.sort()
 	return out
 
+
 # 한글 음절(가~힣)이나 낱자(ㄱ~ㅣ)가 들어 있는지.
 func _has_hangul(s: String) -> bool:
 	for i in s.length():
@@ -209,6 +245,7 @@ func _has_hangul(s: String) -> bool:
 		if (c >= 0xAC00 and c <= 0xD7A3) or (c >= 0x3131 and c <= 0x318E):
 			return true
 	return false
+
 
 func _scripts(dir_path: String) -> Array:
 	var out: Array = []
@@ -224,6 +261,7 @@ func _scripts(dir_path: String) -> Array:
 	for sub in dir.get_directories():
 		out.append_array(_scripts(dir_path.path_join(sub)))
 	return out
+
 
 func _csv_files() -> Array:
 	var out: Array = []

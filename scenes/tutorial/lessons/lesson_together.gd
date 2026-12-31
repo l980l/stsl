@@ -12,8 +12,10 @@ const GUARD := "card.cleopatra.defend.name"
 const STRIKE := "card.napoleon.strike.name"
 const DEFEND := "card.napoleon.defend.name"
 
+
 static func mythology() -> String:
 	return "egyptian"
+
 
 static func decks() -> Dictionary:
 	return {
@@ -21,35 +23,52 @@ static func decks() -> Dictionary:
 		SECOND: Lessons.cards(SECOND, ["strike", "strike", "strike", "defend"]),
 	}
 
+
 static func hands() -> Dictionary:
 	return {
 		FIRST: [[GAZE, NEEDLE, NEEDLE, GUARD]],
 		SECOND: [[STRIKE, STRIKE, STRIKE, DEFEND]],
 	}
 
+
 # 한 바퀴에 65쯤 들어간다. 두 바퀴째 나폴레옹 차례에 끝나는 체력이다.
 static func enemy() -> EnemyResource:
 	return Lessons.make_enemy("enemy.egyptian.mummy_warrior", 110, [Lessons.attack(16)])
 
+
 static func steps() -> Array:
 	return [
 		{"say": "tutorial.together.queue", "do": "read", "look": ["queue"],
-			"values": func(c) -> Dictionary: return {"first": c.hero_title(FIRST), "second": c.hero_title(SECOND)}},
+			"values": func(c) -> Dictionary: return {
+				"first": c.hero_title(FIRST),
+				"second": c.hero_title(SECOND),
+			}},
 		{"say": "tutorial.together.hand", "do": "read", "look": ["hand", "energy"],
 			"values": func(c) -> Dictionary: return {"first": c.hero_title(FIRST)}},
 		{"say": "tutorial.together.weaken", "do": "play", "cards": [GAZE],
 			"values": func(c) -> Dictionary: return {"card": c.card_title(GAZE)}},
 		{"say": "tutorial.together.status", "do": "hover", "look": ["enemy.status"]},
 		{"say": "tutorial.together.poison", "do": "play", "cards": [NEEDLE], "times": 2,
-			"values": func(c) -> Dictionary: return {"card": c.card_title(NEEDLE), "base": c.card_value(NEEDLE), "more": c.card_damage(NEEDLE)}},
+			"values": func(c) -> Dictionary: return {
+				"card": c.card_title(NEEDLE),
+				"base": c.card_value(NEEDLE),
+				"more": c.card_damage(NEEDLE),
+			}},
 		{"say": "tutorial.together.pass", "do": "end_turn", "look": ["queue"],
 			"values": func(c) -> Dictionary: return {"second": c.hero_title(SECOND)}},
 		{"say": "tutorial.together.follow", "do": "play", "cards": [STRIKE], "times": 3,
-			"values": func(c) -> Dictionary: return {"card": c.card_title(STRIKE), "base": c.card_value(STRIKE), "more": c.card_damage(STRIKE)}},
+			"values": func(c) -> Dictionary: return {
+				"card": c.card_title(STRIKE),
+				"base": c.card_value(STRIKE),
+				"more": c.card_damage(STRIKE),
+			}},
 		{"say": "tutorial.together.sum", "do": "read", "look": ["enemy.hp"],
 			"values": func(c) -> Dictionary: return {"dealt": c.dealt, "alone": c.dealt_base}},
 		{"say": "tutorial.together.enemy_turn", "do": "end_turn", "look": ["heroes.hp"]},
 		{"say": "tutorial.together.synergy", "do": "hover", "look": ["synergy"]},
 		{"say": "tutorial.together.finish", "do": "win",
-			"values": func(c) -> Dictionary: return {"first": c.hero_title(FIRST), "second": c.hero_title(SECOND)}},
+			"values": func(c) -> Dictionary: return {
+				"first": c.hero_title(FIRST),
+				"second": c.hero_title(SECOND),
+			}},
 	]

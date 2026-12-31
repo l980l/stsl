@@ -10,6 +10,7 @@ var _gpu_sink: GPUParticles2D
 var _gpu_smoke: GPUParticles2D
 var _amb_made: bool = false
 
+
 # 힘 흡수 burst — 아래로 빠지는 sage/ash mote + 가라앉는 smoke
 func _spawn_drain_burst(pos: Vector2) -> void:
 	var sage := _Helpers.make_emitter({
@@ -39,6 +40,7 @@ func _spawn_drain_burst(pos: Vector2) -> void:
 	})
 	smoke.position = pos
 	add_child(smoke)
+
 
 # SAP 중 가라앉는 잿빛 활력 — CPU 매프레임 대신 GPU continuous emitter 1회 생성
 func _spawn_sap_ambient() -> void:

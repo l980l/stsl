@@ -19,8 +19,8 @@ const CHARGE_TIME := 0.3
 const BUFF_TIME := 1.2
 const DURATION := CHARGE_TIME + BUFF_TIME + 0.3
 const SPIN_SPEED := TAU / 14.0
-const ORB_OFFSET_Y := 1.95   # 캐릭터 머리(1.76) 위쪽 0.2m
-const DOME_OFFSET_Y := 0.9   # 캐릭터 가슴 높이
+const ORB_OFFSET_Y := 1.95  # 캐릭터 머리(1.76) 위쪽 0.2m
+const DOME_OFFSET_Y := 0.9  # 캐릭터 가슴 높이
 const LINE_THICK := 0.025
 const COL_MID := Color(0.659, 0.816, 1.0)
 const COL_HOT := Color(1.0, 1.0, 1.0)
@@ -40,6 +40,7 @@ var _ring_instance: MeshInstance3D
 var _overlay_mesh: ImmediateMesh
 var _overlay_instance: MeshInstance3D
 var _orb: Sprite3D
+
 
 func _ready() -> void:
 	var mat := _make_add_mat()
@@ -72,6 +73,7 @@ func _ready() -> void:
 
 	set_process(false)
 
+
 func _make_add_mat() -> StandardMaterial3D:
 	var mat := StandardMaterial3D.new()
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -80,6 +82,7 @@ func _make_add_mat() -> StandardMaterial3D:
 	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	mat.vertex_color_use_as_albedo = true
 	return mat
+
 
 static func _make_orb_tex() -> GradientTexture2D:
 	var grad := Gradient.new()
@@ -99,13 +102,16 @@ static func _make_orb_tex() -> GradientTexture2D:
 	tex.height = 256
 	return tex
 
+
 func play() -> void:
 	_ring_age = -1.0
 	_dome_age = -1.0
 	_barrier_age = -1.0
 	_spin = 0.0
 	set_process(true)
-	var tw := create_tween().set_parallel(true).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	var tw := create_tween().set_parallel(true).set_trans(
+			Tween.TRANS_CUBIC
+	).set_ease(Tween.EASE_OUT)
 	tw.tween_property(_orb, "modulate:a", 1.0, 0.12)
 	tw.tween_property(_orb, "scale", Vector3.ONE * 0.32, CHARGE_TIME)
 	await get_tree().create_timer(CHARGE_TIME).timeout
@@ -118,6 +124,7 @@ func play() -> void:
 	await get_tree().create_timer(BUFF_TIME + 0.5).timeout
 	queue_free()
 
+
 func _process(delta: float) -> void:
 	if _ring_age >= 0.0:
 		_ring_age += delta
@@ -127,6 +134,7 @@ func _process(delta: float) -> void:
 	if _barrier_age >= 0.0:
 		_barrier_age += delta
 	_rebuild()
+
 
 func _rebuild() -> void:
 	_ring_mesh.clear_surfaces()
@@ -138,9 +146,16 @@ func _rebuild() -> void:
 	if _dome_age >= 0.0:
 		_draw_dome()
 
+
 # ── 두꺼운 라인 헬퍼 — vertex 공유 (segment 간 틈 없음) ──
 # closed loop: 첫/끝 vertex 가 같이 연결됨.
-func _add_thick_loop(mesh: ImmediateMesh, verts: PackedVector3Array, plane_normal: Vector3, thick: float, color: Color) -> void:
+func _add_thick_loop(
+		mesh: ImmediateMesh,
+		verts: PackedVector3Array,
+		plane_normal: Vector3,
+		thick: float,
+		color: Color
+) -> void:
 	var n: int = verts.size()
 	if n < 3:
 		return
@@ -154,8 +169,15 @@ func _add_thick_loop(mesh: ImmediateMesh, verts: PackedVector3Array, plane_norma
 		perps.append(avg.cross(plane_normal).normalized() * (thick * 0.5))
 	_add_quad_strip_from_perps(mesh, verts, perps, color, true)
 
+
 # open strip: 첫/끝 vertex 연결 안 함 (segment 끝 perp 는 segment 방향 그대로).
-func _add_thick_strip(mesh: ImmediateMesh, verts: PackedVector3Array, plane_normal: Vector3, thick: float, color: Color) -> void:
+func _add_thick_strip(
+		mesh: ImmediateMesh,
+		verts: PackedVector3Array,
+		plane_normal: Vector3,
+		thick: float,
+		color: Color
+) -> void:
 	var n: int = verts.size()
 	if n < 2:
 		return
@@ -176,7 +198,10 @@ func _add_thick_strip(mesh: ImmediateMesh, verts: PackedVector3Array, plane_norm
 		perps.append(avg.cross(plane_normal).normalized() * (thick * 0.5))
 	_add_quad_strip_from_perps(mesh, verts, perps, color, false)
 
-func _add_quad_strip_from_perps(mesh: ImmediateMesh, verts: PackedVector3Array, perps: Array, color: Color, closed: bool) -> void:
+
+func _add_quad_strip_from_perps(
+		mesh: ImmediateMesh, verts: PackedVector3Array, perps: Array, color: Color, closed: bool
+) -> void:
 	var n: int = verts.size()
 	var seg_count: int = n if closed else n - 1
 	mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -186,13 +211,20 @@ func _add_quad_strip_from_perps(mesh: ImmediateMesh, verts: PackedVector3Array, 
 		var b: Vector3 = verts[i] - perps[i]
 		var c: Vector3 = verts[j] + perps[j]
 		var d: Vector3 = verts[j] - perps[j]
-		mesh.surface_set_color(color); mesh.surface_add_vertex(a)
-		mesh.surface_set_color(color); mesh.surface_add_vertex(b)
-		mesh.surface_set_color(color); mesh.surface_add_vertex(c)
-		mesh.surface_set_color(color); mesh.surface_add_vertex(c)
-		mesh.surface_set_color(color); mesh.surface_add_vertex(b)
-		mesh.surface_set_color(color); mesh.surface_add_vertex(d)
+		mesh.surface_set_color(color)
+		mesh.surface_add_vertex(a)
+		mesh.surface_set_color(color)
+		mesh.surface_add_vertex(b)
+		mesh.surface_set_color(color)
+		mesh.surface_add_vertex(c)
+		mesh.surface_set_color(color)
+		mesh.surface_add_vertex(c)
+		mesh.surface_set_color(color)
+		mesh.surface_add_vertex(b)
+		mesh.surface_set_color(color)
+		mesh.surface_add_vertex(d)
 	mesh.surface_end()
+
 
 # ── 바닥 룬링 (ground 평면, _ring_instance) ──
 func _draw_ring() -> void:
@@ -232,6 +264,7 @@ func _draw_ring() -> void:
 			_ring_mesh.surface_add_vertex(verts[k + 1])
 	_ring_mesh.surface_end()
 
+
 # ── 외곽 배리어 점선 ellipse (XY 평면, 캐릭터 정면) ──
 func _draw_barrier() -> void:
 	var grow: float = clampf(_barrier_age / 0.4, 0.0, 1.0)
@@ -254,7 +287,10 @@ func _draw_barrier() -> void:
 			var t: float = float(k) / 4.0
 			var ang: float = lerpf(a0, a1, t)
 			dash_verts.append(center + Vector3(cos(ang) * rx, sin(ang) * ry, 0.0))
-		_add_thick_strip(_overlay_mesh, dash_verts, Vector3.FORWARD, LINE_THICK, Color(COL_MID, 0.85 * a))
+		_add_thick_strip(
+				_overlay_mesh, dash_verts, Vector3.FORWARD, LINE_THICK, Color(COL_MID, 0.85 * a)
+		)
+
 
 # ── 6 hex 패널 dome (XY 평면) ──
 func _draw_dome() -> void:
@@ -279,7 +315,9 @@ func _draw_dome() -> void:
 		var t: float = clampf(local_age / SNAP_DUR, 0.0, 1.0)
 		var eased: float = 1.0 - pow(1.0 - t, 3.0)
 		var p2: Vector2 = positions[i]
-		var start_pos: Vector3 = Vector3(p2.x * (PANEL_DIST_M * 1.8), center_y + p2.y * (PANEL_DIST_M * 1.8), 0.0)
+		var start_pos: Vector3 = Vector3(
+				p2.x * (PANEL_DIST_M * 1.8), center_y + p2.y * (PANEL_DIST_M * 1.8), 0.0
+		)
 		var end_pos: Vector3 = Vector3(p2.x * PANEL_DIST_M, center_y + p2.y * PANEL_DIST_M, 0.0)
 		var center: Vector3 = start_pos.lerp(end_pos, eased)
 		var sc: float = lerpf(0.4, 1.0, eased) * PANEL_SIZE_M
@@ -304,7 +342,9 @@ func _draw_dome() -> void:
 		var t: float = clampf(local_age / SNAP_DUR, 0.0, 1.0)
 		var eased: float = 1.0 - pow(1.0 - t, 3.0)
 		var p2: Vector2 = positions[i]
-		var start_pos: Vector3 = Vector3(p2.x * (PANEL_DIST_M * 1.8), center_y + p2.y * (PANEL_DIST_M * 1.8), 0.0)
+		var start_pos: Vector3 = Vector3(
+				p2.x * (PANEL_DIST_M * 1.8), center_y + p2.y * (PANEL_DIST_M * 1.8), 0.0
+		)
 		var end_pos: Vector3 = Vector3(p2.x * PANEL_DIST_M, center_y + p2.y * PANEL_DIST_M, 0.0)
 		var center: Vector3 = start_pos.lerp(end_pos, eased)
 		var sc: float = lerpf(0.4, 1.0, eased) * PANEL_SIZE_M
@@ -313,4 +353,6 @@ func _draw_dome() -> void:
 		for k in range(6):
 			var pa: float = TAU * float(k) / 6.0 - PI * 0.5
 			outline_verts.append(center + Vector3(cos(pa) * sc, sin(pa) * sc, 0.0))
-		_add_thick_loop(_overlay_mesh, outline_verts, Vector3.FORWARD, LINE_THICK, Color(COL_HOT, alpha))
+		_add_thick_loop(
+				_overlay_mesh, outline_verts, Vector3.FORWARD, LINE_THICK, Color(COL_HOT, alpha)
+		)

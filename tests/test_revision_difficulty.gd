@@ -8,9 +8,11 @@ const EnemyRes = preload("res://resources/enemy_resource.gd")
 const IntentRes = preload("res://resources/intent_resource.gd")
 const CardRes = preload("res://resources/card_resource.gd")
 const EffRes = preload("res://resources/effect_resource.gd")
+const EnemyFactory := preload("res://autoload/run/enemy_factory.gd")
 
 var passed: int = 0
 var failed: int = 0
+
 
 func run_all() -> Dictionary:
 	test_shared_phase_intent_scales_once()
@@ -21,6 +23,7 @@ func run_all() -> Dictionary:
 	test_legacy_upgrade_stays_available_for_unmigrated_cards()
 	return {"passed": passed, "failed": failed}
 
+
 func _assert(condition: bool, message: String) -> void:
 	if condition:
 		passed += 1
@@ -28,6 +31,7 @@ func _assert(condition: bool, message: String) -> void:
 	else:
 		failed += 1
 		push_error("  FAIL: " + message)
+
 
 func test_shared_phase_intent_scales_once() -> void:
 	print("[TestRevisionDifficulty] test_shared_phase_intent_scales_once")
@@ -38,11 +42,12 @@ func test_shared_phase_intent_scales_once() -> void:
 	attack.value = 160
 	enemy.intent_pattern = [attack]
 	enemy.phase_patterns = [[attack]]
-	gm._apply_act_difficulty([enemy], 3)
+	EnemyFactory.scale_for_act([enemy], 3)
 	_assert(attack.value == 224, "공유된 기본/페이즈 공격은 Act 3 배율을 한 번만 적용")
-	gm._apply_act_difficulty([enemy], 3)
+	EnemyFactory.scale_for_act([enemy], 3)
 	_assert(attack.value == 224, "같은 적에 난이도를 다시 적용해도 누적되지 않음")
 	gm.free()
+
 
 func test_charge_payoff_scales_once() -> void:
 	print("[TestRevisionDifficulty] test_charge_payoff_scales_once")
@@ -56,9 +61,10 @@ func test_charge_payoff_scales_once() -> void:
 	charge.payoff_intents = [payoff]
 	enemy.intent_pattern = [charge]
 	enemy.phase_patterns = [[charge]]
-	gm._apply_act_difficulty([enemy], 3)
+	EnemyFactory.scale_for_act([enemy], 3)
 	_assert(payoff.value == 140, "공유된 차지 보상 공격도 Act 3 배율을 한 번 적용")
 	gm.free()
+
 
 func test_elite_uses_elite_grade_speed() -> void:
 	print("[TestRevisionDifficulty] test_elite_uses_elite_grade_speed")
@@ -74,16 +80,21 @@ func test_elite_uses_elite_grade_speed() -> void:
 	bm.free()
 	gm.free()
 
+
 func test_all_elite_definitions() -> void:
-	var catalog = load("res://resources/monster_catalog.gd")
+	var catalog: GDScript = load("res://resources/monster_catalog.gd")
 	var count := 0
 	for mythology in catalog.MYTH_ORDER:
 		for act in catalog._ACTS[mythology]:
 			for factory in act.elites():
-				var enemy = act.call(factory, null)
-				_assert(enemy.grade == EnemyRes.Grade.ELITE, mythology + " " + factory + " authored elite grade")
+				var enemy: Variant = act.call(factory, null)
+				_assert(
+						enemy.grade == EnemyRes.Grade.ELITE,
+						mythology + " " + factory + " authored elite grade"
+				)
 				count += 1
 	_assert(count == 55, "all 55 authored elite factories checked")
+
 
 func test_explicit_upgrade_only_changes_declared_values() -> void:
 	print("[TestRevisionDifficulty] test_explicit_upgrade_only_changes_declared_values")
@@ -107,6 +118,7 @@ func test_explicit_upgrade_only_changes_declared_values() -> void:
 	_assert(changed.value == 110, "명시한 효과만 지정 수치로 변경")
 	_assert(unchanged.value == 1, "명시하지 않은 보조 효과는 유지")
 	gm.free()
+
 
 func test_legacy_upgrade_stays_available_for_unmigrated_cards() -> void:
 	print("[TestRevisionDifficulty] test_legacy_upgrade_stays_available_for_unmigrated_cards")

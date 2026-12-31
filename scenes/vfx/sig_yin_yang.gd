@@ -9,11 +9,42 @@ extends Node2D
 
 var _particle_scale_override: float = -1.0
 
+const COL_HOT := Color(1.0, 1.0, 1.0)
+const COL_YANG := Color(0.964, 0.945, 0.901)  # #f6f1e6 흰 (양)
+const COL_YIN := Color(0.039, 0.031, 0.019)  # #0a0805 검 (음)
+const COL_RED := Color(0.850, 0.290, 0.313)  # #d94a50 양 — 공격
+const COL_BLUE := Color(0.482, 0.627, 0.784)  # #7ba0c8 음 — 방어
+const COL_BONE := Color(0.847, 0.811, 0.725)  # #d8cfb9
+
+const IMPACT_DELAY := 0.18  # 태극 등장 peak — SFX 동기화용 (음양은 SFX 없음 — battle_scene 선택)
+const HOLD_TIME := 0.85
+const FADE_TIME := 0.35
+const TAIJI_R := 42.0
+const HEAD_OFFSET := -130.0
+const PSPEED := 60.0
+# snap 회전 — 매 SNAP_STEP 마다 90도. self-touch polygon 사용 안 함 (단순 반원 + 원) → 회전 안전.
+const SNAP_STEP := 0.4
+const SNAP_TURN := 0.18  # 한 snap 중 회전 차지 시간 (나머지는 정지 hold)
+const SNAP_ANGLE := PI / 2.0
+
+signal screen_effect
+
+var _target := Vector2.ZERO
+var _ground_pos := Vector2.ZERO
+var _has_ground: bool = false
+
+var _age := -1.0
+var _impact_emitted := false
+var _ground_layer: Node2D
+var _glow_layer: Node2D
+
+
 func _pcount(n: int) -> int:
 	if _particle_scale_override > 0.0:
 		return maxi(1, int(round(n * _particle_scale_override)))
 	var gs := get_node_or_null("/root/GameSettings")
 	return n if gs == null else maxi(1, int(round(n * gs.particle_count_scale())))
+
 
 func _scale() -> float:
 	if _particle_scale_override > 0.0:
@@ -22,42 +53,15 @@ func _scale() -> float:
 	return 1.0 if gs == null else gs.particle_count_scale()
 
 
-const COL_HOT     := Color(1.0, 1.0, 1.0)
-const COL_YANG    := Color(0.964, 0.945, 0.901)   # #f6f1e6 흰 (양)
-const COL_YIN     := Color(0.039, 0.031, 0.019)   # #0a0805 검 (음)
-const COL_RED     := Color(0.850, 0.290, 0.313)   # #d94a50 양 — 공격
-const COL_BLUE    := Color(0.482, 0.627, 0.784)   # #7ba0c8 음 — 방어
-const COL_BONE    := Color(0.847, 0.811, 0.725)   # #d8cfb9
-
-const IMPACT_DELAY := 0.18    # 태극 등장 peak — SFX 동기화용 (음양은 SFX 없음 — battle_scene 선택)
-const HOLD_TIME    := 0.85
-const FADE_TIME    := 0.35
-const TAIJI_R      := 42.0
-const HEAD_OFFSET  := -130.0
-const PSPEED       := 60.0
-# snap 회전 — 매 SNAP_STEP 마다 90도. self-touch polygon 사용 안 함 (단순 반원 + 원) → 회전 안전.
-const SNAP_STEP    := 0.4
-const SNAP_TURN    := 0.18    # 한 snap 중 회전 차지 시간 (나머지는 정지 hold)
-const SNAP_ANGLE   := PI / 2.0
-
-signal screen_effect
-
-var _target := Vector2.ZERO
-var _ground_pos := Vector2.ZERO
-var _has_ground: bool = false
-
 func set_ground_anchor(pos: Vector2) -> void:
 	_ground_pos = pos
 	_has_ground = true
 	# z_index 조정 X — 후광은 머리 위 캐릭터와 안 겹쳐 z 무관. add_child 순서로 ground(후광) 가 glow(태극) 뒤.
 
+
 func _foot_pos() -> Vector2:
 	return _ground_pos if _has_ground else _target + Vector2(0.0, 60.0)
 
-var _age := -1.0
-var _impact_emitted := false
-var _ground_layer: Node2D
-var _glow_layer: Node2D
 
 func _ready() -> void:
 	set_process(false)
@@ -71,6 +75,7 @@ func _ready() -> void:
 	add_child(_glow_layer)
 	_glow_layer.set_meta("pass", "glow")
 
+
 func play(_caster_pos: Vector2, target_pos: Vector2) -> void:
 	_target = target_pos
 	_age = 0.0
@@ -78,6 +83,7 @@ func play(_caster_pos: Vector2, target_pos: Vector2) -> void:
 	await get_tree().create_timer(IMPACT_DELAY + HOLD_TIME + FADE_TIME + 0.1).timeout
 	if is_inside_tree():
 		queue_free()
+
 
 func _process(delta: float) -> void:
 	_age += delta
@@ -87,9 +93,11 @@ func _process(delta: float) -> void:
 	_ground_layer.queue_redraw()
 	_glow_layer.queue_redraw()
 
+
 # alpha 는 등장 페이드인만 — 사라질 땐 scale 로 줄어듦 (불투명 유지)
 func _global_alpha() -> float:
 	return clampf(_age / 0.1, 0.0, 1.0)
+
 
 # ── ground — 태극 후광 (가산 blend, radial gradient polygon). 태극 뒤로 그려짐. ──
 func _draw_ground_pass(canvas: CanvasItem) -> void:
@@ -122,12 +130,14 @@ func _draw_ground_pass(canvas: CanvasItem) -> void:
 		var rad: float = lerpf(halo_r, inner_r, t)
 		canvas.draw_circle(ctr, rad, halo_color)
 
+
 # ── glow — 머리 위 회전 태극 glyph ──
 func _draw_glow_pass(canvas: CanvasItem) -> void:
 	var ga: float = _global_alpha()
 	if ga <= 0.0:
 		return
 	_draw_taiji(canvas, ga)
+
 
 # 머리 위 태극 — S자 polygon + snap 회전 (슥 슥 슥 180도)
 func _draw_taiji(canvas: CanvasItem, ga: float) -> void:
@@ -184,8 +194,10 @@ func _draw_taiji(canvas: CanvasItem, ga: float) -> void:
 	canvas.draw_circle(_rotate_pt(ctr, 0.0, -small_r, rot), dot_r, c_yin)
 	canvas.draw_circle(_rotate_pt(ctr, 0.0, small_r, rot), dot_r, c_yang)
 
+
 func _rotate_pt(ctr: Vector2, x: float, y: float, rot: float) -> Vector2:
 	return ctr + Vector2(x * cos(rot) - y * sin(rot), x * sin(rot) + y * cos(rot))
+
 
 # ── 블렌드 분리 레이어 ──
 class _DrawLayer:

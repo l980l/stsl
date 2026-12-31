@@ -12,6 +12,7 @@ var _gpu_channel: GPUParticles2D
 var _channel_made: bool = false
 var _impact_made: bool = false
 
+
 # 채널 mote — 0.7 확률/frame × 60 = 42/s × lifetime 1.2 ≈ 50 동시
 func _spawn_channel_mote() -> void:
 	if _channel_made:
@@ -35,6 +36,7 @@ func _spawn_channel_mote() -> void:
 	add_child(_gpu_channel)
 	get_tree().create_timer(CHANNEL_TIME).timeout.connect(func() -> void:
 		if is_instance_valid(_gpu_channel): _gpu_channel.emitting = false)
+
 
 # 베기 명중 — slash particle (PackedScene 그대로 super) + feather GPU
 func _spawn_basic_slash_and_feathers() -> void:

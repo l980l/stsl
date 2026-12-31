@@ -1,6 +1,7 @@
 # characters/enemies/enemy_placeholder.gd
 # 몬스터 일러스트 표시 placeholder — character_placeholder 의 영웅용 패턴을 enemy 에 맞게 복제.
-# 사용법: scene.instantiate() 후 set_enemy_id("enemy.greek.hydra") 호출 → assets/art/enemies/greek_hydra.png 로드.
+# 사용법: scene.instantiate() 후 set_enemy_id("enemy.greek.hydra") 호출 →
+# assets/art/enemies/greek_hydra.png 로드.
 # 페이즈 전환 시 battle_scene._on_boss_phase_changed 가 swap_to_phase(N) 호출 → _pN.png 가 있으면 교체.
 extends Node2D
 
@@ -31,8 +32,9 @@ var _flash_tween: Tween = null
 var _gray_tween: Tween = null
 var _illust_sprite: Sprite2D = null
 var pixel: Sprite2D = null  # 픽셀 그림 (없으면 null — 일러스트를 쓴다)
-var _enemy_id: String = ""    # "{myth}_{name}" 형식 — 페이즈 swap 시 사용
+var _enemy_id: String = ""  # "{myth}_{name}" 형식 — 페이즈 swap 시 사용
 var _phase: int = 0
+
 
 func _ready() -> void:
 	var shader := Shader.new()
@@ -42,6 +44,7 @@ func _ready() -> void:
 	body.material = _flash_mat
 	_build_animations()
 	anim_player.play("idle")
+
 
 # battle_scene 가 enemy 스폰 직후 호출. enemy_name = "enemy.{myth}.{name}".
 func set_enemy_id(enemy_name: String) -> void:
@@ -54,6 +57,7 @@ func set_enemy_id(enemy_name: String) -> void:
 		_enemy_id = enemy_name
 	_phase = 0
 	refresh_art()
+
 
 # 픽셀 그림이 있으면 그것을, 없으면 일러스트를 보여 준다. 디버그 전환(Shift+J) 때도 부른다.
 func refresh_art() -> void:
@@ -72,14 +76,17 @@ func refresh_art() -> void:
 	if _illust_sprite != null:
 		_illust_sprite.visible = pixel == null
 
+
 # 지금 보이는 픽셀 시트의 이름 (단계가 바뀐 보스는 _p1, _p2)
 func sheet_id() -> String:
 	var id := _enemy_id if _phase <= 0 else "%s_p%d" % [_enemy_id, _phase]
 	return id if pixel != null else ""
 
+
 func play_pixel(anim: String, hit_at := -1.0, strong := false, target := Vector2.INF) -> void:
 	if pixel != null:
 		pixel.play(anim, hit_at, strong, target)
+
 
 # battle_scene._on_boss_phase_changed 가 호출. _p{phase}.png 없으면 직전 sprite 유지.
 func swap_to_phase(phase: int) -> void:
@@ -98,6 +105,7 @@ func swap_to_phase(phase: int) -> void:
 	_phase = phase
 	_apply_texture(CHARACTER_ART_CACHE.get_texture(path))
 
+
 # phase 0 일러스트 로드 + Sprite2D 셋업
 func _load_sprite(phase: int) -> void:
 	if _enemy_id == "":
@@ -112,6 +120,7 @@ func _load_sprite(phase: int) -> void:
 	if not ResourceLoader.exists(path):
 		return  # 이미지 없으면 placeholder ColorRect (빨강) 유지
 	_apply_texture(CHARACTER_ART_CACHE.get_texture(path))
+
 
 # Sprite2D 생성 (최초) 또는 텍스처 교체 (페이즈 swap). character_placeholder fit 알고리즘 그대로.
 func _apply_texture(tex: Texture2D) -> void:
@@ -151,32 +160,41 @@ func _apply_texture(tex: Texture2D) -> void:
 			var x_off: float = (src_size.x - max_src_w) / 2.0
 			_illust_sprite.region_rect = Rect2(x_off, 0, max_src_w, src_size.y)
 
+
 func flash(color: Color, duration: float) -> void:
-	if _flash_tween and _flash_tween.is_valid(): _flash_tween.kill()
+	if _flash_tween and _flash_tween.is_valid():
+		_flash_tween.kill()
 	_flash_mat.set_shader_parameter("flash_color", color)
 	_flash_tween = create_tween()
 	_flash_tween.tween_method(
-		func(a: float) -> void: _flash_mat.set_shader_parameter("flash_color", Color(color.r, color.g, color.b, a)),
+		func(a: float) -> void: _flash_mat.set_shader_parameter(
+				"flash_color", Color(color.r, color.g, color.b, a)
+		),
 		color.a, 0.0, duration
 	)
+
 
 # 사망 시 스프라이트를 부드럽게 회색조로 — 디졸브 VFX 와 병행, sprite 는 시체로 남김.
 func set_dead_grayscale(duration: float = 0.6) -> void:
 	if _flash_mat == null:
 		return
-	if _gray_tween and _gray_tween.is_valid(): _gray_tween.kill()
+	if _gray_tween and _gray_tween.is_valid():
+		_gray_tween.kill()
 	_gray_tween = create_tween()
 	_gray_tween.tween_method(
 		func(v: float) -> void: _flash_mat.set_shader_parameter("desat", v),
 		0.0, 1.0, duration
 	).set_ease(Tween.EASE_OUT)
 
+
 # 살아 있는 적의 회색 정도 (0 = 원색, 1 = 흑백) — 허물·잠든 상태처럼 되돌릴 수 있는 표시용.
 func set_gray_level(level: float) -> void:
 	if _flash_mat == null:
 		return
-	if _gray_tween and _gray_tween.is_valid(): _gray_tween.kill()
+	if _gray_tween and _gray_tween.is_valid():
+		_gray_tween.kill()
 	_flash_mat.set_shader_parameter("desat", clampf(level, 0.0, 1.0))
+
 
 func _build_animations() -> void:
 	var lib := AnimationLibrary.new()
@@ -186,11 +204,13 @@ func _build_animations() -> void:
 	lib.add_animation("death", _make_death())
 	anim_player.add_animation_library("", lib)
 
+
 func _make_idle() -> Animation:
 	var a := Animation.new()
 	a.loop_mode = Animation.LOOP_LINEAR
 	a.length = 1.0
 	return a
+
 
 func _make_attack() -> Animation:
 	var rest := body.position
@@ -203,6 +223,7 @@ func _make_attack() -> Animation:
 	a.track_insert_key(t, 0.5, rest)
 	return a
 
+
 func _make_hurt() -> Animation:
 	var a := Animation.new()
 	a.length = 0.4
@@ -212,6 +233,7 @@ func _make_hurt() -> Animation:
 	a.track_insert_key(t, 0.1, Color(1.0, 0.267, 0.267, 1.0))
 	a.track_insert_key(t, 0.4, Color.WHITE)
 	return a
+
 
 func _make_death() -> Animation:
 	var a := Animation.new()

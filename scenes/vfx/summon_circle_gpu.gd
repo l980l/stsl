@@ -13,6 +13,7 @@ var _gpu_rising_magenta: GPUParticles2D
 var _rising_made: bool = false
 var _peak_made: bool = false
 
+
 # 원본 _draw_glow_pass: col.a = (1 - life/max_life) × _global_alpha().
 # GPU 입자 alpha 는 자기 lifetime 페이드 ((1-k)) 만 처리.
 # 전체 effect ga (등장 0→1, FADE_TIME 1→0) 는 emitter.modulate.a 곱셈으로 sync.
@@ -22,6 +23,7 @@ func _process(delta: float) -> void:
 	for child in get_children():
 		if child is GPUParticles2D:
 			child.modulate.a = ga
+
 
 # 원본 tint 분포: violet 40% / cyan 30% / magenta 30% (super _spawn_rising 코드 참고).
 # rising 은 super 의 _process 마지막 phase 끝나면 호출 안 됨 — emitter off 별도 트리거 없이
@@ -37,12 +39,14 @@ func _make_rising_emitter(col: Color, count_total: int, foot: Vector2) -> GPUPar
 		"size_min": 1.4, "size_max": 2.8,
 		"size_base": 16.0,
 		"texture": _Helpers.mote_halo_tex(),
-		"emission_shape": "box", "emission_box": Vector2(CIRCLE_R * 0.7, CIRCLE_R * 0.3 * RING_SQUASH),
+		"emission_shape": "box",
+		"emission_box": Vector2(CIRCLE_R * 0.7, CIRCLE_R * 0.3 * RING_SQUASH),
 		"one_shot": false, "explosiveness": 0.0,
 		"start_alpha": 1.0, "mid_alpha": 0.5, "end_alpha": 0.0,
 	})
 	em.position = foot
 	return em
+
 
 # _spawn_rising override — mote 3 색 GPU 분리 + rune CPU
 func _spawn_rising(_n: int) -> void:
@@ -51,8 +55,8 @@ func _spawn_rising(_n: int) -> void:
 		var foot: Vector2 = _foot_pos()
 		# n/frame × 60 × lifetime 1.7 = 102*n 동시. 평균 n=3 → 306.
 		# violet 40%, cyan 30%, magenta 30%.
-		_gpu_rising_violet  = _make_rising_emitter(COL_VIOLET,  int(122 * _scale()), foot)
-		_gpu_rising_cyan    = _make_rising_emitter(COL_CYAN,    int(92 * _scale()), foot)
+		_gpu_rising_violet = _make_rising_emitter(COL_VIOLET, int(122 * _scale()), foot)
+		_gpu_rising_cyan = _make_rising_emitter(COL_CYAN, int(92 * _scale()), foot)
 		_gpu_rising_magenta = _make_rising_emitter(COL_MAGENTA, int(92 * _scale()), foot)
 		add_child(_gpu_rising_violet)
 		add_child(_gpu_rising_cyan)
@@ -77,6 +81,7 @@ func _spawn_rising(_n: int) -> void:
 			"spin": randf_range(-0.04, 0.04),
 			"glyph": ["◇", "◯", "✦", "✧", "△", "▽"][randi() % 6],
 		})
+
 
 func _spawn_peak_burst() -> void:
 	if _peak_made:
