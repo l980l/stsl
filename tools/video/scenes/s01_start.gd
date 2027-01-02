@@ -31,14 +31,14 @@ func _run() -> void:
 	await d.press(cards[0])
 	await d.wait_for(d.in_scene.bind("hero_select_scene.tscn"), "영웅 선택")
 	await d.wait(0.4)
-	await d.cap("함께 출발할 영웅을 골라요. 영웅은 *여섯 명*이고, 셋은 게임을 하다 보면 열려요.", "", Vector2(1490, 420), 400)
+	await d.cap("함께 출발할 영웅을 골라요. 영웅은 *여섯 명*이고, 셋은 게임을 하다 보면 열려요.", "", Vector2(1120, 30), 740)
 	for spot in [
-		Vector2(618, 370),
-		Vector2(951, 370),
-		Vector2(1284, 370),
-		Vector2(618, 745),
-		Vector2(951, 745),
-		Vector2(1284, 745),
+		Vector2(510, 400),
+		Vector2(960, 400),
+		Vector2(1410, 400),
+		Vector2(510, 840),
+		Vector2(960, 840),
+		Vector2(1410, 840),
 	]:
 		await d.move(spot)
 		await d.wait(0.8)
