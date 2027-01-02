@@ -242,7 +242,7 @@ func _measure(info: Dictionary, actor: Node2D, act: Callable) -> void:
 			if (
 					hit < 0.0
 					and px._anim != ""
-					and px._anim != "idle"
+					and not px._anim in ["idle", "fidget"]
 					and not px._meta["anims"][px._anim].get("hits", []).is_empty()
 					and not px._before_hit()
 			):

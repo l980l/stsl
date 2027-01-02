@@ -9,6 +9,7 @@ const _MOVES := "res://assets/pixel/moves/"  # 무기와 스킬마다 따로 짠
 const _GHOST := Color(0.45, 0.7, 1.0, 0.55)
 const _Z_RUSH := 1140  # 달려드는 동안은 다른 캐릭터(~1080)보다 앞, 이펙트(1150)보다 뒤에 그린다
 const _SLIDE_TIME := 0.12
+const _FIDGET_BREATHS := Vector2i(4, 8)  # 숨을 이만큼 쉴 때마다 무기를 고쳐 쥐거나 둘러본다
 const DOT := 2.0  # 그림의 점 하나 = 화면 2픽셀 (1920×1080, 카메라 1배)
 const _FOOT_Y := 102.0  # 캐릭터 노드 위치에서 발끝까지 (battle_scene 의 발 그림자 높이)
 
@@ -31,6 +32,7 @@ var _riders: Array = []  # 몸에 걸린 이펙트. 적에게 달려가 있는 �
 var _veiled: Array = []  # 달려들 때까지 숨겨 둔 근접 이펙트
 var _off := false  # 표적까지 절반 넘게 달려왔는지
 var take := 0  # 몇 번째 동작인지
+var _breaths := 0  # 대기 변화 동작이 나올 때까지 남은 숨쉬기 횟수
 var _next := ""  # 하던 동작을 마친 뒤 이어서 할 버프·디버프 동작
 
 
@@ -105,8 +107,8 @@ func setup(id: String) -> void:
 	play("idle")
 
 
-# hurt / buff / debuff / death / phase / idle 과 공격·시전 동작(characters/motion_pick.gd). 시트에 없는 동작은
-# 무시한다.
+# hurt / buff / debuff / death / phase / idle / fidget 과 공격·시전 동작(characters/motion_pick.gd).
+# 시트에 없는 동작은 무시한다.
 # hit_at 이 있으면 그 시각(초)에 닿도록 앞부분의 빠르기를 맞춘다.
 # target(표적 캐릭터의 전역 위치)이 있으면 달려드는 동작은 무기가 그 자리에 닿을 때까지 나간다.
 func play(anim: String, hit_at := -1.0, strong := false, target := Vector2.INF) -> void:
@@ -114,7 +116,7 @@ func play(anim: String, hit_at := -1.0, strong := false, target := Vector2.INF) 
 		return
 	if _anim == "death" and anim != "idle":
 		return  # 쓰러진 뒤에는 되살아날 때만 움직인다
-	var acting := not _anim in ["", "idle", "hurt", "buff", "debuff", "death"]
+	var acting := not _anim in ["", "idle", "fidget", "hurt", "buff", "debuff", "death"]
 	if anim == "hurt" and acting:
 		return  # 맞아도 하던 동작은 마친다 (번쩍임과 흔들림은 따로 나온다)
 	if anim == "cast" and _anim == "cast":
@@ -125,6 +127,7 @@ func play(anim: String, hit_at := -1.0, strong := false, target := Vector2.INF) 
 		return
 	if anim != "hurt":
 		_next = ""
+	var rested := _anim == "fidget"
 	_anim = anim
 	take += 1
 	_held.clear()
@@ -132,7 +135,7 @@ func play(anim: String, hit_at := -1.0, strong := false, target := Vector2.INF) 
 	_off = false
 	_left = 0.0
 	var gs := get_node_or_null("/root/GameSettings") if is_inside_tree() else null
-	_speed = gs.anim_speed_multiplier if gs != null and anim != "idle" else 1.0
+	_speed = gs.anim_speed_multiplier if gs != null and not anim in ["idle", "fidget"] else 1.0
 	_strong = strong
 	_lead = _speed
 	_rush = _rush_to(target)
@@ -146,7 +149,9 @@ func play(anim: String, hit_at := -1.0, strong := false, target := Vector2.INF) 
 				beats += _meta["anims"][anim]["holds"][j]
 			_lead = beats / float(_meta["anims"][anim]["fps"]) / hit_at
 	# 같은 적이 여럿일 때 숨을 똑같이 쉬지 않도록 대기 동작은 아무 프레임에서나 시작한다
-	_show_frame(randi() % _meta["anims"][anim]["holds"].size() if anim == "idle" else 0)
+	var resting := anim == "idle" and not rested
+	_show_frame(randi() % _meta["anims"][anim]["holds"].size() if resting else 0)
+	_breaths = randi_range(_FIDGET_BREATHS.x, _FIDGET_BREATHS.y)
 	set_process(true)
 
 
@@ -171,13 +176,20 @@ func _process(delta: float) -> void:
 		if _frame + 1 < a["holds"].size():
 			_show_frame(_frame + 1)
 		elif a["loop"]:
-			_show_frame(0)
+			_breaths -= 1
+			if _breaths <= 0 and _anim == "idle" and _meta["anims"].has("fidget"):
+				var late := _left
+				play("fidget")
+				_left += late
+			else:
+				_show_frame(0)
 		elif _anim == "death":
 			set_process(false)  # 쓰러진 자세로 남는다
 			return
 		else:
 			var then := _next if _next != "" else "idle"
-			_anim = ""
+			if _anim != "fidget":
+				_anim = ""
 			play(then)
 	if _rush != Vector2.ZERO or _slide != Vector2.ZERO:
 		_slide = _slide.move_toward(Vector2.ZERO, maxf(_slide.length(), 60.0) * delta / _SLIDE_TIME)

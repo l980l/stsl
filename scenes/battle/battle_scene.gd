@@ -619,7 +619,8 @@ func _on_battle_lost() -> void:
 	AudioManager.play_sfx("battle_lost")
 	_disable_enemy_buttons()
 	# 영웅이 쓰러지는 모습을 보인 뒤 어두워지고, 글이 잠시 머문 뒤 결과 화면으로 넘어간다
-	await get_tree().create_tween().tween_interval(0.6).finished
+	var fall := 0.9 / GameSettings.anim_speed_multiplier  # 무릎을 꿇고 바닥에 눕기까지
+	await get_tree().create_tween().tween_interval(fall).finished
 	await toasts.show_defeat()
 	await get_tree().create_tween().tween_interval(1.0).finished
 	GameManager.complete_battle(false)

@@ -478,6 +478,36 @@ func _check_foe_poses() -> void:
 	node.free()
 
 
+# 숨을 몇 번 쉬면 대기 변화가 한 번 나오고, 맞으면 바로 그친다
+func _check_fidget() -> void:
+	var still := PixelSprite.SHEETS.keys().filter(
+			func(id: String) -> bool:
+				return (
+						not id.begins_with("soldier_")
+						and not PixelSprite.SHEETS[id]["anims"].has("fidget")
+				)
+	)
+	_check(still.is_empty(), "영웅과 몬스터 모두 대기 변화가 있다 (빠짐: %s)" % ", ".join(still))
+	var node := _enemy("enemy.greek.minotaur")
+	var px: Sprite2D = node.pixel
+	var waited := 0.0
+	while px._anim == "idle" and waited < 30.0:
+		px._process(0.02)
+		waited += 0.02
+	_check(
+			px._anim == "fidget" and waited > 3.0 and waited < 13.0,
+			"숨을 몇 번 쉬면 대기 변화가 나온다 (%.1f초, got %s)" % [waited, px._anim]
+	)
+	node.play_pixel("hurt")
+	_check(px._anim == "hurt", "대기 변화 중에 맞으면 움찔한다")
+	px._process(1.0)
+	px.play("fidget")
+	while px._anim == "fidget":
+		px._process(0.02)
+	_check(px._anim == "idle" and px._frame == 0, "대기 변화가 끝나면 숨쉬기로 이어진다")
+	node.free()
+
+
 func _check_motion_rules() -> void:
 	print("[PixelArt] 동작 우선순위")
 	var node := _enemy("enemy.greek.satyr")
@@ -510,6 +540,7 @@ func _check_motion_rules() -> void:
 	)
 	node.play_pixel("idle")
 	_check(px._anim == "idle" and px.is_processing(), "되살아나면 다시 움직인다")
+	_check_fidget()
 	node.swap_to_phase(1)
 	_check(
 			node.pixel != null and node._illust_sprite == null,
@@ -919,6 +950,7 @@ func _check_motions() -> void:
 				"debuff",
 				"hurt",
 				"death",
+				"fidget",
 			]
 			if not anims[anim].has("frames"):
 				continue

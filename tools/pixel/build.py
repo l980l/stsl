@@ -398,12 +398,14 @@ def stand(idx):
 def build_character(name, c):
     acts = {}
     if name in poses.TABLE:  # 영웅과 몬스터: 대기·쓰러짐만 시트에 두고 나머지는 자세 그림을 바꿔 끼운다
-        meta = build_sheet(name, c, poses.TABLE[name].keys() - {"death"})
+        meta = build_sheet(name, c, poses.TABLE[name].keys() - (set() if poses.has(name, "fallen") else {"death"}))
         im, k, c = prepare(name, c)
         d = dots(im, k, c)
         poses.fit(name, im)
-        acts = poses.frames(name, stand(d.frame(im)), k, d)
-        acts["death"] += poses.fallen(meta, Image.open(OUT / f"characters/{name}.png").convert("RGBA"))
+        poses.fit_rest(name, im)
+        acts = poses.frames(name, stand(d.frame(im)), k, d, FLOAT[0] if c["kind"] == "float" else 0)
+        lying = acts.pop("lie", None)
+        acts["death"] += poses.fallen(name, meta, Image.open(OUT / f"characters/{name}.png").convert("RGBA"), lying)
     else:
         meta = build_sheet(name, c)
     if acts:
@@ -427,10 +429,22 @@ def build_sheet(name, c, drawn=()):
     base, foot = stand(d.frame(im))
     m = act(im, joints.skeleton(name, im), d, k, CANVAS, c["kind"])
     m = {a: v for a, v in m.items() if a not in drawn}  # 자세 그림으로 만든 동작은 따로 담는다
+    m["idle"] = breathe(base, foot, c["kind"])
     if name.endswith(("_p1", "_p2")):  # 단계가 바뀔 때: 떨다가 몸을 세운다
         p = lambda **k: place(base, foot, **k)
         m["phase"] = (10, False, [p(grow=-6), p(dx=-3, grow=-5), p(dx=3, grow=-4), p(dx=-3, grow=-2), p(grow=8, sway=3, phase=2), p(grow=3)], [2, 1, 1, 1, 5, 2])
     return write_sheet(name, c, d, base, foot, m)
+
+
+FLOAT = [4, 5, 6, 6, 5, 4, 3, 3]  # 떠 있는 몸이 대기 동안 떠오르는 높이(점)
+
+
+def breathe(base, foot, kind):
+    """대기: 윗몸이 두세 점 오르내리며 숨을 쉰다. 떠 있는 몸은 위아래로도 흔들린다"""
+    deep = max(2, round(len(base) * .024))
+    steps = [0, 0, 1, deep - 1, deep, deep, deep - 1, 1]
+    lift = FLOAT if kind == "float" else [0] * 8
+    return 7, True, [place(poses.fold(base, n), foot, up=u) for n, u in zip(steps, lift)], [2, 1, 1, 1, 2, 1, 1, 1]
 
 
 def save_indexed(px, path):
