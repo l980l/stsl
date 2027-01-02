@@ -13,7 +13,7 @@ const ConfirmPopup := preload("res://scenes/ui/confirm_popup.gd")
 var _mono_font: Font = SacredTheme.font_for_file("SpaceMono-Regular.ttf")
 # 메뉴 아래쪽 빌드 표시. 버전은 project.godot 의 application/config/version 에서 읽고,
 # 빌드 달은 릴리즈할 때 내보내기 설정(export_presets.cfg)의 버전과 함께 고친다.
-const BUILD_MONTH := "2026.12"
+const BUILD_MONTH := "2027.01"
 const COLUMN_W := 660.0  # 이보다 넓으면 글자가 그림 속 신을 덮는다
 const TITLE_SIZES := [112, 104, 96, 88, 80, 72]  # 두 줄에 들어가는 가장 큰 크기를 쓴다. 점 크기(TITLE_DOT)의 배수여야 한다
 
