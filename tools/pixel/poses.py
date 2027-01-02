@@ -15,7 +15,7 @@ SIZE = {
     "yi_sun_sin": dict(wind=1.08, slash=1.02, hurt=1.16, guard=1.09, power=1.09, aid=1.09, cannon=1.27, boom=1.27, command=1.27, run=1.17, ram=1.17, kneel=1.17),
     "joan_of_arc": dict(wind=1.10, slash=.95, hurt=1.10, guard=1.19, pray=1.19, holy=1.19, run=1.16, smash=1.16),
     "genghis_khan": dict(wind=1.03, slash=1.02, bow=1.10, shot=1.10, hurt=1.12, guard=1.26, horn=1.26, power=1.26, run=1.21, ram=1.21, point=1.21),
-    "musashi": dict(wind=1.0, slash=.78, hurt=1.0, guard=1.03, power=1.01, duel=1.01),
+    "musashi": dict(wind=1.0, slash=.78, hurt=1.0, guard=1.03, power=1.01, duel=1.01, crumple=1.85, fallen=1.85),
 }
 # 활시위는 한 점보다 가늘어 사라진다. 그 그림에서의 자리로 굵게 다시 긋는다.
 STRING = {"bow": [(440, 8), (292, 196), (452, 424)], "shot": [(498, 8), (499, 412)]}
@@ -171,6 +171,33 @@ for _f in sorted(CUT.glob("*_wind.webp")):
     TABLE.setdefault(_f.stem[:-5], None)
 TABLE = {n: t or foe(n) for n, t in TABLE.items()}
 
+# ── 대기 변화(stance)·쓰러짐(fallen)과 몬스터의 방어(guard)·강화(power): 그림이 있는 캐릭터만 쓴다 ──
+# 셋을 한 장에 같은 크기로 그렸다. 대기 변화는 대기 그림과 같은 자세라서 그 넓이로 배율을 맞춘다
+HEROES = tuple(HAND)
+REST = ("stance", "power", "guard", "crumple", "fallen")
+FIDGET = [("stance", 3, 0, 1), ("stance", 5, 0), ("stance", 5, 0, -1), ("stance", 8, 0, -2), ("stance", 5, 0, -1), ("stance", 6, 0), ("idle", 2, 0, 1), ("idle", 1, 0)]  # 음수는 숨을 내쉬며 가라앉는 점
+
+
+def drop(name):
+    """휘청이다가(있으면 무릎을 꿇고) 쓰러져 한 번 튄다."""
+    knee = [("crumple", 1, -10, 2), ("crumple", 7, -10)] if has(name, "crumple") else []
+    return [("hurt", 1, -4), ("hurt", 2, -9), ("hurt", 4, -13), *knee], [("fallen", 1, -7, 4 if knee else 15), ("fallen", 1, -8, 0 if knee else 6), ("fallen", 2, -8), ("fallen", 1, -8, 3), ("fallen", 2, -8)]
+
+
+has = lambda name, p: (CUT / f"{name}_{p}.webp").exists()
+for _n, _t in TABLE.items():
+    if has(_n, "stance"):
+        _t["fidget"] = FIDGET
+    _calm = lambda fs: [(f[0], f[1], 0, 0, *f[4:]) for f in fs] if _n in STILL else fs
+    if has(_n, "fallen"):
+        _t["death"] = _calm(drop(_n)[0])
+    if _n in HEROES:
+        continue
+    if has(_n, "power"):
+        _t.update(dict.fromkeys(("cast", "power", "command"), _calm(call("power"))), buff=_calm([(*f[:4],) for f in call("power")]))
+    if has(_n, "guard"):
+        _t["guard"] = _calm(block())
+
 
 # 넓이로 맞추면 작아지는 적: 대기 그림에서 날개를 접었거나 옷이 홀쭉하다. 머리 크기를 견줘 더 키운다
 GROW = {"greek_fly_harpy": 1.45, "greek_tartaros_shade": 1.15, "greek_charon": 1.15, "greek_poseidon_apostle": 1.1, "greek_myrmidon": 1.08, "norse_bone_archer": 1.1,
@@ -217,6 +244,36 @@ def fit(name, im):
         LIGHT[name] = float(np.clip(lum(im) / np.median([lum(i) for i in ims]), .7, 1.15))
 
 
+def fit_rest(name, im):
+    """대기 변화와 함께 그린 자세들의 배율과 밝기"""
+    if not has(name, "stance"):
+        return
+    st = Image.open(CUT / f"{name}_stance.webp").convert("RGBA")
+    on = lambda i: np.asarray(i.getchannel("A")) > 128
+    z = round(float((on(im).sum() / on(st).sum()) ** .5) * GROW_REST.get(name, 1), 3)
+    mean = lambda i: np.asarray(i)[on(i)][:, :3].mean(0)
+    for p in REST:
+        if has(name, p) and (p not in ("power", "guard") or name not in HEROES):
+            SIZE[name].setdefault(p, z)
+            if name != "daoist_jade_emperor_p1":  # 곁의 흰 사자 때문에 금빛 옷이 샛노래진다
+                LIGHT[name, p] = np.clip(mean(im) / mean(st), .7, 1.25)  # 색마다 맞춘다. 대기 그림과 번갈아 나와 색이 다르면 튄다
+
+
+# 대기 그림의 넓이가 원래 그림과 다르게 나와 키가 안 맞는 캐릭터 (날개를 접거나 소매를 모은 자세)
+GROW_REST = {"musashi": 1.1, "buddhist_pishacha": .8, "daoist_child_immortal": 1.1, "daoist_dao_disciple": .92, "daoist_eastern_king_p1": .92, "daoist_jade_emperor_p2": .85, "daoist_iron_guard": 1.1, "daoist_twin_immortals": 1.05, "daoist_xuanwu_p2": .88, "greek_ares_soldier": 1.1, "greek_erinyes_p1": .95, "greek_tartaros_shade": 1.12, "norse_frost_giant": 1.12, "norse_valkyrie": .93}
+# 머리가 왼쪽으로 가게 뒤집는 그림
+FLIP = {
+    (name, "fallen")
+    for name in ("greek_fly_harpy", "greek_giant_ant", "greek_stymphalian_bird")
+}
+
+
+def fold(idx, n):
+    """숨을 내쉰다: 가슴과 허리에서 n 줄을 빼 윗몸을 내린다. 도트를 다시 만들지 않아 무늬가 지글거리지 않는다"""
+    h = len(idx)
+    return np.delete(idx, [round(h * t) for t in (.5, .4, .58, .45)[:n]], 0)
+
+
 def _hue(name, im):
     if name not in GOLD | VIOLET:
         return im
@@ -234,7 +291,8 @@ def _hue(name, im):
 
 def _open(name, p):
     im = Image.open(CUT / f"{name}_{p}.webp").convert("RGBA")
-    if name not in LIGHT:
+    lit = LIGHT.get((name, p), LIGHT.get(name))
+    if lit is None:
         return im
     im = _hue(name, im)
     if name in TONE:
@@ -243,7 +301,7 @@ def _open(name, p):
         a[..., :3] = np.clip((a[..., :3] - was) * gain + now, 0, 255)
         return Image.fromarray(a.round().astype(np.uint8))
     r, g, b, a = im.split()
-    return Image.merge("RGBA", [*(c.point(lambda v: min(255, round(v * LIGHT[name]))) for c in (r, g, b)), a])
+    return Image.merge("RGBA", [*(c.point(lambda v: min(255, round(v * t))) for c, t in zip((r, g, b), np.broadcast_to(lit, 3))), a])
 
 
 def tips(name, k, d):
@@ -301,8 +359,10 @@ def _foot(idx):
     return round((low.min() + low.max()) / 2)
 
 
-def fallen(meta, sheet):
-    """맞은 자세로 휘청이다가 쓰러진다. 눕는 그림은 대기 시트에서 가져온다."""
+def fallen(name, meta, sheet, lying):
+    """쓰러지는 뒷부분. 누운 그림(lying, frames() 가 만든다)이 있으면 그것을 쓰고, 없으면 대기 시트에서 기울어 눕는 그림을 가져온다"""
+    if lying:
+        return lying
     a, w, h = meta["anims"]["death"], meta["w"], meta["h"]
     out = []
     for i in range(3, len(a["holds"])):
@@ -312,8 +372,9 @@ def fallen(meta, sheet):
     return out
 
 
-def frames(name, idle, k, d):
-    """→ {동작: [(그림, 발밑에서 왼쪽, 위, 머무는 박자, 닿는 순간)]}. idle: (색 번호 배열, 발밑 가로 자리)"""
+def frames(name, idle, k, d, lift=0):
+    """→ {동작: [(그림, 발밑에서 왼쪽, 위, 머무는 박자, 닿는 순간)]}. idle: (색 번호 배열, 발밑 가로 자리)
+    lift: 떠 있는 몸의 대기 높이. 대기 사이에 나오는 대기 변화도 그만큼 띄워야 튀지 않는다"""
     ims = {p: _open(name, p) for p in SIZE[name]}
     for p, im in ims.items():
         if p in STRING:
@@ -326,16 +387,23 @@ def frames(name, idle, k, d):
     for p, im in ims.items():
         d.k = k * SIZE[name][p]
         idx = d.frame(im)
-        art[p] = (idx, _stand(name, p, idx, d.k))
+        if (name, p) in FLIP:
+            idx = idx[:, ::-1]
+        art[p] = (idx, idx.shape[1] // 2 if p == "fallen" else _stand(name, p, idx, d.k))
     d.k = old
     art["idle"] = idle
     px = {p: (d.image(idx), foot) for p, (idx, foot) in art.items()}  # 둘레에 한 점이 더 붙는다
     out = {}
-    for anim, fs in TABLE[name].items():
+    lie = {"lie": drop(name)[1]} if "fallen" in SIZE[name] else {}
+    for anim, fs in {**TABLE[name], **lie}.items():
         rows = []
         for p, hold, x, *more in fs:
             up, hit = (more + [0, False][len(more):])[:2]
             im, foot = px[p]
+            if up < 0:
+                im, up = d.image(fold(art[p][0], -up)), 0
+            if anim == "fidget":
+                up += lift
             rows.append((im, x - foot - 1, 2 - up - im.shape[0], hold, hit))
         out[anim] = rows
     return out
