@@ -23,7 +23,7 @@ func _run() -> void:
 			break
 	d.start_hp = {0: 5}
 	await d.fight(na, ["greek.minotaur"], 6)
-	await d.cap("엘리트를 이기면 카드를 두 장 받아요.", t)
+	await d.cap("정예를 이기면 카드를 두 장 받아요.", t)
 	await d.read()
 	d.cap_off()
 	await d.play("맞서는 일격", 0, 1.0)
@@ -47,7 +47,7 @@ func _run() -> void:
 	await d.wait_for(d.in_scene.bind("hero_select_scene.tscn"), "영입")
 	await d.wait(0.5)
 	await d.cap(
-			"1막에서 첫 엘리트를 이기면 *새 영웅이 합류*하고, 보스를 이기면 한 명 더 와요. 파티는 셋까지예요.",
+			"1막에서 첫 정예를 이기면 *새 영웅이 합류*하고, 보스를 이기면 한 명 더 와요. 파티는 셋까지예요.",
 			"",
 			Vector2(1490, 420),
 			400

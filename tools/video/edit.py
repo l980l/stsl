@@ -20,7 +20,7 @@ GUIDE = [
     (["battle_greek_2"], [("s10_synergy", "시너지")]),
     (["battle_egyptian_2"], [("s11_myth", "신화의 규칙"), ("s12_myth2", None)]),
     (["battle_norse_2", "battle_chinese_1"], [("s13_mech_a", "특별한 적"), ("s14_mech_b", None), ("s15_mech_c", None)]),
-    (["battle_greek_3"], [("s16_elite", "엘리트와 호위")]),
+    (["battle_greek_3"], [("s16_elite", "정예와 호위")]),
     (["boss_hydra"], [("s17_boss_a", "신화의 보스 18명")]),
     (["boss_surtr"], [("s18_boss_b", None)]),
     (["boss_raijin"], [("s19_boss_c", None)]),
