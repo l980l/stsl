@@ -442,7 +442,7 @@ func _open_monster_pick_dialog() -> void:
 					opts.append(_monster_option(myth, "일반", entry["normals"], fn, Color.WHITE))
 		for i in entry["acts"].size():
 			var act_mod: GDScript = entry["acts"][i]
-			var elite_grade := "엘리트 A%d" % (i + 1)
+			var elite_grade := "정예 A%d" % (i + 1)
 			for fn: String in act_mod.elites():
 				opts.append(_monster_option(myth, elite_grade, act_mod, fn, Color(0.9, 0.7, 0.3)))
 			var boss_grade := "보스 A%d" % (i + 1)

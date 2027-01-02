@@ -4,7 +4,6 @@ extends Node2D
 const PixelBackdrop := preload("res://scenes/components/pixel_backdrop.gd")
 const ScreenParts := preload("res://scenes/components/screen_parts.gd")
 const ConfirmPopup := preload("res://scenes/ui/confirm_popup.gd")
-const Difficulty := preload("res://autoload/run/difficulty.gd")
 const MapNodeRes = preload("res://resources/map_node_resource.gd")
 const MapDeckViewer := preload("res://scenes/map/map_deck_viewer.gd")
 
@@ -314,14 +313,6 @@ func _build_ui() -> void:
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	add_child(title)
 	LabelUtils.fit_text(title, 40, 22)
-	if GameManager.difficulty > 0:
-		var trial := Label.new()
-		trial.theme_type_variation = "AccentLabel"
-		trial.text = Difficulty.title(GameManager.difficulty)
-		trial.position = Vector2(760, 104)
-		trial.size = Vector2(400, 26)
-		trial.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		add_child(trial)
 
 	# 골드 소지량 (좌측 상단 — 상점씬과 동일)
 	ScreenParts.add_gold_label(self)
