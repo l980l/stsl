@@ -2,7 +2,6 @@
 extends Node2D
 
 const PixelBackdrop := preload("res://scenes/components/pixel_backdrop.gd")
-const DifficultyPicker := preload("res://scenes/chapter_select/difficulty_picker.gd")
 const ScreenParts := preload("res://scenes/components/screen_parts.gd")
 const _ROMAN := ["", "I", "II", "III", "IV", "V", "VI"]
 const _CRESTS := ["", "✦", "†", "❀", "☩", "∞", "?"]
@@ -64,10 +63,6 @@ func _build_ui() -> void:
 
 	for i in range(_CHAPTERS.size()):
 		_make_chapter_card(_CHAPTERS[i], i)
-
-	var picker := DifficultyPicker.new()
-	picker.position = Vector2(960.0 - DifficultyPicker.WIDTH / 2.0, CARD_TOP + CARD_SIZE.y + 36.0)
-	add_child(picker)
 
 	ScreenParts.add_back_button(self, _on_back)
 
